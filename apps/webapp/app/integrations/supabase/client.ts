@@ -1,9 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 
 import {
+  SUPABASE_ANON_PUBLIC,
+  SUPABASE_INTERNAL_URL,
   SUPABASE_SERVICE_ROLE,
   SUPABASE_URL,
-  SUPABASE_ANON_PUBLIC,
 } from "~/utils/env";
 import { ShelfError } from "~/utils/error";
 import { isBrowser } from "~/utils/is-browser";
@@ -21,7 +22,8 @@ function getSupabaseClient(supabaseKey: string, accessToken?: string) {
       }
     : {};
 
-  return createClient(SUPABASE_URL, supabaseKey, {
+  const url = isBrowser ? SUPABASE_URL : SUPABASE_INTERNAL_URL;
+  return createClient(url, supabaseKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,

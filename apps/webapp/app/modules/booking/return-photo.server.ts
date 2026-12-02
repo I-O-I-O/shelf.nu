@@ -1,12 +1,15 @@
 import type { Asset, Booking, Organization } from "@prisma/client";
 import { db } from "~/database/db.server";
-import { getSupabaseAdmin } from "~/integrations/supabase/client";
 import {
   DEFAULT_MAX_IMAGE_UPLOAD_SIZE,
   PUBLIC_BUCKET,
 } from "~/utils/constants";
 import { ShelfError } from "~/utils/error";
-import { getFileUploadPath, parseFileFormData } from "~/utils/storage.server";
+import {
+  getFileUploadPath,
+  getPublicFileURL,
+  parseFileFormData,
+} from "~/utils/storage.server";
 
 const label = "Booking";
 
@@ -96,16 +99,16 @@ export async function prepareBookingReturnPhoto({
     // Older storage adapters can return a plain path instead of JSON.
   }
 
-  const { data } = getSupabaseAdmin()
-    .storage.from(PUBLIC_BUCKET)
-    .getPublicUrl(imagePath);
+  const imageUrl = getPublicFileURL({
+    bucketName: PUBLIC_BUCKET,
+    filename: imagePath,
+  });
   const thumbnailUrl = thumbnailPath
-    ? getSupabaseAdmin().storage.from(PUBLIC_BUCKET).getPublicUrl(thumbnailPath)
-        .data.publicUrl
+    ? getPublicFileURL({ bucketName: PUBLIC_BUCKET, filename: thumbnailPath })
     : null;
 
   return {
-    imageUrl: data.publicUrl,
+    imageUrl,
     thumbnailUrl,
     assetTitles: requiredRows.map((row) => row.asset.title),
   };

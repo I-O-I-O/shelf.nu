@@ -37,18 +37,9 @@ vi.mock("~/modules/activity-event/service.server", () => ({
 vi.mock("~/utils/storage.server", () => ({
   parseFileFormData: mocks.parseFileFormData,
   getFileUploadPath: vi.fn(() => "locations/test.webp"),
+  getPublicFileURL: (options: { filename: string }) =>
+    `https://example.com/${options.filename}`,
   removePublicFile: vi.fn(),
-}));
-vi.mock("~/integrations/supabase/client", () => ({
-  getSupabaseAdmin: () => ({
-    storage: {
-      from: () => ({
-        getPublicUrl: (path: string) => ({
-          data: { publicUrl: `https://example.com/${path}` },
-        }),
-      }),
-    },
-  }),
 }));
 
 const base = {

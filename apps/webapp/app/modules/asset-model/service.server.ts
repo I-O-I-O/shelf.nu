@@ -1,7 +1,6 @@
 import type { AssetModel, Organization, Prisma, User } from "@prisma/client";
 import { extractStoragePath } from "~/components/assets/asset-image/utils";
 import { db } from "~/database/db.server";
-import { getSupabaseAdmin } from "~/integrations/supabase/client";
 import type { RecordEventTxClient } from "~/modules/activity-event/service.server";
 import { recordEvents } from "~/modules/activity-event/service.server";
 import {
@@ -23,6 +22,7 @@ import { Logger } from "~/utils/logger";
 import { assertCategoryBelongsToOrg } from "~/utils/org-validation.server";
 import {
   getFileUploadPath,
+  getPublicFileURL,
   parseFileFormData,
   removeStorageImageObject,
   resolveStorageImageUrl,
@@ -406,14 +406,13 @@ export async function updateAssetModelImage({
       },
     });
 
-    const {
-      data: { publicUrl: image },
-    } = getSupabaseAdmin().storage.from(PUBLIC_BUCKET).getPublicUrl(imagePath);
+    const image = getPublicFileURL({
+      bucketName: PUBLIC_BUCKET,
+      filename: imagePath,
+    });
 
     const thumbnailImage = thumbnailPath
-      ? getSupabaseAdmin()
-          .storage.from(PUBLIC_BUCKET)
-          .getPublicUrl(thumbnailPath).data.publicUrl
+      ? getPublicFileURL({ bucketName: PUBLIC_BUCKET, filename: thumbnailPath })
       : null;
 
     /**

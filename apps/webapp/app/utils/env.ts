@@ -38,6 +38,7 @@ declare global {
     interface ProcessEnv {
       NODE_ENV: "development" | "production" | "test";
       SUPABASE_URL: string;
+      SUPABASE_INTERNAL_URL?: string;
       SUPABASE_SERVICE_ROLE: string;
       SERVER_URL: string;
       URL_SHORTENER: string;
@@ -391,6 +392,9 @@ export const NODE_ENV = getEnv("NODE_ENV", {
   isRequired: false,
 });
 export const SUPABASE_URL = getEnv("SUPABASE_URL", { isSecret: false });
+/** Private Supabase gateway for server requests, with a single-URL fallback. */
+export const SUPABASE_INTERNAL_URL =
+  getEnv("SUPABASE_INTERNAL_URL", { isRequired: false }) || SUPABASE_URL;
 export const SUPABASE_ANON_PUBLIC = getEnv("SUPABASE_ANON_PUBLIC", {
   isSecret: false,
 });

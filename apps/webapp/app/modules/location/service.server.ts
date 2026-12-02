@@ -13,7 +13,6 @@ import {
   getIoioSectionColorError,
 } from "~/components/location/ioio-location-colors";
 import { db } from "~/database/db.server";
-import { getSupabaseAdmin } from "~/integrations/supabase/client";
 import { ASSET_MODEL_IMAGE_SELECT } from "~/modules/asset/image-select";
 import { assetQtyMeta } from "~/utils/asset-quantity";
 import {
@@ -44,6 +43,7 @@ import {
 } from "~/utils/markdoc-wrappers";
 import {
   getFileUploadPath,
+  getPublicFileURL,
   MAX_PUBLIC_FILES_PER_REMOVE,
   parseFileFormData,
   removePublicFile,
@@ -1758,19 +1758,13 @@ export async function updateLocationImage({
       imagePath = image;
     }
 
-    const {
-      data: { publicUrl: imagePublicUrl },
-    } = getSupabaseAdmin().storage.from(PUBLIC_BUCKET).getPublicUrl(imagePath);
-
-    let thumbnailPublicUrl: string | undefined;
-    if (thumbnailPath) {
-      const {
-        data: { publicUrl },
-      } = getSupabaseAdmin()
-        .storage.from(PUBLIC_BUCKET)
-        .getPublicUrl(thumbnailPath);
-      thumbnailPublicUrl = publicUrl;
-    }
+    const imagePublicUrl = getPublicFileURL({
+      bucketName: PUBLIC_BUCKET,
+      filename: imagePath,
+    });
+    const thumbnailPublicUrl = thumbnailPath
+      ? getPublicFileURL({ bucketName: PUBLIC_BUCKET, filename: thumbnailPath })
+      : undefined;
 
     await db.location.update({
       where: { id: locationId, organizationId },
