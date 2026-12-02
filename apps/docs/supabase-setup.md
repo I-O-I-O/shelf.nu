@@ -51,6 +51,9 @@ DIRECT_URL="postgres://postgres.xxxxx:[YOUR-PASSWORD]@xxx.supabase.com:5432/post
 
 ```bash
 SUPABASE_URL="https://your-project-ref.supabase.co"
+# Optional server-only gateway URL (self-hosted Docker deployments only).
+# When unset, server requests continue to use SUPABASE_URL.
+# SUPABASE_INTERNAL_URL="http://supabase-kong:8000"
 SUPABASE_ANON_PUBLIC="your-anon-public-key"
 SUPABASE_SERVICE_ROLE="your-service-role-key"
 ```

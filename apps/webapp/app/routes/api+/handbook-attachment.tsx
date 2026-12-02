@@ -5,6 +5,7 @@ import { db } from "~/database/db.server";
 import { getSupabaseAdmin } from "~/integrations/supabase/client";
 import { requireIoioHandbookRead } from "~/modules/ioio-handbook/access.server";
 import { handbookAttachmentFilenameFromPath } from "~/modules/ioio-handbook/attachment.shared";
+import { toPublicStorageUrl } from "~/utils/storage.server";
 
 function notFound() {
   return data(
@@ -94,7 +95,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
     .storage.from("assets")
     .createSignedUrl(objectPath, 5 * 60, { download: fileName });
   if (signingError || !signed?.signedUrl) return notFound();
-  return redirect(signed.signedUrl, {
+  return redirect(toPublicStorageUrl(signed.signedUrl), {
     headers: { "Cache-Control": "private, no-store" },
   });
 }

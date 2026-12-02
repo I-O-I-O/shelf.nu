@@ -13,7 +13,7 @@ import {
 } from "./constants";
 import { cropImage } from "./crop-image";
 import { delay } from "./delay";
-import { SUPABASE_URL } from "./env";
+import { SUPABASE_INTERNAL_URL, SUPABASE_URL } from "./env";
 import type { AdditionalData, ErrorLabel } from "./error";
 import { isLikeShelfError, ShelfError } from "./error";
 import { extractImageNameFromSupabaseUrl } from "./extract-image-name-from-supabase-url";
@@ -31,6 +31,16 @@ import type { SafeFetchResult } from "./ssrf.server";
 const label: ErrorLabel = "File storage";
 
 export type StorageImageBucket = "assets" | "kits" | "files";
+
+/** Convert SDK URLs built against the private gateway to the browser origin. */
+export function toPublicStorageUrl(url: string): string {
+  if (SUPABASE_INTERNAL_URL === SUPABASE_URL) return url;
+  const internalOrigin = new URL(SUPABASE_INTERNAL_URL).origin;
+  const publicOrigin = new URL(SUPABASE_URL).origin;
+  return url.startsWith(`${internalOrigin}/`)
+    ? `${publicOrigin}${url.slice(internalOrigin.length)}`
+    : url;
+}
 
 // Reuse signatures across loaders/SSE revalidation and coalesce concurrent
 // requests for the same object. Uploads use a new object path on replacement.
@@ -178,7 +188,7 @@ export function getPublicFileURL({
       .storage.from(bucketName)
       .getPublicUrl(filename);
 
-    return data.publicUrl;
+    return toPublicStorageUrl(data.publicUrl);
   } catch (cause) {
     throw new ShelfError({
       cause,
@@ -217,7 +227,9 @@ export async function createSignedUrl({
             label,
           });
         }
-        return signedUrl;
+        // The SDK talks to the private gateway, while this URL is consumed by
+        // browsers. Keep the complete path and query (including token) intact.
+        return toPublicStorageUrl(signedUrl);
       }
 
       // Supabase occasionally responds with HTML on 50x/edge errors, which the client surfaces

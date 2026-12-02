@@ -17,6 +17,7 @@ import { makeShelfError } from "~/utils/error";
 import { payload, error, parseData } from "~/utils/http.server";
 import { id } from "~/utils/id/id.server";
 import { requireAdmin } from "~/utils/roles.server";
+import { getPublicFileURL } from "~/utils/storage.server";
 
 export const MigrationFormSchema = z.object({
   count: z.coerce.number().min(1).max(150, "Maximum 150 locations at a time"),
@@ -437,9 +438,10 @@ export async function action({ context, request }: ActionFunctionArgs) {
         }
 
         /** Getting the public url */
-        const {
-          data: { publicUrl },
-        } = supabase.storage.from(PUBLIC_BUCKET).getPublicUrl(data.path);
+        const publicUrl = getPublicFileURL({
+          bucketName: PUBLIC_BUCKET,
+          filename: data.path,
+        });
 
         /** Generating thumbnail */
         const thumbnailFile = await cropImage(
@@ -476,11 +478,10 @@ export async function action({ context, request }: ActionFunctionArgs) {
         }
 
         /** Getting the thumbnail public url */
-        const {
-          data: { publicUrl: thumbnailPublicUrl },
-        } = supabase.storage
-          .from(PUBLIC_BUCKET)
-          .getPublicUrl(thumbnailData.path);
+        const thumbnailPublicUrl = getPublicFileURL({
+          bucketName: PUBLIC_BUCKET,
+          filename: thumbnailData.path,
+        });
 
         await db.location.update({
           // eslint-disable-next-line local-rules/require-org-scope-on-id-queries -- idor-safe: Shelf super-admin cross-org image-migration tool; gated by requireAdmin(userId) and intentionally operates on locations across all organizations (locationWithImages findMany has no org filter by design)
