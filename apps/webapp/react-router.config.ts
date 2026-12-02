@@ -5,6 +5,8 @@ import path from "node:path";
 
 export default {
   ssr: true,
+  // Netlify forwards UI action requests to the Tailscale Funnel host.
+  allowedActionOrigins: ["ioiolab.netlify.app"],
   future: {
     v8_viteEnvironmentApi: true,
     // Explicitly opt out of the remaining pre-v8 future flags so the 7.16+
