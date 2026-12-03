@@ -97,10 +97,8 @@ import {
 import { checkAndNotifyLowStock } from "~/modules/consumption-log/low-stock.server";
 import { lockAssetForQuantityUpdate } from "~/modules/consumption-log/quantity-lock.server";
 import { createConsumptionLog } from "~/modules/consumption-log/service.server";
-import {
-  getResolvedEmailTemplate,
-  renderEmailTemplate,
-} from "~/modules/email-templates/service.server";
+import { getResolvedEmailTemplate } from "~/modules/email-templates/service.server";
+import { assertAnnualAccessApproved } from "~/modules/ioio-student/annual-access.server";
 import { assetQtyMeta, formatUnitCount } from "~/utils/asset-quantity";
 import {
   bookingWriteScopeClause,
@@ -122,7 +120,6 @@ import {
 } from "~/utils/date-format";
 import { resolveUserFormatPrefsById } from "~/utils/date-format.server";
 import { sendNotification } from "~/utils/emitter/send-notification.server";
-import { SERVER_URL } from "~/utils/env";
 import type { ErrorLabel } from "~/utils/error";
 import { isLikeShelfError, isNotFoundError, ShelfError } from "~/utils/error";
 import { getRedirectUrlFromRequest } from "~/utils/http";
@@ -185,6 +182,7 @@ import {
   revertedToDraftEmailContent,
   sendBookingUpdatedEmail,
   sendCheckinReminder,
+  renderBookingNotification,
 } from "./email-helpers";
 import {
   buildAddToActiveBookingBlockerWhere,
@@ -233,6 +231,36 @@ import { TAG_WITH_COLOR_SELECT } from "../tag/constants";
 import { getUserByID } from "../user/service.server";
 
 const label: ErrorLabel = "Booking";
+
+/**
+ * Shelf web/mobile checkout routes share these domain services, so annual
+ * IOIO approval must be checked here as well as in the IOIO-specific borrow
+ * flow. Check every linked booking custodian plus the acting user: a Student
+ * who created a booking for a Staff custodian must not inherit Staff approval.
+ * Staff/Owner and registered TAs are handled by the shared IOIO access policy.
+ */
+async function assertBookingBorrowerAnnualAccess({
+  organizationId,
+  borrowerUserId,
+  custodianTeamMemberUserId,
+  actingUserId,
+}: {
+  organizationId: string;
+  borrowerUserId?: string | null;
+  custodianTeamMemberUserId?: string | null;
+  actingUserId?: string;
+}) {
+  const userIds = new Set(
+    [borrowerUserId, custodianTeamMemberUserId, actingUserId].filter(
+      (userId): userId is string => Boolean(userId)
+    )
+  );
+  await Promise.all(
+    [...userIds].map((userId) =>
+      assertAnnualAccessApproved({ organizationId, userId })
+    )
+  );
+}
 
 /**
  * Sends a booking email to all resolved notification recipients.
@@ -308,39 +336,55 @@ async function sendBookingEmailToAllRecipients({
     // no per-recipient DB fetch (avoids an N+1 in the fan-out).
     const recipientPrefs = resolveFormatPrefs(recipient, hints);
 
-    const displayName =
-      [recipient.firstName, recipient.lastName].filter(Boolean).join(" ") ||
-      recipient.email;
-    const values = {
-      displayName,
-      bookingName: booking.name,
-      assetCount: booking._count.bookingAssets,
-      startDate: booking.from?.toLocaleDateString() ?? "",
-      endDate: booking.to?.toLocaleDateString() ?? "",
-      bookingUrl: `${SERVER_URL}/bookings/${booking.id}`,
-      organizationName: booking.organization.name,
-    };
-    const rendered = activeTemplate
-      ? renderEmailTemplate(activeTemplate, values)
-      : null;
-    const html = rendered
-      ? `<div style="white-space:pre-wrap;font-family:Arial,Helvetica,sans-serif">${escapeEmailHtml(
-          rendered.body
-        )}</div>`
-      : await bookingUpdatesTemplateString({
+    if (templateKey) {
+      const equipment = (templateProps?.assets ?? [])
+        .slice(0, 10)
+        .map(({ asset, quantity }) => `${quantity} × ${asset.title}`);
+      const requested = (templateProps?.modelRequests ?? [])
+        .filter((model) => !model.fulfilledAt)
+        .slice(0, 10)
+        .map(
+          (model) =>
+            `Requested: ${model.quantity - model.fulfilledQuantity} × ${
+              model.assetModel.name
+            }`
+        );
+      const details = [
+        ...equipment,
+        ...requested,
+        ...(templateProps?.changes ?? []),
+        templateProps?.cancellationReason
+          ? `Reason: ${templateProps.cancellationReason}`
+          : "",
+      ];
+      sendEmail({
+        to: recipient.email,
+        ...renderBookingNotification({
+          key: templateKey,
+          template: activeTemplate,
           booking,
-          heading: buildHeading(recipientPrefs),
-          assetCount: booking._count.bookingAssets,
+          recipient,
           prefs: recipientPrefs,
-          recipientReason: recipient.reason,
-          recipientEmail: recipient.email,
-          ...templateProps,
-        });
+          details,
+          hideViewButton: templateProps?.hideViewButton,
+        }),
+      });
+      continue;
+    }
+    const html = await bookingUpdatesTemplateString({
+      booking,
+      heading: buildHeading(recipientPrefs),
+      assetCount: booking._count.bookingAssets,
+      prefs: recipientPrefs,
+      recipientReason: recipient.reason,
+      recipientEmail: recipient.email,
+      ...templateProps,
+    });
 
     sendEmail({
       to: recipient.email,
-      subject: rendered?.subject || subject,
-      text: rendered?.body || buildText(recipientPrefs),
+      subject,
+      text: buildText(recipientPrefs),
       html,
     });
   }
@@ -364,15 +408,6 @@ function getBookingEmailPreferenceCategory(
     default:
       return null;
   }
-}
-
-function escapeEmailHtml(value: string) {
-  return value.replace(
-    /[&<>"]/g,
-    (character) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character] ??
-      character
-  );
 }
 
 async function cancelScheduler(
@@ -2710,7 +2745,7 @@ export async function reserveBooking({
         recipients,
         booking: bookingFound,
         templateKey: "booking_reservation",
-        subject: `✅ Booking reserved (${bookingFound.name}) - shelf.nu`,
+        subject: `Booking reserved: ${bookingFound.name} | IOIO Lab`,
         buildText: (prefs) =>
           assetReservedEmailContent({
             bookingName: bookingFound.name,
@@ -3549,6 +3584,13 @@ export async function checkoutBooking({
         });
       });
 
+    await assertBookingBorrowerAnnualAccess({
+      organizationId,
+      borrowerUserId: bookingFound.custodianUserId,
+      custodianTeamMemberUserId: bookingFound.custodianTeamMember?.userId,
+      actingUserId: userId,
+    });
+
     // Not a reported finding — the twin of D084 on the check-out side, swept
     // in because it is the same missing guard. Unlocked early exit; the
     // authoritative locked check runs inside the write transaction below.
@@ -4001,6 +4043,13 @@ export async function fulfilModelRequestsAndCheckout({
             "Booking not found, are you sure it exists in current workspace?",
         });
       });
+
+    await assertBookingBorrowerAnnualAccess({
+      organizationId,
+      borrowerUserId: bookingFound.custodianUserId,
+      custodianTeamMemberUserId: bookingFound.custodianTeamMember?.userId,
+      actingUserId: userId,
+    });
 
     /** Server-side conflict validation on pre-existing assets */
     if (from && to && bookingFound.bookingAssets) {
@@ -6336,7 +6385,7 @@ export async function checkinBooking({
         recipients,
         booking: updatedBooking,
         templateKey: "booking_completed",
-        subject: `🎉 Booking complete (${updatedBooking.name}) - shelf.nu`,
+        subject: `Return confirmed: ${updatedBooking.name} | IOIO Lab`,
         buildText: (prefs) =>
           completedBookingEmailContent({
             bookingName: updatedBooking.name,
@@ -8343,6 +8392,7 @@ export async function partialCheckoutBooking({
       .findUniqueOrThrow({
         where: { id, organizationId },
         include: {
+          custodianTeamMember: { select: { userId: true } },
           bookingAssets: {
             select: {
               id: true,
@@ -8393,6 +8443,13 @@ export async function partialCheckoutBooking({
           shouldBeCaptured: !isNotFoundError(cause),
         });
       });
+
+    await assertBookingBorrowerAnnualAccess({
+      organizationId,
+      borrowerUserId: bookingFound.custodianUserId,
+      custodianTeamMemberUserId: bookingFound.custodianTeamMember?.userId,
+      actingUserId: userId,
+    });
 
     // Reject ineligible booking statuses BEFORE any mutation. Only RESERVED
     // (start the checkout), ONGOING and OVERDUE (continue checking out
@@ -11293,7 +11350,7 @@ export async function cancelBooking({
         recipients,
         booking,
         templateKey: "booking_cancelled",
-        subject: `❌ Booking cancelled (${booking.name}) - shelf.nu`,
+        subject: `Booking cancelled: ${booking.name} | IOIO Lab`,
         buildText: (prefs) =>
           cancelledBookingEmailContent({
             bookingName: booking.name,
@@ -11450,7 +11507,7 @@ export async function revertBookingToDraft({
         await sendBookingEmailToAllRecipients({
           recipients,
           booking: draftBooking,
-          subject: `↩️ Booking reverted to draft (${draftBooking.name}) - shelf.nu`,
+          subject: `Booking reverted to draft: ${draftBooking.name} | IOIO Lab`,
           buildText: (prefs) =>
             revertedToDraftEmailContent({
               bookingName: draftBooking.name,
@@ -11800,7 +11857,7 @@ export async function extendBooking({
         recipients,
         booking: updatedBooking,
         templateKey: "booking_extended",
-        subject: `Booking extended (${updatedBooking.name}) - shelf.nu`,
+        subject: `Booking extended: ${updatedBooking.name} | IOIO Lab`,
         buildText: (prefs) =>
           extendBookingEmailContent({
             bookingName: updatedBooking.name,
@@ -13310,7 +13367,7 @@ export async function deleteBooking(
         recipients,
         booking: b,
         templateKey: "booking_deleted",
-        subject: `🗑️ Booking deleted (${b.name}) - shelf.nu`,
+        subject: `Booking deleted: ${b.name} | IOIO Lab`,
         buildText: (prefs) =>
           deletedBookingEmailContent({
             bookingName: b.name,
@@ -14573,7 +14630,7 @@ export async function bulkDeleteBookings({
           recipients,
           booking: b,
           templateKey: "booking_deleted",
-          subject: `🗑️ Booking deleted (${b.name}) - shelf.nu`,
+          subject: `Booking deleted: ${b.name} | IOIO Lab`,
           buildText: (prefs) =>
             deletedBookingEmailContent({
               bookingName: b.name,
@@ -15037,7 +15094,7 @@ export async function bulkCancelBookings({
           recipients,
           booking: b,
           templateKey: "booking_cancelled",
-          subject: `❌ Booking cancelled (${b.name}) - shelf.nu`,
+          subject: `Booking cancelled: ${b.name} | IOIO Lab`,
           buildText: (prefs) =>
             cancelledBookingEmailContent({
               bookingName: b.name,

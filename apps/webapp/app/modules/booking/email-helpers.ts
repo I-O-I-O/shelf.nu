@@ -1,11 +1,10 @@
 import { db } from "~/database/db.server";
-import { bookingUpdatesTemplateString } from "~/emails/bookings-updates-template";
 import { sendEmail } from "~/emails/mail.server";
 import type { BookingForEmail } from "~/emails/types";
 import { shouldSendOptionalEmail } from "~/modules/email-preferences/service.server";
 import {
   getResolvedEmailTemplate,
-  renderEmailTemplate,
+  renderWorkspaceEmail,
 } from "~/modules/email-templates/service.server";
 import {
   formatPickupHours,
@@ -19,9 +18,68 @@ import { formatDate, resolveFormatPrefs } from "~/utils/date-format";
 import { SERVER_URL } from "~/utils/env";
 import { ShelfError } from "~/utils/error";
 import { Logger } from "~/utils/logger";
-import { resolveUserDisplayName } from "~/utils/user";
 import { BOOKING_INCLUDE_FOR_EMAIL } from "./constants";
-import { getBookingNotificationRecipients } from "./notification-recipients.server";
+import {
+  getBookingNotificationRecipients,
+  type NotificationRecipient,
+} from "./notification-recipients.server";
+
+export function renderBookingNotification({
+  key,
+  template,
+  booking,
+  recipient,
+  prefs,
+  values,
+  details,
+  hideViewButton,
+}: {
+  key: string;
+  template: Awaited<ReturnType<typeof getResolvedEmailTemplate>>;
+  booking: BookingForEmail;
+  recipient: Pick<
+    NotificationRecipient,
+    "email" | "firstName" | "lastName" | "reason"
+  >;
+  prefs: ResolvedFormatPrefs;
+  values?: Record<string, string | number>;
+  details?: readonly string[];
+  hideViewButton?: boolean;
+}) {
+  const startDate = booking.from
+    ? formatDate(booking.from, prefs, { includeTime: true })
+    : "";
+  const endDate = booking.to
+    ? formatDate(booking.to, prefs, { includeTime: true })
+    : "";
+  const bookingUrl =
+    recipient.reason === "custodian"
+      ? `${SERVER_URL}/ioio/loans`
+      : `${SERVER_URL}/bookings/${booking.id}?orgId=${encodeURIComponent(
+          booking.organizationId
+        )}`;
+  return renderWorkspaceEmail({
+    key,
+    template,
+    footer: booking.organization.customEmailFooter,
+    bookingUrl: hideViewButton ? undefined : bookingUrl,
+    hideAction: hideViewButton,
+    details,
+    values: {
+      displayName:
+        [recipient.firstName, recipient.lastName].filter(Boolean).join(" ") ||
+        recipient.email,
+      bookingName: booking.name,
+      assetCount: booking._count.bookingAssets,
+      startDate,
+      endDate,
+      dueDate: endDate,
+      bookingUrl,
+      organizationName: booking.organization.name,
+      ...values,
+    },
+  });
+}
 
 type BasicEmailContentArgs = {
   bookingName: string;
@@ -66,7 +124,7 @@ To view the booking, follow the link below:
 ${SERVER_URL}/bookings/${bookingId}
 ${customEmailFooter ? `\n---\n${customEmailFooter}` : ""}
 Thanks,
-The Shelf Team
+IOIO Lab Staff
 `;
 };
 
@@ -152,10 +210,10 @@ export const checkinReminderEmailContent = (
  */
 export async function sendCheckinReminder(
   booking: BookingForEmail,
-  assetCount: number,
+  _assetCount: number,
   hints: ClientHint,
   organizationId: string,
-  options: { ioioReturnReminder?: boolean } = {}
+  _options: { ioioReturnReminder?: boolean } = {}
 ) {
   const recipients = await getBookingNotificationRecipients({
     booking,
@@ -171,79 +229,24 @@ export async function sendCheckinReminder(
     "booking_checkin_reminder"
   );
   if (customTemplate?.enabled === false) return;
-  const activeTemplate = customTemplate?.enabled ? customTemplate : null;
   const ioioOpeningHours = await getIoioOpeningHours(organizationId);
-
-  const custodian =
-    resolveUserDisplayName(booking.custodianUser) ||
-    (booking.custodianTeamMember?.name as string);
-
-  const subject = options.ioioReturnReminder
-    ? `IOIO return reminder: ${booking.name}`
-    : `🔔 Checkin reminder (${booking.name}) - shelf.nu`;
-  const unitNumber = booking.name.match(/(#[0-9]+)\b/u)?.[1] ?? "";
-
+  const unitNumber = booking.name.match(/(#[0-9]+)\b/u)?.[1];
   for (const recipient of recipients) {
-    if (!(await shouldSendOptionalEmail(recipient.userId, "RETURN_REMINDER"))) {
+    if (!(await shouldSendOptionalEmail(recipient.userId, "RETURN_REMINDER")))
       continue;
-    }
-    // Recipient prefs resolved from the ALREADY-LOADED row (raw pref fields on
-    // NotificationRecipient); hints is the null-field fallback only. Pure —
-    // no per-recipient DB fetch (avoids an N+1 in the fan-out).
-    const recipientPrefs = resolveFormatPrefs(recipient, hints);
-
-    const text = checkinReminderEmailContent({
-      prefs: recipientPrefs,
-      bookingName: booking.name,
-      assetsCount: assetCount,
-      custodian,
-      from: booking.from!,
-      to: booking.to!,
-      bookingId: booking.id,
-      customEmailFooter: booking.organization.customEmailFooter,
-      ioioReturnReminder: options.ioioReturnReminder,
-    });
-
-    const html = await bookingUpdatesTemplateString({
+    const message = renderBookingNotification({
+      key: "booking_checkin_reminder",
+      template: customTemplate,
       booking,
-      heading: `Your booking is due for checkin in ${getTimeRemainingMessage(
-        new Date(booking.to!),
-        new Date()
-      )}.`,
-      assetCount,
-      prefs: recipientPrefs,
-      recipientReason: recipient.reason,
-      recipientEmail: recipient.email,
+      recipient,
+      prefs: resolveFormatPrefs(recipient, hints),
+      values: {
+        itemName: booking.name.replace(/\s+#[0-9]+\b/u, ""),
+        unitNumber: unitNumber ? ` ${unitNumber}` : "",
+        ioioOpeningHours,
+      },
     });
-    const rendered = activeTemplate
-      ? renderEmailTemplate(activeTemplate, {
-          displayName:
-            [recipient.firstName, recipient.lastName]
-              .filter(Boolean)
-              .join(" ") || recipient.email,
-          bookingName: booking.name,
-          assetCount,
-          startDate: booking.from?.toLocaleDateString() ?? "",
-          endDate: booking.to?.toLocaleDateString() ?? "",
-          itemName: booking.name.replace(/\s+#[0-9]+\b/u, ""),
-          unitNumber,
-          dueDate: booking.to?.toLocaleDateString() ?? "",
-          ioioOpeningHours,
-          bookingUrl: `${SERVER_URL}/bookings/${booking.id}`,
-          organizationName: booking.organization.name,
-        })
-      : null;
-
-    sendEmail({
-      to: recipient.email,
-      subject: rendered?.subject || subject,
-      text: rendered?.body || text,
-      html: rendered
-        ? `<div style="white-space:pre-wrap;font-family:Arial,Helvetica,sans-serif">${escapeEmailHtml(
-            rendered.body
-          )}</div>`
-        : html,
-    });
+    sendEmail({ to: recipient.email, ...message });
   }
 }
 
@@ -397,157 +400,78 @@ export async function sendBookingUpdatedEmail({
       "booking_updated"
     );
     if (customTemplate?.enabled === false) return;
-    const activeTemplate = customTemplate?.enabled ? customTemplate : null;
-
-    // Don't send update emails for draft bookings — the booking hasn't
-    // been reserved yet, so emailing about changes is noise.
-    // Exception: custodian changes still send emails even in draft,
-    // because the new custodian needs to know they've been assigned
-    // and the old custodian needs to know they've been removed.
     if (booking.status === "DRAFT" && !oldCustodianEmail) return;
-
-    const custodian =
-      (resolveUserDisplayName(booking.custodianUser) ||
-        booking.custodianTeamMember?.name) ??
-      "";
-
-    const subject = `📝 Booking updated (${booking.name}) - shelf.nu`;
-
-    // Shared args for every recipient's plain-text body. `prefs` is supplied
-    // per recipient inside the loop, so it is omitted here.
-    const emailArgs: Omit<BasicEmailContentArgs, "prefs"> = {
-      bookingName: booking.name,
-      assetsCount: booking._count.bookingAssets,
-      custodian,
-      from: booking.from!,
-      to: booking.to!,
-      bookingId: booking.id,
-      customEmailFooter: booking.organization.customEmailFooter,
-    };
-
-    // Resolve all recipients with editor exclusion.
-    // The old custodian (if changed) is handled separately below.
     const recipients = await getBookingNotificationRecipients({
       booking,
       eventType: "UPDATE",
       organizationId,
       editorUserId: userId,
     });
-
-    // Send to all resolved recipients — the from/to dates and change list are
-    // formatted with each recipient's own resolved prefs. The `changes[]`
-    // strings themselves were built once by the editor upstream (acting-user
-    // compromise), so only the base template dates vary per recipient.
+    const details = ["Changes", ...changes];
     for (const recipient of recipients) {
-      // Pure resolve from the loaded recipient row; hints as null-field
-      // fallback only. No per-recipient DB fetch (avoids an N+1).
-      const recipientPrefs = resolveFormatPrefs(recipient, hints);
-
-      const text = bookingUpdatedEmailContent({
-        ...emailArgs,
-        prefs: recipientPrefs,
-        changes,
-      });
-      const rendered = activeTemplate
-        ? renderEmailTemplate(activeTemplate, {
-            displayName:
-              [recipient.firstName, recipient.lastName]
-                .filter(Boolean)
-                .join(" ") || recipient.email,
-            bookingName: booking.name,
-            assetCount: booking._count.bookingAssets,
-            startDate: booking.from?.toLocaleDateString() ?? "",
-            endDate: booking.to?.toLocaleDateString() ?? "",
-            bookingUrl: `${SERVER_URL}/bookings/${booking.id}`,
-            organizationName: booking.organization.name,
-          })
-        : null;
-
-      const html = await bookingUpdatesTemplateString({
-        booking,
-        heading: `Your booking "${booking.name}" has been updated`,
-        assetCount: booking._count.bookingAssets,
-        prefs: recipientPrefs,
-        changes,
-        recipientReason: recipient.reason,
-        recipientEmail: recipient.email,
-      });
-
+      if (
+        !(await shouldSendOptionalEmail(
+          recipient.userId,
+          "BORROWING_CONFIRMATION"
+        ))
+      )
+        continue;
       sendEmail({
         to: recipient.email,
-        subject: rendered?.subject || subject,
-        text: rendered?.body || text,
-        html: rendered
-          ? `<div style="white-space:pre-wrap;font-family:Arial,Helvetica,sans-serif">${escapeEmailHtml(
-              rendered.body
-            )}</div>`
-          : html,
+        ...renderBookingNotification({
+          key: "booking_updated",
+          template: customTemplate,
+          booking,
+          recipient,
+          prefs: resolveFormatPrefs(recipient, hints),
+          details,
+        }),
       });
     }
 
-    // Special case: if custodian changed, notify the OLD custodian too
-    // (they might not be in the recipient list anymore since they're no longer the custodian)
-    if (oldCustodianEmail) {
-      const alreadySent = recipients.some((r) => r.email === oldCustodianEmail);
-      if (!alreadySent) {
-        // Check the old custodian is not the editor. The four format-pref
-        // columns are selected alongside `id` so we can resolve their prefs
-        // from this single lookup (already required for the editor check) —
-        // no extra round-trip.
-        const oldCustodianUser = await db.user.findUnique({
-          where: { email: oldCustodianEmail },
-          select: {
-            id: true,
-            dateFormat: true,
-            timeFormat: true,
-            weekStart: true,
-            timeZone: true,
-          },
-        });
-
-        if (!oldCustodianUser || oldCustodianUser.id !== userId) {
-          // Resolve the old custodian's prefs from the row just fetched (or
-          // hints/defaults when they have no user account).
-          const oldCustodianPrefs = resolveFormatPrefs(oldCustodianUser, hints);
-
-          const text = bookingUpdatedEmailContent({
-            ...emailArgs,
-            prefs: oldCustodianPrefs,
-            changes,
-          });
-          const rendered = activeTemplate
-            ? renderEmailTemplate(activeTemplate, {
-                displayName: oldCustodianEmail,
-                bookingName: booking.name,
-                assetCount: booking._count.bookingAssets,
-                startDate: booking.from?.toLocaleDateString() ?? "",
-                endDate: booking.to?.toLocaleDateString() ?? "",
-                bookingUrl: `${SERVER_URL}/bookings/${booking.id}`,
-                organizationName: booking.organization.name,
-              })
-            : null;
-
-          const html = await bookingUpdatesTemplateString({
+    if (
+      oldCustodianEmail &&
+      !recipients.some(
+        (recipient) =>
+          recipient.email.toLowerCase() === oldCustodianEmail.toLowerCase()
+      )
+    ) {
+      const previous = await db.user.findUnique({
+        where: { email: oldCustodianEmail },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          dateFormat: true,
+          timeFormat: true,
+          weekStart: true,
+          timeZone: true,
+        },
+      });
+      if (
+        previous?.id !== userId &&
+        (!previous ||
+          (await shouldSendOptionalEmail(
+            previous.id,
+            "BORROWING_CONFIRMATION"
+          )))
+      ) {
+        sendEmail({
+          to: oldCustodianEmail,
+          ...renderBookingNotification({
+            key: "booking_updated",
+            template: customTemplate,
             booking,
-            heading: `Your booking "${booking.name}" has been updated`,
-            assetCount: booking._count.bookingAssets,
-            prefs: oldCustodianPrefs,
-            changes,
-            recipientReason: "custodian",
-            recipientEmail: oldCustodianEmail,
-          });
-
-          sendEmail({
-            to: oldCustodianEmail,
-            subject: rendered?.subject || subject,
-            text: rendered?.body || text,
-            html: rendered
-              ? `<div style="white-space:pre-wrap;font-family:Arial,Helvetica,sans-serif">${escapeEmailHtml(
-                  rendered.body
-                )}</div>`
-              : html,
-          });
-        }
+            recipient: {
+              email: oldCustodianEmail,
+              firstName: previous?.firstName ?? null,
+              lastName: previous?.lastName ?? null,
+              reason: "custodian",
+            },
+            prefs: resolveFormatPrefs(previous, hints),
+            details,
+          }),
+        });
       }
     }
   } catch (cause) {
@@ -560,13 +484,4 @@ export async function sendBookingUpdatedEmail({
       })
     );
   }
-}
-
-function escapeEmailHtml(value: string) {
-  return value.replace(
-    /[&<>"]/g,
-    (character) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character] ??
-      character
-  );
 }

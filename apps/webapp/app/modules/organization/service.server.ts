@@ -1194,7 +1194,7 @@ export async function transferOwnership({
 
     /** Send email to new owner */
     sendEmail({
-      subject: `🎉 You're now the Owner of ${currentOrganization.name} - Shelf`,
+      subject: `You're now the Owner of ${currentOrganization.name} | IOIO Lab`,
       to: newOwnerUserOrg.user.email,
       text: newOwnerEmailText({
         newOwnerName: resolveUserDisplayName(newOwnerUserOrg.user),
@@ -1205,7 +1205,7 @@ export async function transferOwnership({
 
     /** Send email to previous owner */
     sendEmail({
-      subject: `🔁 You've Transferred Ownership of ${currentOrganization.name}`,
+      subject: `Ownership of ${currentOrganization.name} was transferred | IOIO Lab`,
       to: currentOwnerUserOrg.user.email,
       text: previousOwnerEmailText({
         previousOwnerName: resolveUserDisplayName(currentOwnerUserOrg.user),

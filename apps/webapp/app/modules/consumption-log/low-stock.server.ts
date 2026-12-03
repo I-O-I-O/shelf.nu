@@ -98,7 +98,7 @@ async function sendLowStockEmails({
     const [org, recipients] = await Promise.all([
       db.organization.findUnique({
         where: { id: organizationId },
-        select: { name: true },
+        select: { name: true, customEmailFooter: true },
       }),
       getOrganizationAdminsForNotification({ organizationId }),
     ]);
@@ -111,6 +111,7 @@ async function sendLowStockEmails({
       unitOfMeasure,
       assetId,
       organizationName,
+      customEmailFooter: org?.customEmailFooter,
     };
 
     const html =

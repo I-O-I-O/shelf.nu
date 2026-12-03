@@ -16,6 +16,7 @@ import {
   createSystemBookingNotes,
 } from "~/modules/booking-note/service.server";
 import * as quantityLock from "~/modules/consumption-log/quantity-lock.server";
+import { assertAnnualAccessApproved } from "~/modules/ioio-student/annual-access.server";
 import { ShelfError } from "~/utils/error";
 import {
   buildOverriddenReservationNotes,
@@ -262,6 +263,11 @@ vitest.mock("~/database/db.server", () => {
   };
 });
 
+// why: exercise the centralized checkout policy without querying approval data.
+vitest.mock("~/modules/ioio-student/annual-access.server", () => ({
+  assertAnnualAccessApproved: vitest.fn().mockResolvedValue(undefined),
+}));
+
 // why: lockAssetForQuantityUpdate uses $queryRaw (FOR UPDATE), which the
 // per-model db mock cannot express. Stub it to return a minimal Asset row
 // so the qty-tracked partial-checkout loop can read title/type/unitOfMeasure
@@ -501,6 +507,33 @@ describe("partialCheckoutBooking", () => {
     (
       db.bookingAsset.findUnique as ReturnType<typeof vitest.fn>
     ).mockResolvedValue({ quantity: 1 });
+  });
+
+  it("blocks partial web and mobile checkout when the booking borrower lacks current approval", async () => {
+    const approvalError = new ShelfError({
+      cause: null,
+      message: "Current IOIO access approval is required before borrowing.",
+      label: "Booking",
+      status: 403,
+      shouldBeCaptured: false,
+    });
+    vitest
+      .mocked(assertAnnualAccessApproved)
+      .mockRejectedValueOnce(approvalError);
+    (
+      db.booking.findUniqueOrThrow as ReturnType<typeof vitest.fn>
+    ).mockResolvedValueOnce(reservedBooking);
+
+    await expect(
+      partialCheckoutBooking({ ...baseParams, assetIds: ["asset-1"] })
+    ).rejects.toMatchObject({ status: 403 });
+
+    expect(assertAnnualAccessApproved).toHaveBeenCalledWith({
+      organizationId: "org-1",
+      userId: "user-1",
+    });
+    expect(db.asset.updateMany).not.toHaveBeenCalled();
+    expect(db.partialBookingCheckout.create).not.toHaveBeenCalled();
   });
 
   it("deduplicates submitted assetIds (idempotent count/record)", async () => {

@@ -38,6 +38,7 @@ import * as bookingNoteService from "~/modules/booking-note/service.server";
 import * as lowStockService from "~/modules/consumption-log/low-stock.server";
 import * as quantityLock from "~/modules/consumption-log/quantity-lock.server";
 import * as consumptionLogService from "~/modules/consumption-log/service.server";
+import { assertAnnualAccessApproved } from "~/modules/ioio-student/annual-access.server";
 import * as noteService from "~/modules/note/service.server";
 import { ShelfError } from "~/utils/error";
 import { wrapBookingStatusForNote } from "~/utils/markdoc-wrappers";
@@ -338,6 +339,11 @@ vitest.mock("~/database/db.server", () => ({
       update: vitest.fn().mockResolvedValue({}),
     },
   },
+}));
+
+// why: exercise the centralized checkout policy without querying approval data.
+vitest.mock("~/modules/ioio-student/annual-access.server", () => ({
+  assertAnnualAccessApproved: vitest.fn().mockResolvedValue(undefined),
 }));
 
 // why: ensuring predictable ID generation for consistent test assertions
@@ -4487,6 +4493,77 @@ describe("checkoutBooking", () => {
     to: futureToDate,
   };
 
+  it("blocks web and mobile full checkout when the booking borrower lacks current approval", async () => {
+    const approvalError = new ShelfError({
+      cause: null,
+      message: "Current IOIO access approval is required before borrowing.",
+      label: "Booking",
+      status: 403,
+      shouldBeCaptured: false,
+    });
+    vitest
+      .mocked(assertAnnualAccessApproved)
+      .mockRejectedValueOnce(approvalError);
+    (
+      db.booking.findUniqueOrThrow as ReturnType<typeof vitest.fn>
+    ).mockResolvedValueOnce({
+      ...mockBookingData,
+      status: BookingStatus.RESERVED,
+      custodianUserId: "student-1",
+      custodianTeamMember: { userId: "student-1" },
+      bookingAssets: [],
+    });
+
+    await expect(
+      checkoutBooking({ ...mockCheckoutParams, userId: "student-1" })
+    ).rejects.toMatchObject({ status: 403 });
+
+    expect(assertAnnualAccessApproved).toHaveBeenCalledWith({
+      organizationId: "org-1",
+      userId: "student-1",
+    });
+    expect(db.asset.updateMany).not.toHaveBeenCalled();
+    expect(db.booking.update).not.toHaveBeenCalled();
+  });
+
+  it("does not let a Student creator borrow under a Staff custodian's approval", async () => {
+    const approvalError = new ShelfError({
+      cause: null,
+      message: "Current IOIO access approval is required before borrowing.",
+      label: "Booking",
+      status: 403,
+      shouldBeCaptured: false,
+    });
+    vitest
+      .mocked(assertAnnualAccessApproved)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(approvalError);
+    (
+      db.booking.findUniqueOrThrow as ReturnType<typeof vitest.fn>
+    ).mockResolvedValueOnce({
+      ...mockBookingData,
+      status: BookingStatus.RESERVED,
+      creatorId: "student-1",
+      custodianUserId: "staff-1",
+      custodianTeamMember: { userId: "staff-1" },
+      bookingAssets: [],
+    });
+
+    await expect(
+      checkoutBooking({ ...mockCheckoutParams, userId: "student-1" })
+    ).rejects.toMatchObject({ status: 403 });
+
+    expect(assertAnnualAccessApproved).toHaveBeenCalledWith({
+      organizationId: "org-1",
+      userId: "staff-1",
+    });
+    expect(assertAnnualAccessApproved).toHaveBeenCalledWith({
+      organizationId: "org-1",
+      userId: "student-1",
+    });
+    expect(db.asset.updateMany).not.toHaveBeenCalled();
+  });
+
   it("aborts checkout and performs no writes when an attached asset is not in the caller's org", async () => {
     expect.assertions(3);
 
@@ -5550,6 +5627,42 @@ describe("fulfilModelRequestsAndCheckout", () => {
     from: futureFromDate,
     to: futureToDate,
   };
+
+  it("blocks the combined web and mobile fulfil checkout before writes without borrower approval", async () => {
+    const approvalError = new ShelfError({
+      cause: null,
+      message: "Current IOIO access approval is required before borrowing.",
+      label: "Booking",
+      status: 403,
+      shouldBeCaptured: false,
+    });
+    vitest
+      .mocked(assertAnnualAccessApproved)
+      .mockRejectedValueOnce(approvalError);
+    (
+      db.booking.findUniqueOrThrow as ReturnType<typeof vitest.fn>
+    ).mockResolvedValueOnce({
+      ...mockBookingData,
+      status: BookingStatus.RESERVED,
+      custodianUserId: "student-1",
+      custodianTeamMember: { userId: "student-1" },
+      bookingAssets: [],
+    });
+
+    await expect(
+      fulfilModelRequestsAndCheckout({
+        ...mockFulfilParams,
+        assetIds: ["asset-1"],
+      })
+    ).rejects.toMatchObject({ status: 403 });
+
+    expect(assertAnnualAccessApproved).toHaveBeenCalledWith({
+      organizationId: "org-1",
+      userId: "student-1",
+    });
+    expect(db.booking.update).not.toHaveBeenCalled();
+    expect(db.asset.updateMany).not.toHaveBeenCalled();
+  });
 
   /**
    * `addScannedAssetsToBookingWithinTx` always calls `tx.booking.update`

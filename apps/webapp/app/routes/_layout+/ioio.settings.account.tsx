@@ -135,7 +135,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
       const otp = linkData.properties.email_otp;
       sendEmail({
         to: parsed.newEmail,
-        subject: `🔐 Shelf verification code: ${otp}`,
+        subject: "Verify your new IOIO Lab email address",
         text: changeEmailAddressTextEmail({ otp, user }),
         html: await changeEmailAddressHtmlEmail(otp, user),
       });

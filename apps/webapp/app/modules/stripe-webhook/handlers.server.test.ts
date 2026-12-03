@@ -30,6 +30,17 @@ vi.mock(import("~/utils/env"), async (importOriginal) => {
   };
 });
 
+// why: these tests exercise the standalone webhook handler's Stripe parsing;
+// IOIO disables premium billing in its real application config, so the test
+// must enable the feature locally to initialize the mocked Stripe client.
+vi.mock(import("~/config/shelf.config"), async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    config: { ...actual.config, enablePremiumFeatures: true },
+  };
+});
+
 // why: Database module connects to Prisma during import
 const { mockUserUpdate, mockOrgUpdate } = vi.hoisted(() => ({
   mockUserUpdate: vi.fn(),

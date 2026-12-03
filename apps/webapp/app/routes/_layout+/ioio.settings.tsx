@@ -2,18 +2,19 @@ import type { Prisma } from "@prisma/client";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { Link, Outlet, useLoaderData, useLocation } from "react-router";
 import { Card } from "~/components/shared/card";
-import { requireStudentAccountSettings } from "~/modules/ioio-student/route.server";
+import { requireIoioBorrowerAccess } from "~/modules/ioio-student/route.server";
 import { getUserByID } from "~/modules/user/service.server";
 import { payload } from "~/utils/http.server";
 
 export async function loader({ context, request }: LoaderFunctionArgs) {
-  const auth = await requireStudentAccountSettings({ context, request });
+  const auth = await requireIoioBorrowerAccess({ context, request });
   const user = await getUserByID(auth.userId, {
     select: { email: true, firstName: true, lastName: true },
   } satisfies { select: Prisma.UserSelect });
   return payload({
     profile: {
       email: user.email,
+      role: auth.role,
       name:
         [user.firstName, user.lastName].filter(Boolean).join(" ") || "Student",
     },
@@ -40,13 +41,17 @@ const settingsLinks = [
 export default function IoioStudentSettings() {
   const { profile } = useLoaderData<typeof loader>();
   const location = useLocation();
+  const isStaff = profile.role === "ADMIN" || profile.role === "OWNER";
   const isIndex = location.pathname === "/ioio/settings";
+  const visibleSettingsLinks = isStaff
+    ? settingsLinks.filter((item) => item.to.endsWith("email-preferences"))
+    : settingsLinks;
 
   return (
     <section className="max-w-4xl space-y-5">
       <div>
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-red-700">
-          Student account
+          {isStaff ? "Staff account" : "Student account"}
         </p>
         <h1 className="mt-2 text-3xl font-black tracking-tight text-gray-950">
           Settings
@@ -54,10 +59,10 @@ export default function IoioStudentSettings() {
       </div>
 
       <nav
-        aria-label="Student settings"
+        aria-label={isStaff ? "Staff settings" : "Student settings"}
         className="flex flex-wrap gap-2 border-b border-gray-200 pb-3"
       >
-        {settingsLinks.map((item) => (
+        {visibleSettingsLinks.map((item) => (
           <Link
             key={item.to}
             to={item.to}

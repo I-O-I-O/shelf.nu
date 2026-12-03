@@ -10,7 +10,7 @@ import { ShelfError } from "./error";
  * billing meter.
  */
 
-type Bucket = "read" | "write" | "bulk";
+type Bucket = "read" | "write" | "bulk" | "email-test";
 
 type BucketConfig = {
   windowMs: number;
@@ -23,6 +23,7 @@ type BucketConfig = {
 // writes (e.g. QR claim/link) where a field worker scanning a full label
 // sheet must never be throttled, but scripted hammering should be.
 const BUCKET_CONFIG: Record<string, BucketConfig> = {
+  "email-test:15m": { windowMs: 15 * 60_000, limit: 3 },
   "read:1m": { windowMs: 60_000, limit: 120 },
   "write:1m": { windowMs: 60_000, limit: 60 },
   "bulk:1m": { windowMs: 60_000, limit: 10 },
@@ -30,6 +31,7 @@ const BUCKET_CONFIG: Record<string, BucketConfig> = {
 };
 
 const buckets: Record<string, BucketConfig[]> = {
+  "email-test": [BUCKET_CONFIG["email-test:15m"]],
   read: [BUCKET_CONFIG["read:1m"]],
   write: [BUCKET_CONFIG["write:1m"]],
   bulk: [BUCKET_CONFIG["bulk:1m"], BUCKET_CONFIG["bulk:1h"]],

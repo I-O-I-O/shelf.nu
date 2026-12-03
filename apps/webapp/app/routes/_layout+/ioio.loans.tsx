@@ -58,6 +58,7 @@ import {
 import { assertAnnualAccessApproved } from "~/modules/ioio-student/annual-access.server";
 import { isIoioExtensionAvailable } from "~/modules/ioio-student/availability.server";
 import { addCalendarDaysUtcEnd } from "~/modules/ioio-student/date-range";
+import { sendLoanEmail } from "~/modules/ioio-student/loan-email.server";
 import { splitStudentLoanSections } from "~/modules/ioio-student/my-loans";
 import {
   cancelReturnItem,
@@ -762,37 +763,48 @@ export async function action({ context, request }: ActionFunctionArgs) {
         "This item is no longer available for the requested extension."
       );
     }
-    const existing = await db.ioioWriteOperation.findFirst({
-      where: {
-        organizationId: auth.organizationId,
-        userId,
-        bookingId: booking.id,
-        operationType: "IOIO_EXTENSION_REQUEST",
-        status: "PENDING_APPROVAL",
-      },
-      select: { id: true },
+    await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Booking" WHERE id = ${booking.id}
+        AND "organizationId" = ${auth.organizationId} FOR UPDATE`;
+      const existing = await tx.ioioWriteOperation.findFirst({
+        where: {
+          organizationId: auth.organizationId,
+          userId,
+          bookingId: booking.id,
+          operationType: "IOIO_EXTENSION_REQUEST",
+          status: "PENDING_APPROVAL",
+        },
+        select: { id: true },
+      });
+      if (existing)
+        throw new Error(
+          "You already have an extension request waiting for TA review."
+        );
+      const message = parsed.message?.trim();
+      await tx.ioioWriteOperation.create({
+        data: {
+          operationType: "IOIO_EXTENSION_REQUEST",
+          status: "PENDING_APPROVAL",
+          idempotencyKey: randomUUID(),
+          userId,
+          organizationId: auth.organizationId,
+          reportType: "IOIO_EXTENSION_REQUEST",
+          description: message || "Extension request",
+          assetId: bookingAsset.assetId,
+          quantity: bookingAsset.quantity,
+          bookingId: booking.id,
+          bookingAssetId: bookingAsset.id,
+          from: booking.to,
+          to: requestedTo,
+        },
+      });
     });
-    if (existing)
-      throw new Error(
-        "You already have an extension request waiting for TA review."
-      );
-    const message = parsed.message?.trim();
-    await db.ioioWriteOperation.create({
-      data: {
-        operationType: "IOIO_EXTENSION_REQUEST",
-        status: "PENDING_APPROVAL",
-        idempotencyKey: randomUUID(),
-        userId,
-        organizationId: auth.organizationId,
-        reportType: "IOIO_EXTENSION_REQUEST",
-        description: message || "Extension request",
-        assetId: bookingAsset.assetId,
-        quantity: bookingAsset.quantity,
-        bookingId: booking.id,
-        bookingAssetId: bookingAsset.id,
-        from: booking.to,
-        to: requestedTo,
-      },
+    await sendLoanEmail({
+      organizationId: auth.organizationId,
+      userId,
+      bookingId: booking.id,
+      key: "extension_requested",
+      dueDate: booking.to,
     });
     return data({ ok: true as const });
   } catch (cause) {

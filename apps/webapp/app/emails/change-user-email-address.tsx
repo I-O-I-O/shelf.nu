@@ -1,6 +1,7 @@
 import { Container, Head, Html, render, Text } from "@react-email/components";
 import type { UserNameFields } from "~/utils/user";
 import { resolveUserDisplayName } from "~/utils/user";
+import { LogoForEmail } from "./logo";
 import { styles } from "./styles";
 
 /**
@@ -20,7 +21,7 @@ Don't share this OTP with anyone. Our customer service team will never ask you f
 This code will expire in 1 hour. If you have not requested this change, please ignore the email and contact support immediately.
 
 Kind regards,
-the Shelf team`;
+IOIO Lab Staff`;
 
 function ChangeEmailAddressHtmlEmailTemplate({
   otp,
@@ -32,10 +33,11 @@ function ChangeEmailAddressHtmlEmailTemplate({
   return (
     <Html>
       <Head>
-        <title>🔐 Your verification code for email change is: {otp}</title>
+        <title>Verify your new IOIO Lab email address</title>
       </Head>
 
-      <Container style={{ maxWidth: "100%" }}>
+      <Container style={{ maxWidth: "600px", padding: "24px" }}>
+        <LogoForEmail />
         <div style={{ paddingTop: "8px" }}>
           <Text style={{ ...styles.p }}>
             Howdy {resolveUserDisplayName(user) || "there"},
@@ -57,7 +59,7 @@ function ChangeEmailAddressHtmlEmailTemplate({
             <br />
             Kind regards,
             <br />
-            the Shelf team
+            IOIO Lab Staff
           </Text>
         </div>
       </Container>

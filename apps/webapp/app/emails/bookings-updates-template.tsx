@@ -89,7 +89,7 @@ export function BookingUpdatesEmailTemplate({
   return (
     <Html>
       <Head>
-        <title>Bookings update from Shelf.nu</title>
+        <title>Booking update from IOIO Lab</title>
       </Head>
 
       <Container

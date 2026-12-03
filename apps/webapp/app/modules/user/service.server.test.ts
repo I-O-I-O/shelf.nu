@@ -807,6 +807,43 @@ describe(createUser.name, () => {
     });
   });
 
+  it("keeps name-less public OTP registrations out of Personal workspaces", async () => {
+    // why: the OTP form has no profile fields, but a public account still joins the IOIO Team.
+    // @ts-expect-error missing vitest type
+    db.organization.findMany.mockResolvedValueOnce([{ id: "ioio-team-1" }]);
+
+    await createUser({
+      email: USER_EMAIL,
+      userId: USER_ID,
+      username,
+      bootstrapIoioTeamOnFreshSignup: true,
+      ioioSignup: true,
+    });
+
+    expect(db.user.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.not.objectContaining({ organizations: expect.anything() }),
+      })
+    );
+    expect(db.userOrganization.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({
+          organizationId: "ioio-team-1",
+          roles: [OrganizationRoles.SELF_SERVICE],
+        }),
+      })
+    );
+    expect(db.teamMember.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          name: "Shelf member",
+          organizationId: "ioio-team-1",
+          userId: USER_ID,
+        },
+      })
+    );
+  });
+
   it("provisions a Shelf team-member row alongside a new organization role", async () => {
     await createUser({
       email: USER_EMAIL,

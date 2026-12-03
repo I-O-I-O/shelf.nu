@@ -1092,12 +1092,13 @@ export async function createUser(
     formatPrefs?: DetectedFormatPrefs;
     skipPersonalOrg?: boolean;
     /**
-     * OTP self-signup only: try the one-time IOIO Team initialization after
-     * inserting this Shelf user. The helper only initializes when this is the
-     * sole user and there is no existing Team.
+     * A newly verified OTP account may initialize the IOIO Team after the
+     * user row is inserted, even when Supabase created it through the login
+     * form. The helper only initializes when this is the sole user and no
+     * Team exists.
      */
     bootstrapIoioTeamOnFreshSignup?: boolean;
-    /** Email/password IOIO signup that finishes account setup as a Student. */
+    /** Public IOIO account provisioning without a Personal workspace. */
     ioioSignup?: boolean;
     /**
      * What the signup link asked for (plan, trial, campaign), carried by the

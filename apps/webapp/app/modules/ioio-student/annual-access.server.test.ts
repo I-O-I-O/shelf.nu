@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const dbMock = vi.hoisted(() => ({
   organization: { findUnique: vi.fn(), update: vi.fn() },
+  emailTemplate: { findUnique: vi.fn().mockResolvedValue(null) },
   annualAccessApproval: {
     findMany: vi.fn(),
     findFirst: vi.fn(),
@@ -19,6 +20,7 @@ const dbMock = vi.hoisted(() => ({
   ioioLabTA: { findFirst: vi.fn() },
   userOrganization: {
     findFirst: vi.fn(),
+    findMany: vi.fn(),
     findUnique: vi.fn(),
     upsert: vi.fn(),
   },
@@ -31,13 +33,13 @@ const dbMock = vi.hoisted(() => ({
 // why: exercising the approval decision lifecycle without a live database.
 vi.mock("~/database/db.server", () => ({ db: dbMock }));
 // why: approval tests do not send real mail.
-vi.mock("~/emails/email.worker.server", () => ({ triggerEmail: vi.fn() }));
+vi.mock("~/emails/mail.server", () => ({ sendEmail: vi.fn() }));
 // why: email preferences live outside the approval lifecycle.
 vi.mock("~/modules/email-preferences/service.server", () => ({
   shouldSendOptionalEmail: vi.fn().mockResolvedValue(false),
 }));
 
-import { triggerEmail } from "~/emails/email.worker.server";
+import { sendEmail } from "~/emails/mail.server";
 import { shouldSendOptionalEmail } from "~/modules/email-preferences/service.server";
 import {
   ACCESS_APPROVAL_RENEWAL_MODE,
@@ -71,6 +73,7 @@ describe("configurable Student access approval periods", () => {
     dbMock.annualAccessApprovalNotification.updateMany.mockResolvedValue({
       count: 1,
     });
+    dbMock.userOrganization.findMany.mockResolvedValue([]);
     dbMock.$transaction.mockImplementation((callback) =>
       typeof callback === "function"
         ? callback({
@@ -123,6 +126,158 @@ describe("configurable Student access approval periods", () => {
       ).toBe(expected);
     }
   );
+
+  it("notifies opted-in Staff once per email after creating a new request", async () => {
+    dbMock.organization.findUnique.mockResolvedValue({
+      name: "IOIO Lab",
+      accessApprovalRequired: true,
+      accessApprovalRenewalMode: ACCESS_APPROVAL_RENEWAL_MODE.ACADEMIC_YEAR,
+      accessApprovalRenewalMonth: 9,
+      accessApprovalCustomMonths: null,
+      accessApprovalStudentMessage: null,
+    });
+    dbMock.annualAccessApproval.findFirst.mockResolvedValue(null);
+    dbMock.annualAccessApproval.findMany.mockResolvedValue([]);
+    dbMock.annualAccessApproval.create.mockResolvedValue({ id: "approval-1" });
+    dbMock.user.findUnique.mockResolvedValue({
+      id: "student-1",
+      email: "student@example.test",
+      firstName: "Alex",
+      lastName: "Student",
+      displayName: null,
+      profilePicture: null,
+      sso: null,
+    });
+    dbMock.userOrganization.findMany.mockResolvedValue([
+      {
+        user: {
+          id: "staff-1",
+          email: "staff@example.test",
+          firstName: "Lab",
+          lastName: "Staff",
+          displayName: null,
+          deletedAt: null,
+        },
+      },
+      {
+        user: {
+          id: "staff-duplicate-address",
+          email: "STAFF@example.test",
+          firstName: "Other",
+          lastName: "Staff",
+          displayName: null,
+          deletedAt: null,
+        },
+      },
+      {
+        user: {
+          id: "staff-opted-out",
+          email: "quiet@example.test",
+          firstName: "Quiet",
+          lastName: "Staff",
+          displayName: null,
+          deletedAt: null,
+        },
+      },
+    ]);
+    vi.mocked(shouldSendOptionalEmail).mockImplementation((userId) =>
+      Promise.resolve(userId !== "staff-opted-out")
+    );
+
+    const request = {
+      organizationId: "org-1",
+      userId: "student-1",
+    };
+    await expect(
+      requestStudentAnnualAccessApproval(request)
+    ).resolves.toMatchObject({
+      status: "PENDING",
+    });
+
+    expect(dbMock.userOrganization.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          organizationId: "org-1",
+          roles: { hasSome: ["ADMIN", "OWNER"] },
+        }),
+      })
+    );
+    expect(sendEmail).toHaveBeenCalledTimes(2);
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "staff@example.test",
+        subject: expect.stringContaining("Annual laboratory access request"),
+        text: expect.stringContaining("student@example.test"),
+        html: expect.stringContaining("/settings/access-approval"),
+      })
+    );
+    expect(shouldSendOptionalEmail).toHaveBeenCalledWith(
+      "staff-opted-out",
+      "ANNUAL_ACCESS_UPDATE"
+    );
+    expect(sendEmail).not.toHaveBeenCalledWith(
+      expect.objectContaining({ to: "quiet@example.test" })
+    );
+
+    dbMock.annualAccessApproval.findFirst.mockResolvedValueOnce({
+      id: "approval-1",
+    });
+    await expect(
+      requestStudentAnnualAccessApproval(request)
+    ).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(sendEmail).toHaveBeenCalledTimes(2);
+  });
+
+  it("respects a disabled Staff access-request template", async () => {
+    dbMock.organization.findUnique.mockResolvedValue({
+      name: "IOIO Lab",
+      accessApprovalRequired: true,
+      accessApprovalRenewalMode: ACCESS_APPROVAL_RENEWAL_MODE.ACADEMIC_YEAR,
+      accessApprovalRenewalMonth: 9,
+      accessApprovalCustomMonths: null,
+      accessApprovalStudentMessage: null,
+    });
+    dbMock.annualAccessApproval.findFirst.mockResolvedValue(null);
+    dbMock.annualAccessApproval.findMany.mockResolvedValue([]);
+    dbMock.annualAccessApproval.create.mockResolvedValue({ id: "approval-1" });
+    dbMock.user.findUnique.mockResolvedValue({
+      id: "student-1",
+      email: "student@example.test",
+      firstName: "Alex",
+      lastName: "Student",
+      displayName: null,
+      profilePicture: null,
+      sso: null,
+    });
+    dbMock.userOrganization.findMany.mockResolvedValue([
+      {
+        user: {
+          id: "staff-1",
+          email: "staff@example.test",
+          firstName: "Lab",
+          lastName: "Staff",
+          displayName: null,
+          deletedAt: null,
+        },
+      },
+    ]);
+    dbMock.emailTemplate.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ enabled: false } as never);
+    vi.mocked(shouldSendOptionalEmail).mockResolvedValue(true);
+
+    await requestStudentAnnualAccessApproval({
+      organizationId: "org-1",
+      userId: "student-1",
+    });
+
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "student@example.test" })
+    );
+  });
 
   it("does not require approval for ADMIN or IOIO TAs", async () => {
     await expect(
@@ -466,14 +621,14 @@ describe("configurable Student access approval periods", () => {
         dbMock.annualAccessApprovalNotification.create
       ).toHaveBeenCalledTimes(2);
       expect(
-        vi.mocked(triggerEmail).mock.calls.map(([email]) => email.subject)
+        vi.mocked(sendEmail).mock.calls.map(([email]) => email.subject)
       ).toEqual([
         "IOIO Lab borrowing access approved",
         "IOIO Lab borrowing approval revoked",
         "IOIO access approval requested",
         "IOIO Lab borrowing access approved",
       ]);
-      expect(triggerEmail).toHaveBeenCalledWith(
+      expect(sendEmail).toHaveBeenCalledWith(
         expect.objectContaining({
           to: membership.user.email,
           text: expect.stringContaining("return equipment"),

@@ -392,7 +392,7 @@ describe("sendResetPasswordLink", () => {
     expect(mockSendEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         to: EMAIL,
-        subject: "🔐 Reset your Shelf password",
+        subject: "Reset your IOIO Lab password",
         text: expect.stringMatching(/token_hash=hashed-token.*123456/),
       })
     );

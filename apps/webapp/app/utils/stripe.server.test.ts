@@ -37,6 +37,11 @@ vi.mock("stripe", () => ({
   }),
 }));
 
+// why: these tests exercise Stripe helper behavior behind the feature gate; no real client or network access is created.
+vi.mock("~/config/shelf.config", () => ({
+  config: { enablePremiumFeatures: true },
+}));
+
 // why: Database module tries to connect to Prisma during import
 const { mockUserFindUnique, mockUserUpdate, mockOrganizationFindMany } =
   vi.hoisted(() => ({

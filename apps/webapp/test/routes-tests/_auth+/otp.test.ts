@@ -92,6 +92,14 @@ describe("otp action — format pref detection", () => {
     // @ts-expect-error missing vitest type
     getSelectedOrganization.mockResolvedValue({
       organizationId: ORGANIZATION_ID,
+      currentOrganization: { type: "TEAM" },
+      userOrganizations: [
+        {
+          organizationId: ORGANIZATION_ID,
+          roles: ["SELF_SERVICE"],
+          organization: { type: "TEAM" },
+        },
+      ],
     });
     // @ts-expect-error missing vitest type
     setSelectedOrganizationIdCookie.mockResolvedValue("org-cookie");
@@ -171,6 +179,14 @@ describe("otp action — account resolution", () => {
     // @ts-expect-error missing vitest type
     getSelectedOrganization.mockResolvedValue({
       organizationId: ORGANIZATION_ID,
+      currentOrganization: { type: "TEAM" },
+      userOrganizations: [
+        {
+          organizationId: ORGANIZATION_ID,
+          roles: ["SELF_SERVICE"],
+          organization: { type: "TEAM" },
+        },
+      ],
     });
     // @ts-expect-error missing vitest type
     setSelectedOrganizationIdCookie.mockResolvedValue("org-cookie");

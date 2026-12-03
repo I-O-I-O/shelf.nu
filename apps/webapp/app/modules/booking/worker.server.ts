@@ -2,28 +2,22 @@
 import { BookingStatus } from "@prisma/client";
 import type PgBoss from "pg-boss";
 import { db } from "~/database/db.server";
-import { bookingUpdatesTemplateString } from "~/emails/bookings-updates-template";
 import { sendEmail } from "~/emails/mail.server";
-import {
-  getResolvedEmailTemplate,
-  renderEmailTemplate,
-} from "~/modules/email-templates/service.server";
+import type { BookingForEmail } from "~/emails/types";
+import { shouldSendOptionalEmail } from "~/modules/email-preferences/service.server";
+import { getResolvedEmailTemplate } from "~/modules/email-templates/service.server";
 import { expireReadyPreparationPickup } from "~/modules/ioio-staff/preparation.server";
-import { getTimeRemainingMessage } from "~/utils/date-fns";
 import { resolveFormatPrefs } from "~/utils/date-format";
-import { SERVER_URL } from "~/utils/env";
 import { isNotFoundError, ShelfError } from "~/utils/error";
 import { Logger } from "~/utils/logger";
 import { wrapBookingStatusForNote } from "~/utils/markdoc-wrappers";
 import { QueueNames, scheduler } from "~/utils/scheduler.server";
-import { resolveUserDisplayName } from "~/utils/user";
 import {
   BOOKING_INCLUDE_FOR_EMAIL,
   BOOKING_SCHEDULER_EVENTS_ENUM,
 } from "./constants";
 import {
-  checkoutReminderEmailContent,
-  overdueBookingEmailContent,
+  renderBookingNotification,
   sendCheckinReminder,
 } from "./email-helpers";
 import { getBookingNotificationRecipients } from "./notification-recipients.server";
@@ -36,7 +30,7 @@ import type { SchedulerData } from "./types";
 import { recordEvent } from "../activity-event/service.server";
 import { createSystemBookingNote } from "../booking-note/service.server";
 
-const checkoutReminder = async ({ data }: PgBoss.Job<SchedulerData>) => {
+const checkoutReminder = async ({ data, id }: PgBoss.Job<SchedulerData>) => {
   const booking = await db.booking
     .findFirstOrThrow({
       // eslint-disable-next-line local-rules/require-org-scope-on-id-queries -- idor-safe: background pg-boss scheduler job keyed by bookingId from the queue payload (SchedulerData has no user org context); the booking record is the org scope and recipients are resolved from booking.organizationId
@@ -53,87 +47,61 @@ const checkoutReminder = async ({ data }: PgBoss.Job<SchedulerData>) => {
       });
     });
 
-  if (booking.from && booking.to) {
-    // Resolve recipients with isScheduledJob: true so no editor is excluded
-    // (scheduled jobs have no human actor to filter out)
-    const recipients = await getBookingNotificationRecipients({
-      booking,
-      eventType: "CHECKOUT_REMINDER",
-      organizationId: booking.organizationId,
-      isScheduledJob: true,
-    });
+  if (
+    id &&
+    booking.activeSchedulerReference &&
+    booking.activeSchedulerReference !== id
+  )
+    return;
 
-    if (recipients.length > 0) {
-      const customTemplate = await getResolvedEmailTemplate(
-        booking.organizationId,
-        "booking_checkout_reminder"
-      );
-      if (customTemplate?.enabled === false) return;
-      const activeTemplate = customTemplate?.enabled ? customTemplate : null;
-      const custodian =
-        resolveUserDisplayName(booking.custodianUser) ||
-        (booking.custodianTeamMember?.name as string);
-
-      const subject = `🔔 Checkout reminder (${booking.name}) - shelf.nu`;
-
-      for (const recipient of recipients) {
-        // Pure resolve from the loaded recipient row; hints as null-field
-        // fallback only. No per-recipient DB fetch (avoids an N+1).
-        const recipientPrefs = resolveFormatPrefs(recipient, data.hints);
-
-        const text = checkoutReminderEmailContent({
-          bookingName: booking.name,
-          assetsCount: booking._count.bookingAssets,
-          custodian,
-          from: booking.from,
-          to: booking.to,
-          bookingId: booking.id,
-          prefs: recipientPrefs,
-          customEmailFooter: booking.organization.customEmailFooter,
-        });
-
-        const html = await bookingUpdatesTemplateString({
-          booking,
-          heading: `Your booking is due for checkout in ${getTimeRemainingMessage(
-            new Date(booking.from),
-            new Date()
-          )}.`,
-          assetCount: booking._count.bookingAssets,
-          prefs: recipientPrefs,
-          recipientReason: recipient.reason,
-          recipientEmail: recipient.email,
-        });
-        const rendered = activeTemplate
-          ? renderEmailTemplate(activeTemplate, {
-              displayName:
-                [recipient.firstName, recipient.lastName]
-                  .filter(Boolean)
-                  .join(" ") || recipient.email,
-              bookingName: booking.name,
-              assetCount: booking._count.bookingAssets,
-              startDate: booking.from.toLocaleDateString(),
-              endDate: booking.to.toLocaleDateString(),
-              bookingUrl: `${SERVER_URL}/bookings/${booking.id}`,
-              organizationName: booking.organization.name,
-            })
-          : null;
-
-        sendEmail({
-          to: recipient.email,
-          subject: rendered?.subject || subject,
-          text: rendered?.body || text,
-          html: rendered
-            ? `<div style="white-space:pre-wrap;font-family:Arial,Helvetica,sans-serif">${escapeEmailHtml(
-                rendered.body
-              )}</div>`
-            : html,
-        });
-      }
-    }
-  }
+  if (
+    booking.status !== BookingStatus.RESERVED ||
+    !booking.from ||
+    !booking.to ||
+    booking.to <= new Date()
+  )
+    return;
+  await sendScheduledBookingEmail(booking, data, "CHECKOUT_REMINDER");
 };
 
-const checkinReminder = async ({ data }: PgBoss.Job<SchedulerData>) => {
+async function sendScheduledBookingEmail(
+  booking: BookingForEmail,
+  data: SchedulerData,
+  eventType: "CHECKOUT_REMINDER" | "OVERDUE"
+) {
+  const recipients = await getBookingNotificationRecipients({
+    booking,
+    eventType,
+    organizationId: booking.organizationId,
+    isScheduledJob: true,
+  });
+  if (!recipients.length) return;
+  const checkout = eventType === "CHECKOUT_REMINDER";
+  const key = checkout ? "booking_checkout_reminder" : "booking_overdue";
+  const template = await getResolvedEmailTemplate(booking.organizationId, key);
+  if (template?.enabled === false) return;
+  for (const recipient of recipients) {
+    if (
+      !(await shouldSendOptionalEmail(
+        recipient.userId,
+        checkout ? "BORROWING_CONFIRMATION" : "RETURN_REMINDER"
+      ))
+    )
+      continue;
+    sendEmail({
+      to: recipient.email,
+      ...renderBookingNotification({
+        key,
+        template,
+        booking,
+        recipient,
+        prefs: resolveFormatPrefs(recipient, data.hints),
+      }),
+    });
+  }
+}
+
+const checkinReminder = async ({ data, id }: PgBoss.Job<SchedulerData>) => {
   const booking = await db.booking
     .findFirstOrThrow({
       // eslint-disable-next-line local-rules/require-org-scope-on-id-queries -- idor-safe: background pg-boss scheduler job keyed by bookingId from the queue payload (SchedulerData has no user org context); the booking record is the org scope and recipients are resolved from booking.organizationId
@@ -149,12 +117,24 @@ const checkinReminder = async ({ data }: PgBoss.Job<SchedulerData>) => {
         shouldBeCaptured: !isNotFoundError(cause),
       });
     });
+
+  if (
+    id &&
+    booking.activeSchedulerReference &&
+    booking.activeSchedulerReference !== id
+  )
+    return;
 
   /**
    * We need to meet some conditions to send the reminder, most important the booking needs to be ongoing so we dont send check-in reminder for assets that are not even checked out yet
    */
   // Delegate to sendCheckinReminder which handles recipient resolution internally
-  if (booking.from && booking.to && booking.status === BookingStatus.ONGOING) {
+  if (
+    booking.from &&
+    booking.to &&
+    booking.to > new Date() &&
+    booking.status === BookingStatus.ONGOING
+  ) {
     await sendCheckinReminder(
       booking,
       booking._count.bookingAssets,
@@ -178,7 +158,7 @@ const checkinReminder = async ({ data }: PgBoss.Job<SchedulerData>) => {
   }
 };
 
-const returnReminder = async ({ data }: PgBoss.Job<SchedulerData>) => {
+const returnReminder = async ({ data, id }: PgBoss.Job<SchedulerData>) => {
   const booking = await db.booking
     .findFirstOrThrow({
       // eslint-disable-next-line local-rules/require-org-scope-on-id-queries -- idor-safe: background pg-boss scheduler job keyed by bookingId; the booking supplies the organization used for recipient resolution
@@ -195,7 +175,19 @@ const returnReminder = async ({ data }: PgBoss.Job<SchedulerData>) => {
       });
     });
 
-  if (booking.from && booking.to && booking.status === BookingStatus.ONGOING) {
+  if (
+    id &&
+    booking.activeSchedulerReference &&
+    booking.activeSchedulerReference !== id
+  )
+    return;
+
+  if (
+    booking.from &&
+    booking.to &&
+    booking.to > new Date() &&
+    booking.status === BookingStatus.ONGOING
+  ) {
     await sendCheckinReminder(
       booking,
       booking._count.bookingAssets,
@@ -220,7 +212,11 @@ const overdueHandler = async ({ data }: PgBoss.Job<SchedulerData>) => {
   const booking = await db.booking
     .update({
       // eslint-disable-next-line local-rules/require-org-scope-on-id-queries -- idor-safe: background pg-boss scheduler job keyed by bookingId from the queue payload (SchedulerData has no user org context); transition is gated on current status and downstream notes/recipients use booking.organizationId
-      where: { id: data.id, status: BookingStatus.ONGOING },
+      where: {
+        id: data.id,
+        status: BookingStatus.ONGOING,
+        to: { lte: new Date() },
+      },
       data: { status: BookingStatus.OVERDUE },
       include: BOOKING_INCLUDE_FOR_EMAIL,
     })
@@ -257,79 +253,7 @@ const overdueHandler = async ({ data }: PgBoss.Job<SchedulerData>) => {
     content: `Booking became overdue. Status changed from ${fromStatusBadge} to ${toStatusBadge}`,
   });
 
-  // Resolve recipients with isScheduledJob: true so no editor is excluded
-  // (the overdue transition is automatic, not triggered by a user)
-  const recipients = await getBookingNotificationRecipients({
-    booking,
-    eventType: "OVERDUE",
-    organizationId: booking.organizationId,
-    isScheduledJob: true,
-  });
-
-  if (recipients.length > 0) {
-    const customTemplate = await getResolvedEmailTemplate(
-      booking.organizationId,
-      "booking_overdue"
-    );
-    if (customTemplate?.enabled === false) return;
-    const activeTemplate = customTemplate?.enabled ? customTemplate : null;
-    const custodian =
-      resolveUserDisplayName(booking.custodianUser) ||
-      (booking.custodianTeamMember?.name as string);
-
-    const subject = `⚠️ Overdue booking (${booking.name}) - shelf.nu`;
-
-    for (const recipient of recipients) {
-      // Pure resolve from the loaded recipient row; hints as null-field
-      // fallback only. No per-recipient DB fetch (avoids an N+1).
-      const recipientPrefs = resolveFormatPrefs(recipient, data.hints);
-
-      const text = overdueBookingEmailContent({
-        bookingName: booking.name,
-        assetsCount: booking._count.bookingAssets,
-        custodian,
-        from: booking.from as Date,
-        to: booking.to as Date,
-        bookingId: booking.id,
-        prefs: recipientPrefs,
-        customEmailFooter: booking.organization.customEmailFooter,
-      });
-
-      const html = await bookingUpdatesTemplateString({
-        booking,
-        heading: `You have passed the deadline for checking in your booking "${booking.name}".`,
-        assetCount: booking._count.bookingAssets,
-        prefs: recipientPrefs,
-        recipientReason: recipient.reason,
-        recipientEmail: recipient.email,
-      });
-      const rendered = activeTemplate
-        ? renderEmailTemplate(activeTemplate, {
-            displayName:
-              [recipient.firstName, recipient.lastName]
-                .filter(Boolean)
-                .join(" ") || recipient.email,
-            bookingName: booking.name,
-            assetCount: booking._count.bookingAssets,
-            startDate: booking.from?.toLocaleDateString() ?? "",
-            endDate: booking.to?.toLocaleDateString() ?? "",
-            bookingUrl: `${SERVER_URL}/bookings/${booking.id}`,
-            organizationName: booking.organization.name,
-          })
-        : null;
-
-      sendEmail({
-        to: recipient.email,
-        subject: rendered?.subject || subject,
-        text: rendered?.body || text,
-        html: rendered
-          ? `<div style="white-space:pre-wrap;font-family:Arial,Helvetica,sans-serif">${escapeEmailHtml(
-              rendered.body
-            )}</div>`
-          : html,
-      });
-    }
-  }
+  await sendScheduledBookingEmail(booking, data, "OVERDUE");
 };
 
 const preparationPickupExpiryHandler = async ({
@@ -355,15 +279,6 @@ const preparationPickupExpiryHandler = async ({
     readyAt: new Date(data.readyAt),
   });
 };
-
-function escapeEmailHtml(value: string) {
-  return value.replace(
-    /[&<>"]/g,
-    (character) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character] ??
-      character
-  );
-}
 
 const autoArchiveHandler = async ({ data }: PgBoss.Job<SchedulerData>) => {
   try {

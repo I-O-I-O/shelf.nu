@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createActionArgs, createLoaderArgs } from "@mocks/remix";
 import { action, loader } from "~/routes/_layout+/settings.emails";
+import { __resetUserRateLimitForTests } from "~/utils/rate-limit.server";
 import type * as EnvModule from "~/utils/env";
 
 const mocks = vi.hoisted(() => ({
   requirePermission: vi.fn(),
+  account: vi.fn(),
+  deliver: vi.fn(),
   requireIoioStaffAccess: vi.fn(),
   getTemplates: vi.fn(),
   saveTemplate: vi.fn(),
@@ -21,7 +24,17 @@ vi.mock("~/utils/roles.server", () => ({
 vi.mock("~/modules/ioio-staff/access.server", () => ({
   requireIoioStaffAccess: mocks.requireIoioStaffAccess,
 }));
-vi.mock("~/modules/email-templates/service.server", () => ({
+// why: exercise the real renderer and validation while avoiding DB writes and SMTP.
+vi.mock("~/database/db.server", () => ({
+  db: { user: { findUnique: mocks.account } },
+}));
+vi.mock("~/emails/email.worker.server", () => ({
+  triggerEmail: mocks.deliver,
+}));
+vi.mock("~/modules/email-templates/service.server", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("~/modules/email-templates/service.server")
+  >()),
   getEmailTemplatesForOrganization: mocks.getTemplates,
   saveEmailTemplate: mocks.saveTemplate,
   restoreEmailTemplate: mocks.restoreTemplate,
@@ -42,6 +55,9 @@ const context = { getSession: () => ({ userId: "owner-1" }) } as never;
 describe("IOIO Emails settings", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    __resetUserRateLimitForTests();
+    mocks.account.mockResolvedValue({ email: "staff@example.test" });
+    mocks.deliver.mockResolvedValue(undefined);
     mocks.requireIoioStaffAccess.mockResolvedValue({
       userId: "owner-1",
       organizationId: "team-1",
@@ -138,6 +154,81 @@ describe("IOIO Emails settings", () => {
       "team-1",
       "booking_reservation"
     );
+  });
+
+  function submitDraft(
+    intent: string,
+    subject = "Reservation {{bookingName}}"
+  ) {
+    return action(
+      createActionArgs({
+        context,
+        request: new Request("http://localhost/settings/emails", {
+          method: "POST",
+          body: new URLSearchParams({
+            intent,
+            templateKey: "booking_reservation",
+            subject,
+            body: "Hi {{displayName}}",
+            to: "other@example.test",
+          }),
+        }),
+      })
+    );
+  }
+
+  it("previews the same draft HTML sent by SMTP, and sends only to the signed-in Staff account", async () => {
+    const preview = await submitDraft("preview-template");
+    await expect(submitDraft("test-template")).resolves.toMatchObject({
+      testSent: true,
+    });
+    expect(mocks.deliver).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "staff@example.test",
+        subject: "[Test] Reservation Interaction Design workshop",
+        html: expect.stringContaining("IOIO Lab support"),
+      })
+    );
+    expect(preview).toMatchObject({
+      preview: { html: mocks.deliver.mock.calls[0][0].html },
+    });
+    expect(mocks.saveTemplate).not.toHaveBeenCalled();
+  });
+
+  it("rejects unknown variables before storing a customization", async () => {
+    await expect(
+      submitDraft("save-template", "Hello {{undefinedField}}")
+    ).resolves.toMatchObject({ init: { status: 400 } });
+    expect(mocks.saveTemplate).not.toHaveBeenCalled();
+  });
+
+  it("denies a Student before attempting test delivery", async () => {
+    mocks.requireIoioStaffAccess.mockRejectedValueOnce(
+      new (await import("~/utils/error")).ShelfError({
+        cause: null,
+        message: "Staff only",
+        status: 403,
+        label: "Permission",
+      })
+    );
+    await expect(submitDraft("test-template")).resolves.toMatchObject({
+      init: { status: 403 },
+    });
+    expect(mocks.deliver).not.toHaveBeenCalled();
+  });
+
+  it("rate-limits test delivery and rejects a malformed account address", async () => {
+    mocks.account.mockResolvedValueOnce({
+      email: "bad@example.test,other@example.test",
+    });
+    await expect(submitDraft("test-template")).resolves.toMatchObject({
+      init: { status: 400 },
+    });
+    for (let i = 0; i < 3; i++) await submitDraft("test-template");
+    await expect(submitDraft("test-template")).resolves.toMatchObject({
+      init: { status: 429 },
+    });
+    expect(mocks.deliver).toHaveBeenCalledTimes(3);
   });
 
   it("saves the custom footer and denies Students", async () => {

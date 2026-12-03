@@ -30,7 +30,12 @@ const JSON_WEB_TOKEN = /\beyJ[\w-]+\.[\w-]+\.[\w-]+/g;
 export function redactEmailTokens(value: string): string {
   return value
     .replace(TOKEN_QUERY_PARAM, `$1${REDACTED_URL_PART}`)
-    .replace(JSON_WEB_TOKEN, REDACTED_URL_PART);
+    .replace(JSON_WEB_TOKEN, REDACTED_URL_PART)
+    .replace(
+      /((?:one-time|verification) code[^0-9<>\n]{0,80}(?:<[^>]+>\s*)*)\d{6,10}\b/giu,
+      `$1${REDACTED_URL_PART}`
+    )
+    .replace(/(<b[^>]*>\s*)\d{6,10}(\s*<\/b>)/giu, `$1${REDACTED_URL_PART}$2`);
 }
 
 /**
@@ -45,6 +50,7 @@ export function redactEmailPayloadForLog(
 ): EmailPayloadType {
   return {
     ...payload,
+    subject: redactEmailTokens(payload.subject),
     text: redactEmailTokens(payload.text),
     ...(payload.html !== undefined && {
       html: redactEmailTokens(payload.html),

@@ -2,7 +2,6 @@ import {
   COLLECT_BUSINESS_INTEL,
   DISABLE_SIGNUP,
   DISABLE_SSO,
-  ENABLE_PREMIUM_FEATURES,
   ENABLE_SCIM,
   FREE_TRIAL_DAYS,
   GEOCODING_USER_AGENT,
@@ -14,7 +13,9 @@ import { IOIO_FAVICON_PATH } from "./ioio-brand";
 
 export const config: Config = {
   sendOnboardingEmail: SEND_ONBOARDING_EMAIL || false,
-  enablePremiumFeatures: ENABLE_PREMIUM_FEATURES || false,
+  // IOIO Lab does not use Shelf's Stripe billing or trial email flows.
+  // Keep this disabled even if a shared deployment environment has the flag set.
+  enablePremiumFeatures: false,
   freeTrialDays: Number(FREE_TRIAL_DAYS || 7),
   disableSignup: DISABLE_SIGNUP || false,
   disableSSO: DISABLE_SSO || false,

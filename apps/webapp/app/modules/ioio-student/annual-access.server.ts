@@ -3,8 +3,13 @@ import type {
   AnnualAccessApprovalStatus,
 } from "@prisma/client";
 import { db } from "~/database/db.server";
-import { triggerEmail } from "~/emails/email.worker.server";
+import { sendEmail } from "~/emails/mail.server";
 import { shouldSendOptionalEmail } from "~/modules/email-preferences/service.server";
+import {
+  getEmailWorkspaceFooter,
+  getResolvedEmailTemplate,
+  renderWorkspaceEmail,
+} from "~/modules/email-templates/service.server";
 import { ShelfError } from "~/utils/error";
 import { Logger } from "~/utils/logger";
 import { resolveUserDisplayName } from "~/utils/user";
@@ -452,6 +457,7 @@ export async function assertAnnualAccessApproved({
 }
 
 async function sendApprovalEmail({
+  organizationId,
   to,
   userId,
   name,
@@ -460,6 +466,7 @@ async function sendApprovalEmail({
   validUntil,
   staffComment,
 }: {
+  organizationId: string;
   to: string;
   userId: string;
   name: string;
@@ -469,39 +476,138 @@ async function sendApprovalEmail({
   staffComment?: string | null;
 }) {
   try {
-    if (!(await shouldSendOptionalEmail(userId, "ANNUAL_ACCESS_UPDATE"))) {
+    if (!(await shouldSendOptionalEmail(userId, "ANNUAL_ACCESS_UPDATE")))
       return;
-    }
-    await triggerEmail({
+    const key = `annual_access_${outcome}`;
+    const template = await getResolvedEmailTemplate(organizationId, key);
+    if (template?.enabled === false) return;
+    sendEmail({
       to,
-      subject:
-        outcome === "approved"
-          ? "IOIO Lab borrowing access approved"
-          : outcome === "requested"
-          ? "IOIO access approval requested"
-          : outcome === "revoked"
-          ? "IOIO Lab borrowing approval revoked"
-          : "IOIO Lab borrowing access request update",
-      text:
-        outcome === "approved"
-          ? `Hi ${name},\n\nYour IOIO Lab borrowing access is approved. It is valid until ${
-              validUntil ? formatApprovalDate(validUntil) : cycleLabel
-            }. You can now borrow equipment.\n\nIOIO Lab`
-          : outcome === "requested"
-          ? `Hi ${name},\n\nYour IOIO access approval request has been submitted. You'll be notified when it has been reviewed.\n\nIOIO Lab`
-          : outcome === "revoked"
-          ? `Hi ${name},\n\nYour IOIO Lab borrowing approval has been revoked. You can still sign in, return equipment, and request approval again.\n\nIOIO Lab`
-          : `Hi ${name},\n\nYour IOIO access request was not approved.${
-              staffComment?.trim()
-                ? `\n\nStaff comment: ${staffComment.trim()}`
-                : ""
-            }\n\nContact IOIO Lab Staff if you have questions.\n\nIOIO Lab`,
+      ...renderWorkspaceEmail({
+        key,
+        template,
+        footer: await getEmailWorkspaceFooter(organizationId),
+        values: {
+          displayName: name,
+          endDate: validUntil
+            ? formatApprovalDate(validUntil)
+            : cycleLabel ?? "",
+          staffComment: staffComment?.trim()
+            ? `\n\nStaff note: ${staffComment.trim()}`
+            : "",
+        },
+      }),
     });
   } catch (cause) {
+    Logger.warn({ event: "ioio_annual_access_email_failed", outcome, cause });
+  }
+}
+
+async function sendStaffAnnualAccessRequestEmail({
+  organizationId,
+  student,
+  approvalYear,
+  approvalPeriod,
+}: {
+  organizationId: string;
+  student: {
+    id: string;
+    email: string;
+    firstName: string | null;
+    lastName: string | null;
+    displayName: string | null;
+  };
+  approvalYear: number;
+  approvalPeriod: string;
+}) {
+  try {
+    const template = await getResolvedEmailTemplate(
+      organizationId,
+      "annual_access_staff_request"
+    );
+    if (template?.enabled === false) return;
+
+    const memberships = await db.userOrganization.findMany({
+      where: {
+        organizationId,
+        roles: { hasSome: ["ADMIN", "OWNER"] },
+        user: { is: { deletedAt: null } },
+      },
+      select: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+            displayName: true,
+            deletedAt: true,
+          },
+        },
+      },
+    });
+
+    const recipients = new Map<string, (typeof memberships)[number]["user"]>();
+    for (const { user: staff } of memberships) {
+      const email = staff.email.trim();
+      const normalizedEmail = email.toLowerCase();
+      if (
+        staff.deletedAt ||
+        !email ||
+        normalizedEmail.endsWith("@deleted.shelf.nu") ||
+        recipients.has(normalizedEmail)
+      ) {
+        continue;
+      }
+      recipients.set(normalizedEmail, staff);
+    }
+
+    const [organization, footer] = await Promise.all([
+      db.organization.findUnique({
+        where: { id: organizationId },
+        select: { name: true },
+      }),
+      getEmailWorkspaceFooter(organizationId),
+    ]);
+    await Promise.all(
+      [...recipients.values()].map(async (staff) => {
+        try {
+          if (
+            !(await shouldSendOptionalEmail(staff.id, "ANNUAL_ACCESS_UPDATE"))
+          ) {
+            return;
+          }
+          const studentName = resolveUserDisplayName(student) || student.email;
+          sendEmail({
+            to: staff.email,
+            ...renderWorkspaceEmail({
+              key: "annual_access_staff_request",
+              template,
+              footer,
+              values: {
+                organizationName: organization?.name ?? "IOIO Lab",
+                studentName,
+                studentEmail: student.email,
+                approvalYear,
+              },
+              details: [
+                `${studentName} <${student.email}>`,
+                `Approval period: ${approvalPeriod}`,
+              ],
+            }),
+          });
+        } catch (cause) {
+          Logger.warn({
+            event: "ioio_annual_access_staff_email_failed",
+            staffUserId: staff.id,
+            cause,
+          });
+        }
+      })
+    );
+  } catch (cause) {
     Logger.warn({
-      event: "ioio_annual_access_email_failed",
-      recipient: to,
-      outcome,
+      event: "ioio_annual_access_staff_email_failed",
       cause,
     });
   }
@@ -588,11 +694,18 @@ export async function requestStudentAnnualAccessApproval({
   });
   if (user) {
     await sendApprovalEmail({
+      organizationId,
       to: user.email,
       userId: user.id,
       name: resolveUserDisplayName(user) || user.email,
       outcome: "requested",
       cycleLabel: cycle.label,
+    });
+    await sendStaffAnnualAccessRequestEmail({
+      organizationId,
+      student: user,
+      approvalYear: cycle.approvalYear,
+      approvalPeriod: cycle.label,
     });
   }
   return {
@@ -746,6 +859,7 @@ export async function reviewAnnualAccessApprovals({
   await Promise.all(
     approvedRows.map((row) =>
       sendApprovalEmail({
+        organizationId,
         to: row.student.email,
         userId: row.student.id,
         name: resolveUserDisplayName(row.student) || row.student.email,
@@ -817,6 +931,7 @@ export async function declineAnnualAccessApproval({
     await getAccessApprovalSettings(organizationId)
   );
   await sendApprovalEmail({
+    organizationId,
     to: row.student.email,
     userId: row.student.id,
     name: resolveUserDisplayName(row.student) || row.student.email,
@@ -876,6 +991,7 @@ export async function revokeAnnualAccessApproval({
   });
   const student = target.student;
   await sendApprovalEmail({
+    organizationId,
     to: student.email,
     userId: student.id,
     name: resolveUserDisplayName(student) || student.email,
@@ -1068,6 +1184,7 @@ export async function grantAnnualAccessToStudent({
 
   const student = membership.user;
   await sendApprovalEmail({
+    organizationId,
     to: student.email,
     userId: student.id,
     name: resolveUserDisplayName(student) || student.email,

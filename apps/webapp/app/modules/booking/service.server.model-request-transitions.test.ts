@@ -126,6 +126,13 @@ vitest.mock("~/modules/booking-model-request/service.server", () => ({
   RESERVATION_BATCH_TX_TIMEOUT_MS: 15_000,
 }));
 
+// why: annual approval is exercised at the shared checkout boundaries in the
+// dedicated booking service tests; these transition tests focus on model
+// reservation guards and transaction placement, so their fixture is approved.
+vitest.mock("~/modules/ioio-student/annual-access.server", () => ({
+  assertAnnualAccessApproved: vitest.fn().mockResolvedValue(undefined),
+}));
+
 // why: the transitions write system notes and activity events. Both have their
 // own suites; stubbing them keeps these tests to the guard's placement.
 vitest.mock("~/modules/booking-note/service.server", () => ({

@@ -39,6 +39,7 @@ import {
   customerHasPaymentMethod,
   getDomainUrl,
   getOrCreateCustomerId,
+  premiumIsEnabled,
 } from "~/utils/stripe.server";
 import { canUseAudits } from "~/utils/subscription.server";
 
@@ -60,13 +61,18 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
     const hasAccess = canUseAudits(currentOrganization);
 
     // Only fetch prices when the user doesn't have access
-    const prices = hasAccess
-      ? { month: null, year: null }
-      : await getAuditAddonPrices();
+    const prices =
+      hasAccess || !premiumIsEnabled
+        ? { month: null, year: null }
+        : await getAuditAddonPrices();
 
     const canStartTrial =
-      isOwner && !currentOrganization.usedAuditTrial && !hasAccess;
-    const trialExpired = currentOrganization.usedAuditTrial && !hasAccess;
+      premiumIsEnabled &&
+      isOwner &&
+      !currentOrganization.usedAuditTrial &&
+      !hasAccess;
+    const trialExpired =
+      premiumIsEnabled && currentOrganization.usedAuditTrial && !hasAccess;
 
     let hasPaymentMethod = false;
     let auditSubInfo: {
@@ -121,6 +127,9 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
 }
 
 export async function action({ context, request }: ActionFunctionArgs) {
+  if (!premiumIsEnabled) {
+    return new Response(null, { status: 404 });
+  }
   const authSession = context.getSession();
   const { userId, email } = authSession;
 

@@ -140,7 +140,7 @@ export async function getBookingNotificationRecipients({
     // 1. Custodian is always notified — added first so they get the
     //    "custodian" reason label even if they're also an admin or creator.
     if (booking.custodianUser?.email) {
-      recipients.set(booking.custodianUser.email, {
+      recipients.set(booking.custodianUser.email.trim().toLowerCase(), {
         email: booking.custodianUser.email,
         firstName: booking.custodianUser.firstName ?? null,
         lastName: booking.custodianUser.lastName ?? null,
@@ -158,8 +158,8 @@ export async function getBookingNotificationRecipients({
 
     // 3. Optionally add the booking creator
     if (settings.notifyBookingCreator && booking.creator?.email) {
-      if (!recipients.has(booking.creator.email)) {
-        recipients.set(booking.creator.email, {
+      if (!recipients.has(booking.creator.email.trim().toLowerCase())) {
+        recipients.set(booking.creator.email.trim().toLowerCase(), {
           email: booking.creator.email,
           firstName: booking.creator.firstName ?? null,
           lastName: booking.creator.lastName ?? null,
@@ -187,8 +187,8 @@ export async function getBookingNotificationRecipients({
       });
 
       for (const admin of admins) {
-        if (admin.email && !recipients.has(admin.email)) {
-          recipients.set(admin.email, {
+        if (admin.email && !recipients.has(admin.email.trim().toLowerCase())) {
+          recipients.set(admin.email.trim().toLowerCase(), {
             email: admin.email,
             firstName: admin.firstName ?? null,
             lastName: admin.lastName ?? null,
@@ -205,8 +205,11 @@ export async function getBookingNotificationRecipients({
 
     // 5. Add always-notify team members from org settings
     for (const tm of settings.alwaysNotifyTeamMembers) {
-      if (tm.user?.email && !recipients.has(tm.user.email)) {
-        recipients.set(tm.user.email, {
+      if (
+        tm.user?.email &&
+        !recipients.has(tm.user.email.trim().toLowerCase())
+      ) {
+        recipients.set(tm.user.email.trim().toLowerCase(), {
           email: tm.user.email,
           firstName: tm.user.firstName ?? null,
           lastName: tm.user.lastName ?? null,
@@ -223,8 +226,11 @@ export async function getBookingNotificationRecipients({
     // 6. Add per-booking notification recipients
     if (booking.notificationRecipients) {
       for (const tm of booking.notificationRecipients) {
-        if (tm.user?.email && !recipients.has(tm.user.email)) {
-          recipients.set(tm.user.email, {
+        if (
+          tm.user?.email &&
+          !recipients.has(tm.user.email.trim().toLowerCase())
+        ) {
+          recipients.set(tm.user.email.trim().toLowerCase(), {
             email: tm.user.email,
             firstName: tm.user.firstName ?? null,
             lastName: tm.user.lastName ?? null,

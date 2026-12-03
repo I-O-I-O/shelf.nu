@@ -5,10 +5,21 @@ import type {
   LoaderFunctionArgs,
   MetaFunction,
 } from "react-router";
-import { data, Form, useLoaderData } from "react-router";
+import {
+  data,
+  Form,
+  Link,
+  useActionData,
+  useFetcher,
+  useLoaderData,
+} from "react-router";
+import { z } from "zod";
 import { ErrorContent } from "~/components/errors";
 import type { HeaderData } from "~/components/layout/header/types";
 import { Button } from "~/components/shared/button";
+import { db } from "~/database/db.server";
+import { triggerEmail } from "~/emails/email.worker.server";
+import { invitationTemplateString } from "~/emails/invite-template";
 import { EMAIL_FOOTER_MAX_LENGTH } from "~/modules/email-footer/constants";
 import { processEmailFooter } from "~/modules/email-footer/email-footer-validator.server";
 import {
@@ -17,8 +28,11 @@ import {
   PASSWORD_RESET_NOTE,
   type EmailTemplateCategory,
 } from "~/modules/email-templates/definitions";
+import { sampleEmailValues } from "~/modules/email-templates/samples";
 import {
   getEmailTemplatesForOrganization,
+  renderWorkspaceEmail,
+  validateEmailTemplate,
   restoreEmailTemplate,
   saveEmailTemplate,
 } from "~/modules/email-templates/service.server";
@@ -33,6 +47,7 @@ import {
   PermissionAction,
   PermissionEntity,
 } from "~/utils/permissions/permission.data";
+import { enforceUserRateLimit } from "~/utils/rate-limit.server";
 import { requirePermission } from "~/utils/roles.server";
 
 export async function loader({ context, request }: LoaderFunctionArgs) {
@@ -112,7 +127,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
 
   try {
     await requireIoioStaffAccess({ context, request });
-    const { organizationId } = await requirePermission({
+    const { currentOrganization, organizationId } = await requirePermission({
       userId,
       request,
       entity: PermissionEntity.emailSettings,
@@ -157,6 +172,31 @@ export async function action({ context, request }: ActionFunctionArgs) {
     const definition = EMAIL_TEMPLATE_DEFINITIONS.find(
       (item) => item.key === key
     );
+    if (intent === "preview-invitation" && key === "account_invitation") {
+      return payload({
+        success: true,
+        preview: {
+          subject: `You have been invited to ${currentOrganization.name}`,
+          html: await invitationTemplateString({
+            token: "preview-only",
+            extraMessage: "Welcome to IOIO Lab.",
+            invite: {
+              id: "sample",
+              inviteeEmail: "student@example.test",
+              inviter: {
+                firstName: "IOIO",
+                lastName: "Staff",
+                displayName: "IOIO Lab Staff",
+              },
+              organization: {
+                name: currentOrganization.name,
+                customEmailFooter: currentOrganization.customEmailFooter,
+              },
+            },
+          }),
+        },
+      });
+    }
     if (!definition || !definition.editable) {
       return data(
         error(
@@ -172,9 +212,67 @@ export async function action({ context, request }: ActionFunctionArgs) {
       );
     }
 
+    if (intent === "preview-template" || intent === "test-template") {
+      const subject = getText(formData, "subject");
+      const body = getText(formData, "body");
+      validateEmailTemplate(key, subject, body);
+      const message = renderWorkspaceEmail({
+        template: { subject, body },
+        key,
+        values: sampleEmailValues(currentOrganization.name),
+        footer: currentOrganization.customEmailFooter,
+      });
+      if (intent === "preview-template") {
+        return payload({ success: true, preview: message });
+      }
+      if (
+        !getEnv("SMTP_HOST", { isRequired: false }) ||
+        !getEnv("SMTP_FROM", { isRequired: false })
+      ) {
+        throw new ShelfError({
+          cause: null,
+          message: "SMTP sending is not configured.",
+          status: 503,
+          label: "Settings",
+          shouldBeCaptured: false,
+        });
+      }
+      // The destination is derived from the signed-in Staff account. Arbitrary
+      // addresses would turn the editor into a mail relay.
+      const user = await db.user.findUnique({
+        where: { id: userId },
+        select: { email: true, deletedAt: true },
+      });
+      const address = z
+        .string()
+        .email()
+        .max(254)
+        .safeParse(user?.email);
+      if (
+        !address.success ||
+        user?.deletedAt ||
+        address.data.toLowerCase().endsWith("@deleted.shelf.nu")
+      ) {
+        throw new ShelfError({
+          cause: null,
+          message: "Your account needs a valid email address.",
+          status: 400,
+          label: "Settings",
+          shouldBeCaptured: false,
+        });
+      }
+      await enforceUserRateLimit(userId, "email-test");
+      await triggerEmail({
+        ...message,
+        to: address.data,
+        subject: `[Test] ${message.subject}`,
+      });
+      return payload({ success: true, testSent: true });
+    }
+
     if (intent === "restore-template") {
       await restoreEmailTemplate(organizationId, key);
-      return payload({ success: true, updated: key });
+      return payload({ success: true, updated: key, restored: true });
     }
 
     if (intent === "save-template" || intent === "toggle-template") {
@@ -198,6 +296,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
         );
       }
 
+      validateEmailTemplate(key, subject, body);
       await saveEmailTemplate({
         organizationId,
         key,
@@ -244,6 +343,7 @@ function DeliveryValue({ label, value }: { label: string; value: string }) {
 
 export default function EmailSettingsPage() {
   const { delivery, organization, templates } = useLoaderData<typeof loader>();
+  const actionResult = useActionData<typeof action>();
   const [category, setCategory] = useState<EmailTemplateCategory>("Borrowing");
   const [selectedKey, setSelectedKey] = useState(templates[0]?.key ?? "");
   const [footer, setFooter] = useState(organization.customEmailFooter ?? "");
@@ -296,9 +396,16 @@ export default function EmailSettingsPage() {
             value={delivery.configured ? "Configured" : "Not configured"}
           />
         </div>
-        <p className="mt-4 text-xs text-gray-500">
-          Authentication emails, including verification and password reset, are
-          managed by Supabase Auth.
+        <p className="mt-4 text-xs text-gray-500">{PASSWORD_RESET_NOTE}</p>
+        <p className="mt-3 text-sm text-gray-700">
+          Manage your personal email preferences in{" "}
+          <Link
+            to="/ioio/settings/email-preferences"
+            className="font-semibold text-red-700 underline hover:text-red-800"
+          >
+            your IOIO account settings
+          </Link>
+          .
         </p>
       </section>
 
@@ -404,6 +511,18 @@ export default function EmailSettingsPage() {
             This message is appended to supported workspace emails.
           </p>
         </div>
+        {actionResult?.error ? (
+          <p role="alert" className="mt-3 text-sm text-red-800">
+            {actionResult.error.message}
+          </p>
+        ) : null}
+        {actionResult &&
+        "updated" in actionResult &&
+        actionResult.updated === "footer" ? (
+          <p role="status" className="mt-3 text-sm">
+            Footer saved.
+          </p>
+        ) : null}
         <Form method="post" className="mt-4 max-w-2xl space-y-3">
           <input type="hidden" name="intent" value="save-footer" />
           <textarea
@@ -428,17 +547,7 @@ export default function EmailSettingsPage() {
 }
 
 function TemplateEditor({ template }: { template: Template }) {
-  if (!template.editable) {
-    return (
-      <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-600">
-        <h3 className="font-semibold text-gray-900">{template.name}</h3>
-        <p className="mt-2">
-          This message uses the existing account service and is not editable
-          from workspace settings.
-        </p>
-      </div>
-    );
-  }
+  if (!template.editable) return <FixedTemplatePreview template={template} />;
 
   return (
     <div className="min-w-0 rounded-xl border border-gray-200 bg-white p-5">
@@ -447,13 +556,67 @@ function TemplateEditor({ template }: { template: Template }) {
   );
 }
 
+function FixedTemplatePreview({ template }: { template: Template }) {
+  const fetcher = useFetcher<typeof action>();
+  const result = fetcher.data;
+  return (
+    <div className="space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm">
+      <h3 className="font-semibold">{template.name}</h3>
+      <p>
+        Workspace invitations use a fixed template and a secure, expiring link.
+      </p>
+      <fetcher.Form method="post">
+        <input type="hidden" name="templateKey" value={template.key} />
+        <Button
+          type="submit"
+          name="intent"
+          value="preview-invitation"
+          variant="secondary"
+          disabled={fetcher.state !== "idle"}
+        >
+          Preview sample invitation
+        </Button>
+      </fetcher.Form>
+      {result?.error ? <p role="alert">{result.error.message}</p> : null}
+      {result && "preview" in result && result.preview ? (
+        <iframe
+          title="Invitation email preview"
+          sandbox=""
+          srcDoc={result.preview.html}
+          className="h-[460px] w-full border-0"
+        />
+      ) : null}
+    </div>
+  );
+}
+
 function EditableTemplateEditor({ template }: { template: Template }) {
+  const fetcher = useFetcher<typeof action>();
+  const result = fetcher.data;
+  const busy = fetcher.state !== "idle";
   const [subject, setSubject] = useState(template.subject);
   const [body, setBody] = useState(template.body);
   const [enabled, setEnabled] = useState(template.enabled);
   const [activeField, setActiveField] = useState<"subject" | "body">("body");
   const subjectRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    setSubject(template.subject);
+    setBody(template.body);
+    setEnabled(template.enabled);
+  }, [template.subject, template.body, template.enabled]);
+
+  useEffect(() => {
+    if (!result || !("restored" in result) || !result.restored) return;
+    const defaults = EMAIL_TEMPLATE_DEFINITIONS.find(
+      ({ key }) => key === template.key
+    );
+    if (!defaults) return;
+    setSubject(defaults.subject);
+    setBody(defaults.body);
+    setEnabled(true);
+  }, [result, template.key]);
 
   function insertVariable(variable: string) {
     const token = `{{${variable}}}`;
@@ -481,7 +644,7 @@ function EditableTemplateEditor({ template }: { template: Template }) {
 
   return (
     <div className="min-w-0">
-      <Form method="post" className="space-y-4">
+      <fetcher.Form method="post" className="space-y-4">
         <input type="hidden" name="templateKey" value={template.key} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -528,6 +691,7 @@ function EditableTemplateEditor({ template }: { template: Template }) {
             onFocus={() => setActiveField("body")}
             onChange={(event) => setBody(event.target.value)}
             rows={9}
+            maxLength={10000}
             className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal text-gray-900 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
           />
         </label>
@@ -554,12 +718,57 @@ function EditableTemplateEditor({ template }: { template: Template }) {
             ))}
           </div>
         </div>
-        <Preview subject={subject} body={body} />
+        {result?.error ? (
+          <p role="alert" className="text-sm text-red-800">
+            {result.error.message}
+          </p>
+        ) : null}
+        {result && "testSent" in result && result.testSent ? (
+          <p role="status" className="text-sm">
+            Test email accepted by SMTP for your account address.
+          </p>
+        ) : null}
+        {result && "updated" in result && result.updated === template.key ? (
+          <p role="status" className="text-sm">
+            Template settings updated.
+          </p>
+        ) : null}
+        {result && "preview" in result && result.preview ? (
+          <div className="rounded-lg border border-gray-200 p-3">
+            <p className="mb-2 text-sm font-medium">{result.preview.subject}</p>
+            <iframe
+              title="Email layout preview"
+              sandbox=""
+              srcDoc={result.preview.html}
+              className="h-[460px] w-full border-0"
+            />
+          </div>
+        ) : null}
+
         <div className="flex flex-wrap items-center gap-3">
+          <Button
+            type="submit"
+            name="intent"
+            value="preview-template"
+            variant="secondary"
+            disabled={busy}
+          >
+            Preview email
+          </Button>
+          <Button
+            type="submit"
+            name="intent"
+            value="test-template"
+            variant="secondary"
+            disabled={busy}
+          >
+            Send test to me
+          </Button>
           <button
             type="submit"
             name="intent"
             value="restore-template"
+            disabled={busy}
             onClick={(event) => {
               if (
                 !window.confirm(
@@ -577,68 +786,13 @@ function EditableTemplateEditor({ template }: { template: Template }) {
             type="submit"
             name="intent"
             value="save-template"
+            disabled={busy}
             className="rounded-lg bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-800"
           >
             Save changes
           </button>
         </div>
-      </Form>
+      </fetcher.Form>
     </div>
-  );
-}
-
-function Preview({ subject, body }: { subject: string; body: string }) {
-  return (
-    <div className="rounded-lg border border-gray-200 bg-gray-50 p-4">
-      <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-        Preview
-      </p>
-      <p className="mt-3 text-xs font-medium uppercase tracking-wide text-gray-500">
-        Subject
-      </p>
-      <p className="mt-1 text-sm font-semibold text-gray-900">
-        {renderSample(subject)}
-      </p>
-      <p className="mt-3 text-xs font-medium uppercase tracking-wide text-gray-500">
-        Message
-      </p>
-      <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700">
-        {renderSample(body)}
-      </p>
-    </div>
-  );
-}
-
-function renderSample(value: string) {
-  const samples: Record<string, string> = {
-    firstName: "Alex",
-    lastName: "Student",
-    displayName: "Alex Student",
-    itemName: "Makey Makey Kit",
-    unitNumber: " #003",
-    quantity: "2",
-    reservationTitle: "Interaction Design",
-    bookingName: "Interaction Design",
-    assetCount: "3",
-    borrowDate: "18 Sep 2026",
-    startDate: "20 Sep 2026",
-    endDate: "25 Sep 2026",
-    currentDueDate: "2 Oct 2026",
-    dueDate: "2 Oct 2026",
-    requestedDate: "9 Oct 2026",
-    pickupLocation: "Kit Return Zone",
-    pickupHours: "Mon-Fri, 09:00-16:00",
-    ioioOpeningHours: "Mon-Fri, 09:00-16:00",
-    staffComment: "",
-    actionReason: "Return check needed",
-    borrowerName: "Alex Student",
-    issueType: "Missing part",
-    returnLocation: "Kit Return Zone",
-    staffName: "IOIO Staff",
-    organizationName: "IOIO Lab",
-  };
-  return value.replace(
-    /{{\s*([A-Za-z][A-Za-z0-9_]*)\s*}}/g,
-    (_, key: string) => samples[key] ?? ""
   );
 }

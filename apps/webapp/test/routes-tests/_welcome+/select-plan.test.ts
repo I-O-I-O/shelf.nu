@@ -27,6 +27,10 @@ vi.mock("~/utils/stripe.server", () => ({
   getStripeCustomer: vi.fn(),
   getStripePricesForTrialPlanSelection: vi.fn(),
 }));
+// why: these tests exercise plan-intent parsing when the premium plan page is enabled.
+vi.mock("~/config/shelf.config", () => ({
+  config: { enablePremiumFeatures: true, freeTrialDays: 7 },
+}));
 // why: the add-on price lookups are Stripe calls as well
 vi.mock("~/modules/audit/addon.server", () => ({
   getAuditAddonPrices: vi.fn(),

@@ -13,7 +13,7 @@ import {
   updateUserEmailPreference,
   type EmailPreferenceCategory,
 } from "~/modules/email-preferences/service.server";
-import { requireStudentAccountSettings } from "~/modules/ioio-student/route.server";
+import { requireIoioBorrowerAccess } from "~/modules/ioio-student/route.server";
 import { makeShelfError } from "~/utils/error";
 import { error, payload } from "~/utils/http.server";
 
@@ -51,14 +51,14 @@ const preferenceRows: Array<{
 ];
 
 export async function loader({ context, request }: LoaderFunctionArgs) {
-  const auth = await requireStudentAccountSettings({ context, request });
+  const auth = await requireIoioBorrowerAccess({ context, request });
   return payload({ preferences: await getUserEmailPreferences(auth.userId) });
 }
 
 export async function action({ context, request }: ActionFunctionArgs) {
   const { userId } = context.getSession();
   try {
-    const auth = await requireStudentAccountSettings({ context, request });
+    const auth = await requireIoioBorrowerAccess({ context, request });
     const parsed = toggleSchema.parse(
       Object.fromEntries(await request.formData())
     );

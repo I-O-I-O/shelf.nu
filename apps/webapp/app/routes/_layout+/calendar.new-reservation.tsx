@@ -344,6 +344,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
         reservationName: parsed.reservationName,
         reservationStart,
         newReturnDate,
+        hints: getClientHint(request),
       });
       return data({
         ok: true as const,

@@ -10,6 +10,7 @@ vi.mock("~/emails/transporter.server", () => ({
 
 // why: env vars are not available in test environment
 vi.mock("../utils/env", () => ({
+  SERVER_URL: "https://ioio.example.test",
   SMTP_FROM: "test@shelf.nu",
   SUPPORT_EMAIL: "support@shelf.nu",
 }));
@@ -50,6 +51,21 @@ describe("triggerEmail", () => {
       expect.objectContaining({ to: "user@example.com" })
     );
   });
+});
+
+it("creates branded HTML for text-only deliveries and sanitizes subject line breaks", async () => {
+  await triggerEmail({
+    to: "sample@example.test",
+    subject: "Lab notice\r\nSubject",
+    text: "Return information for <Alex>.",
+  });
+  expect(transporter.sendMail).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      subject: "Lab notice Subject",
+      text: "Return information for <Alex>.",
+      html: expect.stringContaining("for &lt;Alex&gt;."),
+    })
+  );
 });
 
 describe("registerEmailWorkers", () => {

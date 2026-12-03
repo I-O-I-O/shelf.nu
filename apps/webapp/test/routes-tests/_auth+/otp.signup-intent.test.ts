@@ -120,17 +120,35 @@ describe("otp action — confirming the code", () => {
     );
   });
 
-  it("lands on the assets page and sets only the workspace cookie without an intent", async () => {
-    const response = (await action(confirmArgs())) as Response;
+  it("routes a new OTP login account into the Student Team flow without profile metadata", async () => {
+    vi.mocked(getSelectedOrganization).mockResolvedValue({
+      organizationId: "ioio-team-1",
+      currentOrganization: { type: "TEAM" },
+      userOrganizations: [
+        {
+          organizationId: "ioio-team-1",
+          roles: ["SELF_SERVICE"],
+          organization: { type: "TEAM" },
+        },
+      ],
+    } as never);
+    vi.mocked(setSelectedOrganizationIdCookie).mockResolvedValue(
+      "selected-organization-id=ioio-team-1"
+    );
+
+    const response = (await action(
+      confirmArgs(undefined, "login")
+    )) as Response;
 
     expect(response.status).toBe(302);
-    expect(response.headers.get("Location")).toBe("/assets");
+    expect(response.headers.get("Location")).toBe("/ioio");
     expect(response.headers.getSetCookie()).toEqual([
-      "selected-organization-id=org",
+      "selected-organization-id=ioio-team-1",
     ]);
     expect(createUser).toHaveBeenCalledWith(
       expect.objectContaining({
         signupIntent: null,
+        ioioSignup: true,
         bootstrapIoioTeamOnFreshSignup: true,
       })
     );
@@ -179,17 +197,95 @@ describe("otp action — confirming the code", () => {
     expect(setSelectedOrganizationIdCookie).toHaveBeenCalledWith("ioio-team-1");
   });
 
-  it("hands the intent on to onboarding with a fresh window", async () => {
+  it("routes OTP registration without profile metadata into the Student Team flow", async () => {
+    vi.mocked(getSelectedOrganization).mockResolvedValue({
+      organizationId: "ioio-team-1",
+      currentOrganization: { type: "TEAM" },
+      userOrganizations: [
+        {
+          organizationId: "ioio-team-1",
+          roles: ["SELF_SERVICE"],
+          organization: { type: "TEAM" },
+        },
+      ],
+    } as never);
+    vi.mocked(setSelectedOrganizationIdCookie).mockResolvedValue(
+      "selected-organization-id=ioio-team-1"
+    );
+
+    const response = (await action(
+      confirmArgs(undefined, "signup")
+    )) as Response;
+
+    expect(response.headers.get("Location")).toBe("/ioio");
+    expect(createUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        firstName: undefined,
+        lastName: undefined,
+        ioioSignup: true,
+        bootstrapIoioTeamOnFreshSignup: true,
+      })
+    );
+    expect(setSelectedOrganizationIdCookie).toHaveBeenCalledWith("ioio-team-1");
+  });
+
+  it("routes OTP registration without profile metadata into the Student Team flow", async () => {
+    vi.mocked(getSelectedOrganization).mockResolvedValue({
+      organizationId: "ioio-team-1",
+      currentOrganization: { type: "TEAM" },
+      userOrganizations: [
+        {
+          organizationId: "ioio-team-1",
+          roles: ["SELF_SERVICE"],
+          organization: { type: "TEAM" },
+        },
+      ],
+    } as never);
+    vi.mocked(setSelectedOrganizationIdCookie).mockResolvedValue(
+      "selected-organization-id=ioio-team-1"
+    );
+
+    const response = (await action(
+      confirmArgs(undefined, "signup")
+    )) as Response;
+
+    expect(response.headers.get("Location")).toBe("/ioio");
+    expect(createUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        firstName: undefined,
+        lastName: undefined,
+        ioioSignup: true,
+        bootstrapIoioTeamOnFreshSignup: true,
+      })
+    );
+    expect(setSelectedOrganizationIdCookie).toHaveBeenCalledWith("ioio-team-1");
+  });
+
+  it("preserves signup intent while routing a new account into the Student Team", async () => {
     const intent = { plan: "team" as const, trial: true, utmSource: "website" };
+    vi.mocked(getSelectedOrganization).mockResolvedValue({
+      organizationId: "ioio-team-1",
+      currentOrganization: { type: "TEAM" },
+      userOrganizations: [
+        {
+          organizationId: "ioio-team-1",
+          roles: ["SELF_SERVICE"],
+          organization: { type: "TEAM" },
+        },
+      ],
+    } as never);
+    vi.mocked(setSelectedOrganizationIdCookie).mockResolvedValue(
+      "selected-organization-id=ioio-team-1"
+    );
 
     const response = (await action(
       confirmArgs(await intentCookie(intent))
     )) as Response;
 
     expect(response.status).toBe(302);
-    expect(response.headers.get("Location")).toBe("/assets");
+    expect(response.headers.get("Location")).toBe("/ioio");
     expect(response.headers.getSetCookie()[0]).toBe(
-      "selected-organization-id=org"
+      "selected-organization-id=ioio-team-1"
     );
     await expect(signupIntentSetBy(response)).resolves.toEqual(intent);
     // The new account records the intent on its signup event.
@@ -213,14 +309,29 @@ describe("otp action — confirming the code", () => {
     expect(createUser).not.toHaveBeenCalled();
   });
 
-  it("sends a new account to /assets, and so to onboarding, whatever the redirectTo", async () => {
+  it("keeps a new account inside the Student Team despite a redirectTo", async () => {
+    vi.mocked(getSelectedOrganization).mockResolvedValue({
+      organizationId: "ioio-team-1",
+      currentOrganization: { type: "TEAM" },
+      userOrganizations: [
+        {
+          organizationId: "ioio-team-1",
+          roles: ["SELF_SERVICE"],
+          organization: { type: "TEAM" },
+        },
+      ],
+    } as never);
+    vi.mocked(setSelectedOrganizationIdCookie).mockResolvedValue(
+      "selected-organization-id=ioio-team-1"
+    );
+
     const response = (await action(
       confirmArgs(await intentCookie({ redirectTo: "/qr/abc" }))
     )) as Response;
 
-    expect(response.headers.get("Location")).toBe("/assets");
+    expect(response.headers.get("Location")).toBe("/ioio");
     expect(createUser).toHaveBeenCalledTimes(1);
-    // The intent still travels on for onboarding to consume.
+    // The intent travels with the destination but cannot escape the Student surface.
     await expect(signupIntentSetBy(response)).resolves.toEqual({
       redirectTo: "/qr/abc",
     });

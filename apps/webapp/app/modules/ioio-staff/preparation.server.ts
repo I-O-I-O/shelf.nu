@@ -16,10 +16,10 @@ import {
   updateBookingAssets,
 } from "~/modules/booking/service.server";
 import { shouldSendOptionalEmail } from "~/modules/email-preferences/service.server";
-import { getEmailTemplateDefinition } from "~/modules/email-templates/definitions";
 import {
+  getEmailWorkspaceFooter,
   getResolvedEmailTemplate,
-  renderEmailTemplate,
+  renderWorkspaceEmail,
 } from "~/modules/email-templates/service.server";
 import {
   ensurePickupZone,
@@ -35,6 +35,7 @@ import {
   IOIO_STAFF_RESERVATION_ACKNOWLEDGEMENT,
 } from "~/modules/ioio-student/availability.server";
 import { getImmediateBorrowingWindow } from "~/modules/ioio-student/date-range";
+import { sendLoanEmail } from "~/modules/ioio-student/loan-email.server";
 import { normalizeQrScanValue } from "~/modules/qr/normalize-scan-value";
 import { getWorkingHoursForOrganization } from "~/modules/working-hours/service.server";
 import { ShelfError } from "~/utils/error";
@@ -707,23 +708,20 @@ export async function markPreparationReady({
       "ready_for_pickup"
     );
     if (configuredTemplate?.enabled !== false) {
-      const template =
-        configuredTemplate ?? getEmailTemplateDefinition("ready_for_pickup");
-      if (!template)
-        throw new Error("Ready for pickup template is unavailable.");
-      const rendered = renderEmailTemplate(template, {
-        displayName,
-        itemName: displayItem,
-        unitNumber: unitNumber ? ` ${unitNumber}` : "",
-        pickupLocation: pickupLocation.label,
-        pickupHours,
-        staffComment: comment ? `\nStaff note: ${comment}` : "",
+      const message = renderWorkspaceEmail({
+        key: "ready_for_pickup",
+        template: configuredTemplate,
+        footer: await getEmailWorkspaceFooter(organizationId),
+        values: {
+          displayName,
+          itemName: displayItem,
+          unitNumber: unitNumber ? ` ${unitNumber}` : "",
+          pickupLocation: pickupLocation.label,
+          pickupHours,
+          staffComment: comment ? `\nStaff note: ${comment}` : "",
+        },
       });
-      sendEmail({
-        to: borrower.email,
-        subject: rendered.subject,
-        text: rendered.body,
-      });
+      sendEmail({ to: borrower.email, ...message });
     }
   }
 
@@ -1569,6 +1567,13 @@ export async function confirmStudentPreparationPickup({
   if (updated.count !== 1) {
     throw new Error("That pickup is no longer ready for collection.");
   }
+
+  await sendLoanEmail({
+    organizationId,
+    userId: borrowerUserId,
+    bookingId,
+    key: "borrowing_confirmed",
+  });
 
   return { operationId: operation.id, bookingId: operation.bookingId };
 }

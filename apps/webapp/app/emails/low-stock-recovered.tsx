@@ -24,7 +24,8 @@ import {
   render,
   Text,
 } from "@react-email/components";
-import { SERVER_URL } from "~/utils/env";
+import { SERVER_URL, SUPPORT_EMAIL } from "~/utils/env";
+import { CustomEmailFooter } from "./components/custom-footer";
 import { LogoForEmail } from "./logo";
 import { styles } from "./styles";
 
@@ -42,6 +43,7 @@ interface LowStockRecoveredProps {
   assetId: string;
   /** Organization name for context in the email */
   organizationName: string;
+  customEmailFooter?: string | null;
 }
 
 /**
@@ -56,6 +58,7 @@ function LowStockRecoveredTemplate({
   unitOfMeasure,
   assetId,
   organizationName,
+  customEmailFooter,
 }: LowStockRecoveredProps) {
   return (
     <Html>
@@ -107,7 +110,10 @@ function LowStockRecoveredTemplate({
             again.
           </Text>
 
-          <Text style={{ marginTop: "24px", ...styles.p }}>The Shelf Team</Text>
+          <Text style={{ marginTop: "24px", ...styles.p }}>
+            IOIO Lab Staff · {SUPPORT_EMAIL}
+          </Text>
+          <CustomEmailFooter footerText={customEmailFooter} />
         </div>
       </Container>
     </Html>
@@ -136,6 +142,7 @@ export const lowStockRecoveredText = ({
   unitOfMeasure,
   assetId,
   organizationName,
+  customEmailFooter,
 }: LowStockRecoveredProps) => `Back In Stock
 
 ${assetTitle} in ${organizationName} is back in stock: ${available} ${unitOfMeasure} available — above your threshold of ${minQuantity} ${unitOfMeasure}.
@@ -144,5 +151,6 @@ View Asset: ${SERVER_URL}/assets/${assetId}/overview
 
 No action needed — this item is above its reorder threshold again.
 
-The Shelf Team
+IOIO Lab Staff · ${SUPPORT_EMAIL}
+${customEmailFooter ? `\n${customEmailFooter}` : ""}
 `;

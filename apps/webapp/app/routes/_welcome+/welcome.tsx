@@ -7,6 +7,7 @@ import type {
 import { data, redirect, useLoaderData } from "react-router";
 import { z } from "zod";
 import { ChoosePurpose } from "~/components/welcome/choose-purpose";
+import { config } from "~/config/shelf.config";
 import { db } from "~/database/db.server";
 import { sendAuditTrialWelcomeEmail } from "~/emails/stripe/audit-trial-welcome";
 import { sendBarcodeTrialWelcomeEmail } from "~/emails/stripe/barcode-trial-welcome";
@@ -27,7 +28,6 @@ import { signalsTeamIntent } from "~/modules/onboarding/constants";
 import { getOrganizationByUserId } from "~/modules/organization/service.server";
 import { getUserByID } from "~/modules/user/service.server";
 import { appendToMetaTitle } from "~/utils/append-to-meta-title";
-import { ENABLE_PREMIUM_FEATURES } from "~/utils/env";
 import { makeShelfError, ShelfError } from "~/utils/error";
 import { error, parseData, payload } from "~/utils/http.server";
 import { Logger } from "~/utils/logger";
@@ -38,7 +38,7 @@ export const meta: MetaFunction = () => [
 ];
 
 export async function loader({ context }: LoaderFunctionArgs) {
-  if (!ENABLE_PREMIUM_FEATURES) {
+  if (!config.enablePremiumFeatures) {
     return redirect("/assets");
   }
 
@@ -97,6 +97,9 @@ export async function loader({ context }: LoaderFunctionArgs) {
 }
 
 export async function action({ context, request }: ActionFunctionArgs) {
+  if (!config.enablePremiumFeatures) {
+    return redirect("/assets");
+  }
   const authSession = context.getSession();
   const { userId, email } = authSession;
 

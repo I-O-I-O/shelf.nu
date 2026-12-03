@@ -7,6 +7,7 @@ import {
   render,
   Text,
 } from "@react-email/components";
+import { LogoForEmail } from "./logo";
 import { styles } from "./styles";
 
 export function passwordResetTextEmail({
@@ -16,7 +17,7 @@ export function passwordResetTextEmail({
   resetUrl: string;
   otp: string;
 }) {
-  return `A request was made to reset your Shelf password.\n\nUse this secure link to choose a new password:\n${resetUrl}\n\nYou can also enter this one-time code on the password reset page: ${otp}\n\nIf you did not request a password reset, you can ignore this email. Do not share this link or code with anyone.`;
+  return `A request was made to reset your IOIO Lab password.\n\nUse this secure link to choose a new password:\n${resetUrl}\n\nYou can also enter this one-time code on the password reset page: ${otp}\n\nIf you did not request a password reset, you can ignore this email. Do not share this link or code with anyone.`;
 }
 
 function PasswordResetHtmlEmail({
@@ -29,11 +30,12 @@ function PasswordResetHtmlEmail({
   return (
     <Html>
       <Head>
-        <title>Reset your Shelf password</title>
+        <title>Reset your IOIO Lab password</title>
       </Head>
-      <Container style={{ maxWidth: "100%" }}>
+      <Container style={{ maxWidth: "600px", padding: "24px" }}>
+        <LogoForEmail />
         <Text style={styles.p}>
-          A request was made to reset your Shelf password.
+          A request was made to reset your IOIO Lab password.
         </Text>
         <Button href={resetUrl} style={styles.button as CSSProperties}>
           Reset password

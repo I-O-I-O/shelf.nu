@@ -511,19 +511,19 @@ export async function updateInviteStatus({
       if (invite?.status === InviteStatuses.REJECTED) {
         title = "Invite is rejected";
         message =
-          "The invitation you are trying to accept is already rejected. If you think this is a mistake, please ask your administrator to send you a new invite.";
+          "This invitation was declined. Contact IOIO Lab Staff if you need a new invitation.";
       }
 
       if (invite?.status === InviteStatuses.INVALIDATED) {
         title = "Invite is invalidated";
         message =
-          "The invitation you are trying to accept is already invalidated. If you think this is a mistake, please ask your administrator to send you a new invite.";
+          "This invitation is no longer valid. Contact IOIO Lab Staff if you need a new invitation.";
       }
 
       if (invite?.expiresAt && invite.expiresAt < new Date()) {
         title = "Invite expired";
         message =
-          "The invitation you are trying to accept is expired. Please ask your administrator to send you a new invite.";
+          "This invitation has expired. Contact IOIO Lab Staff for a new invitation.";
       }
 
       throw new ShelfError({
@@ -555,7 +555,7 @@ export async function updateInviteStatus({
           cause: null,
           title: "Invite is no longer valid",
           message:
-            "This invite grants a role that can no longer be assigned. Please ask your administrator to send you a new invite.",
+            "This invitation includes a workspace role that can no longer be assigned. Contact IOIO Lab Staff for a new invitation.",
           additionalData: { inviteId: invite.id, roles: invite.roles },
           label,
           status: 400,
