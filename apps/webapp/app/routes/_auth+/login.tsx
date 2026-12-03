@@ -20,11 +20,9 @@ import {
 } from "~/modules/auth/service.server";
 import { isSsoDomainEmail } from "~/modules/auth/sso-enforcement.server";
 import { ensureInitialIoioTeamForUser } from "~/modules/ioio/initial-team.server";
+import { getIoioSelectedOrganization } from "~/modules/ioio/organization-access.server";
 
-import {
-  getSelectedOrganization,
-  setSelectedOrganizationIdCookie,
-} from "~/modules/organization/context.server";
+import { setSelectedOrganizationIdCookie } from "~/modules/organization/context.server";
 import { appendToMetaTitle } from "~/utils/append-to-meta-title";
 import { setCookie } from "~/utils/cookies.server";
 import {
@@ -62,7 +60,9 @@ async function getAuthenticatedLanding({
   // writing anything.
   const initializedTeam = await ensureInitialIoioTeamForUser({ userId });
 
-  const selected = await getSelectedOrganization({ userId, request });
+  const selected = await getIoioSelectedOrganization({ userId, request });
+  if (!selected)
+    return { destination: "/workspace-access", organizationId: null };
   if (selected.noVisibleOrganizations) {
     return {
       destination: "/sso-pending-assignment",
@@ -77,15 +77,7 @@ async function getAuthenticatedLanding({
     selected.userOrganizations?.[0]?.user?.lastSelectedOrganizationId
   );
   if (!membership) {
-    throw new ShelfError({
-      cause: null,
-      title: "IOIO Team organization required",
-      message:
-        "Your account must belong to one authorized IOIO Team workspace. Please contact IOIO Staff to resolve workspace access.",
-      status: 403,
-      label: "Organization",
-      shouldBeCaptured: false,
-    });
+    return { destination: "/workspace-access", organizationId: null };
   }
 
   const organizationId = membership.organizationId;

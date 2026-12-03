@@ -63,6 +63,7 @@ export async function action({ request, context }: ActionFunctionArgs) {
       userId,
       request,
       entity: PermissionEntity.kit,
+      requiresBorrowingApproval: intent === "bulk-assign-custody",
       action: intent2ActionMap[intent],
     });
     const isSelfService = role === OrganizationRoles.SELF_SERVICE;

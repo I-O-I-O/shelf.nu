@@ -62,7 +62,7 @@ export function ExplicitCheckoutSettings({
         },
         {
           name: "requireExplicitCheckoutForSelfService" satisfies ExplicitCheckoutField,
-          label: "Require explicit check-out for Self Service",
+          label: "Require explicit check-out for Student",
           description:
             "When enabled, self-service users must use the scanner-based or selection-based explicit check-out flow instead of the one-click check-out.",
           defaultChecked: defaultValues.requireExplicitCheckoutForSelfService,

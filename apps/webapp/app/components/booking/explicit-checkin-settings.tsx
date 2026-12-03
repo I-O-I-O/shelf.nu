@@ -58,7 +58,7 @@ export function ExplicitCheckinSettings({
         },
         {
           name: "requireExplicitCheckinForSelfService" satisfies ExplicitCheckinField,
-          label: "Require explicit check-in for Self Service",
+          label: "Require explicit check-in for Student",
           description:
             "When enabled, self-service users must use the scanner-based explicit check-in flow instead of the one-click quick check-in.",
           defaultChecked: defaultValues.requireExplicitCheckinForSelfService,

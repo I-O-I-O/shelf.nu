@@ -184,7 +184,6 @@ export async function assignPreparationRequest({
   await assertAnnualAccessApproved({
     organizationId,
     userId: operation.userId,
-    role: "SELF_SERVICE",
   });
 
   let reservationIgnoreBookingIds: string[] = [];
@@ -1523,6 +1522,10 @@ export async function confirmStudentPreparationPickup({
     );
   }
   if (!assignedSlice.checkedOutAt) {
+    await assertAnnualAccessApproved({
+      organizationId,
+      userId: borrowerUserId,
+    });
     if (booking.status === BookingStatus.RESERVED) {
       await checkoutBooking({
         id: bookingId,

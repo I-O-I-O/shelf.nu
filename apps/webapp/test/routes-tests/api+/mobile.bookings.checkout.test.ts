@@ -47,7 +47,13 @@ vi.mock("~/modules/booking/service.server", () => ({
 // why: the endpoint loads the booking's from/to so checkoutBooking's conflict
 // guard fires; mock the org-scoped lookup to avoid a DB call.
 vi.mock("~/database/db.server", () => ({
-  db: { booking: { findFirst: vi.fn() } },
+  db: {
+    booking: { findFirst: vi.fn() },
+    userOrganization: { findUnique: vi.fn() },
+    organization: { findUnique: vi.fn() },
+    ioioLabTA: { findFirst: vi.fn() },
+    annualAccessApproval: { findMany: vi.fn() },
+  },
 }));
 
 // why: workspace settings drive the explicit-check-out gate — mock to avoid DB
@@ -77,6 +83,7 @@ import {
 import { db } from "~/database/db.server";
 import { getBookingSettingsForOrganization } from "~/modules/booking-settings/service.server";
 import { checkoutBooking } from "~/modules/booking/service.server";
+import { validatePermission } from "~/utils/permissions/permission.validator.server";
 import { makeShelfError, type ShelfError } from "~/utils/error";
 
 /** Workspace booking settings with the explicit check-out switches as given. */
@@ -156,6 +163,39 @@ describe("POST /api/mobile/bookings/checkout", () => {
     vi.mocked(makeShelfError).mockImplementation(
       (cause) => cause as ShelfError
     );
+  });
+
+  it("denies a direct checkout from a Student whose current approval was revoked", async () => {
+    vi.mocked(requireMobilePermission).mockImplementationOnce(async (props) => {
+      await validatePermission(props);
+    });
+    vi.mocked(db.userOrganization.findUnique).mockResolvedValueOnce({
+      roles: [OrganizationRoles.SELF_SERVICE],
+    } as never);
+    vi.mocked(db.organization.findUnique).mockResolvedValueOnce({
+      accessApprovalRequired: true,
+    } as never);
+    vi.mocked(db.ioioLabTA.findFirst).mockResolvedValueOnce(null);
+    const reviewedAt = new Date();
+    vi.mocked(db.annualAccessApproval.findMany).mockResolvedValueOnce([
+      {
+        id: "revoked",
+        status: "REVOKED",
+        approvalYear: reviewedAt.getUTCFullYear(),
+        requestedAt: reviewedAt,
+        reviewedAt,
+        approvedAt: null,
+        validUntil: null,
+      },
+    ] as never);
+
+    const result = await action(
+      createActionArgs({
+        request: createCheckoutRequest({ bookingId: "booking-1" }),
+      })
+    );
+    expect((result as unknown as Response).status).toBe(403);
+    expect(checkoutBooking).not.toHaveBeenCalled();
   });
 
   it("should checkout a booking and pass its window so the conflict guard fires", async () => {

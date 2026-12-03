@@ -149,7 +149,7 @@ describe("login redirects to the authenticated IOIO surface", () => {
     expect(response.headers.get("Location")).toBe("/home");
   });
 
-  it("blocks a later signup that has only a Personal membership", async () => {
+  it("signs in the account but sends it to the workspace recovery page when it only has a Personal membership", async () => {
     vi.mocked(signInWithEmail).mockResolvedValue({
       userId: "user-unassigned",
       email: "unassigned@example.edu",
@@ -168,13 +168,7 @@ describe("login redirects to the authenticated IOIO surface", () => {
 
     const response = (await action(loginArgs("/assets"))) as Response;
 
-    expect((response as unknown as { init?: ResponseInit }).init?.status).toBe(
-      403
-    );
-    expect(
-      (response as unknown as { data?: { error?: { title?: string } } }).data
-        ?.error?.title
-    ).toBe("IOIO Team organization required");
+    expect(response.headers.get("Location")).toBe("/workspace-access");
     expect(setSelectedOrganizationIdCookie).not.toHaveBeenCalled();
   });
 

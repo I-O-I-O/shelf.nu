@@ -146,7 +146,7 @@ export function UpdateForm({
               )}
               className="rounded"
             />
-            <span className="text-sm">Self Service</span>
+            <span className="text-sm">Student</span>
           </label>
           <label className="flex items-center gap-2">
             <input

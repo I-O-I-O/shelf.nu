@@ -133,8 +133,10 @@ describe("forgot-password enumeration", () => {
     expect(ssoAccount).toEqual(normal);
   });
 
-  it("still sends the link for a real non-SSO account", async () => {
-    mockUserFindMany.mockResolvedValue([{ id: "user-1", sso: false }]);
+  it("sends a reset link for an existing account without workspace membership", async () => {
+    mockUserFindMany.mockResolvedValue([
+      { id: "user-1", sso: false, userOrganizations: [] },
+    ]);
 
     await requestReset("real@example.com");
 

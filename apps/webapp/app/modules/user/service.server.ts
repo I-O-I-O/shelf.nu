@@ -58,6 +58,7 @@ import { getCurrentSearchParams } from "~/utils/http.server";
 import { id as generateId } from "~/utils/id/id.server";
 import { getParamsValues } from "~/utils/list";
 import { Logger } from "~/utils/logger";
+import { resolveMostPrivilegedRole } from "~/utils/role-precedence";
 import { getRoleFromGroupId } from "~/utils/roles.server";
 import {
   deleteProfilePicture,
@@ -319,6 +320,38 @@ async function ensureUserTeamMember(
   });
 }
 
+async function attachInvitedTeamMember(
+  tx: Omit<ExtendedPrismaClient, ITXClientDenyList>,
+  {
+    organizationId,
+    userId,
+    teamMemberId,
+  }: {
+    organizationId: string;
+    userId: string;
+    teamMemberId: string;
+  }
+) {
+  await tx.teamMember.update({
+    where: {
+      id: teamMemberId,
+      organizationId,
+      OR: [{ userId: null }, { userId }],
+    },
+    data: {
+      userId,
+      deletedAt: null,
+      // Preserve recorded borrowers and reconnect bookings held only by this record.
+      bookings: {
+        updateMany: {
+          where: { custodianTeamMemberId: teamMemberId, custodianUserId: null },
+          data: { custodianUserId: userId },
+        },
+      },
+    },
+  });
+}
+
 async function createUserOrgAssociation(
   tx: Omit<ExtendedPrismaClient, ITXClientDenyList>,
   payload: {
@@ -391,6 +424,7 @@ export async function createUserOrAttachOrg({
   firstName,
   lastName,
   createdWithInvite = false,
+  inviteTeamMemberId,
   formatPrefs,
 }: Pick<User, "email" | "firstName"> &
   Partial<Pick<User, "lastName">> & {
@@ -398,6 +432,7 @@ export async function createUserOrAttachOrg({
     roles: OrganizationRoles[];
     password: string;
     createdWithInvite: boolean;
+    inviteTeamMemberId?: string;
     /** Browser-detected prefs threaded down from the invite-accept action. */
     formatPrefs?: DetectedFormatPrefs;
   }) {
@@ -451,6 +486,7 @@ export async function createUserOrAttachOrg({
         firstName,
         lastName,
         createdWithInvite,
+        inviteTeamMemberId,
         formatPrefs,
       });
 
@@ -463,18 +499,55 @@ export async function createUserOrAttachOrg({
       return newUser;
     }
 
-    /** If the user already exists, we just attach the new org to it */
     await db.$transaction(async (tx) => {
-      await createUserOrgAssociation(tx, {
-        userId: shelfUser.id,
-        organizationIds: [organizationId],
-        roles,
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${shelfUser.id} FOR UPDATE`;
+      const memberships = await tx.userOrganization.createMany({
+        data: [{ userId: shelfUser.id, organizationId, roles }],
+        skipDuplicates: true,
       });
-      await ensureUserTeamMember(tx, {
-        userId: shelfUser.id,
-        organizationId,
-        name: resolveUserDisplayName(shelfUser) || "Shelf member",
+      if (memberships.count === 0) {
+        throw new ShelfError({
+          cause: null,
+          message:
+            "This account already has workspace membership. Ask the workspace Owner to change its role.",
+          label,
+          status: 409,
+          shouldBeCaptured: false,
+        });
+      }
+
+      // An old grant must not become usable when an invitation restores membership.
+      const priorApproval = await tx.annualAccessApproval.findFirst({
+        where: { organizationId, userId: shelfUser.id, status: "APPROVED" },
+        orderBy: { approvalYear: "desc" },
+        select: { approvalYear: true },
       });
+      if (priorApproval) {
+        await tx.annualAccessApproval.create({
+          data: {
+            organizationId,
+            userId: shelfUser.id,
+            approvalYear: priorApproval.approvalYear,
+            status: "REVOKED",
+            reviewedAt: new Date(),
+          },
+        });
+      }
+
+      if (inviteTeamMemberId) {
+        // Reuse the invite's org-scoped custodian record and its booking links.
+        await attachInvitedTeamMember(tx, {
+          organizationId,
+          userId: shelfUser.id,
+          teamMemberId: inviteTeamMemberId,
+        });
+      } else {
+        await ensureUserTeamMember(tx, {
+          userId: shelfUser.id,
+          organizationId,
+          name: resolveUserDisplayName(shelfUser) || "Shelf member",
+        });
+      }
     });
 
     await ensureAssetIndexModeForRole({
@@ -630,7 +703,7 @@ interface UserOrgTransition {
  * on the user's email domain.
  *
  * Revocation delegates to {@link revokeAccessToOrganization}, the same
- * function behind the admin "revoke access" UI and `revokeScimMembership`, so
+ * function used by `revokeScimMembership`, so
  * it:
  *   1. disconnects every `TeamMember` linked to the `User` in the workspace
  *      (rows survive, so custody and booking history keep a name),
@@ -1014,6 +1087,7 @@ export async function createUser(
     lastName?: User["lastName"];
     isSSO?: boolean;
     createdWithInvite?: boolean;
+    inviteTeamMemberId?: string;
     /** Browser-detected prefs to stamp on the new row; undefined → resolved at read time. */
     formatPrefs?: DetectedFormatPrefs;
     skipPersonalOrg?: boolean;
@@ -1043,6 +1117,7 @@ export async function createUser(
     lastName,
     isSSO,
     createdWithInvite,
+    inviteTeamMemberId,
     formatPrefs,
     skipPersonalOrg,
     bootstrapIoioTeamOnFreshSignup,
@@ -1050,11 +1125,9 @@ export async function createUser(
     signupIntent,
   } = payload;
 
-  /**
-   * We only create a personal org if the signup is not disabled
-   * and the caller hasn't opted out (e.g. SCIM provisioning)
-   */
-  const shouldCreatePersonalOrg = !skipPersonalOrg && !config.disableSignup;
+  // Public IOIO signup provisions Team membership without a Personal workspace.
+  const shouldCreatePersonalOrg =
+    !ioioSignup && !skipPersonalOrg && !config.disableSignup;
   let ioioStudentOrganizationId: Organization["id"] | null = null;
 
   try {
@@ -1158,7 +1231,13 @@ export async function createUser(
         // A workspace grant also needs Shelf's organization-scoped
         // TeamMember mapping for booking custody. This mirrors the membership
         // just granted above and does not grant additional workspace access.
-        if (organizationId && roles?.length) {
+        if (organizationId && inviteTeamMemberId) {
+          await attachInvitedTeamMember(tx, {
+            organizationId,
+            userId: user.id,
+            teamMemberId: inviteTeamMemberId,
+          });
+        } else if (organizationId && roles?.length) {
           await ensureUserTeamMember(tx, {
             userId: user.id,
             organizationId,
@@ -2057,6 +2136,29 @@ export async function changeUserRole({
   tx?: Omit<ExtendedPrismaClient, ITXClientDenyList>;
 }) {
   try {
+    if (
+      callerRole !== OrganizationRoles.OWNER &&
+      callerRole !== OrganizationRoles.ADMIN
+    ) {
+      throw new ShelfError({
+        cause: null,
+        message: "Only Staff can change workspace roles.",
+        label,
+        status: 403,
+        shouldBeCaptured: false,
+      });
+    }
+
+    if (newRole === OrganizationRoles.BASE) {
+      throw new ShelfError({
+        cause: null,
+        message: "The legacy Base role can no longer be assigned here.",
+        label,
+        status: 400,
+        shouldBeCaptured: false,
+      });
+    }
+
     if (newRole === OrganizationRoles.OWNER) {
       throw new ShelfError({
         cause: null,
@@ -2084,9 +2186,9 @@ export async function changeUserRole({
       });
     }
 
-    const currentRole = userOrg.roles[0];
+    const currentRole = resolveMostPrivilegedRole(userOrg.roles);
 
-    if (currentRole === OrganizationRoles.OWNER) {
+    if (userOrg.roles.includes(OrganizationRoles.OWNER)) {
       throw new ShelfError({
         cause: null,
         message:
@@ -2104,7 +2206,7 @@ export async function changeUserRole({
       throw new ShelfError({
         cause: null,
         title: "Insufficient permissions",
-        message: "Only the workspace owner can promote users to Administrator.",
+        message: "Only the workspace owner can promote users to Staff.",
         label,
         status: 403,
         shouldBeCaptured: false,
@@ -2113,13 +2215,13 @@ export async function changeUserRole({
 
     /** Only OWNER can change an ADMIN's role */
     if (
-      currentRole === OrganizationRoles.ADMIN &&
+      userOrg.roles.includes(OrganizationRoles.ADMIN) &&
       callerRole !== OrganizationRoles.OWNER
     ) {
       throw new ShelfError({
         cause: null,
         title: "Insufficient permissions",
-        message: "Only the workspace owner can change an Administrator's role.",
+        message: "Only the workspace owner can change a Staff member's role.",
         label,
         status: 403,
         shouldBeCaptured: false,
@@ -2128,6 +2230,7 @@ export async function changeUserRole({
 
     const updated = await client.userOrganization.update({
       where: {
+        roles: { equals: userOrg.roles },
         userId_organizationId: {
           userId,
           organizationId,

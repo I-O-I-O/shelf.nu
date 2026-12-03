@@ -22,10 +22,8 @@ import { useDisabled } from "~/hooks/use-disabled";
 import { verifyOtpAndSignin } from "~/modules/auth/service.server";
 import { isSsoDomainEmail } from "~/modules/auth/sso-enforcement.server";
 import { ensureInitialIoioTeamForUser } from "~/modules/ioio/initial-team.server";
-import {
-  getSelectedOrganization,
-  setSelectedOrganizationIdCookie,
-} from "~/modules/organization/context.server";
+import { getIoioSelectedOrganization } from "~/modules/ioio/organization-access.server";
+import { setSelectedOrganizationIdCookie } from "~/modules/organization/context.server";
 import {
   readSignupIntent,
   signupIntentHeaders,
@@ -182,7 +180,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
         // Setting the auth session and redirecting user to assets page
         context.setSession(authSession);
 
-        const selected = await getSelectedOrganization({
+        const selected = await getIoioSelectedOrganization({
           userId: authSession.userId,
           request,
         });
@@ -191,12 +189,14 @@ export async function action({ context, request }: ActionFunctionArgs) {
         // already onboarded. Legacy Shelf signups land on `/assets`, whose
         // layout sends them to onboarding. Complete IOIO signups resolve their
         // Team role below and continue directly into Staff Desk or Student.
-        let organizationId = selected.organizationId;
+        let organizationId = selected?.organizationId ?? "";
         let landing = existingUser?.onboarded
           ? safeRedirect(signupIntent?.redirectTo, "/assets")
           : "/assets";
 
-        if (isLogin || initializedTeam || isIoioSignup) {
+        if (!selected) {
+          landing = "/workspace-access";
+        } else if (isLogin || initializedTeam || isIoioSignup) {
           if (selected.noVisibleOrganizations) {
             landing = "/sso-pending-assignment";
             organizationId = "";
@@ -208,21 +208,11 @@ export async function action({ context, request }: ActionFunctionArgs) {
               selected.userOrganizations?.[0]?.user?.lastSelectedOrganizationId
             );
 
-            if (!membership) {
-              throw new ShelfError({
-                cause: null,
-                title: "IOIO Team organization required",
-                message:
-                  "Your account must belong to one authorized IOIO Team workspace. Please contact IOIO Staff to resolve workspace access.",
-                status: 403,
-                label: "Organization",
-                shouldBeCaptured: false,
-              });
-            }
-
-            organizationId = membership.organizationId;
-            landing =
-              resolveIoioAccountDestination(membership.roles) ?? "/assets";
+            organizationId = membership?.organizationId ?? "";
+            landing = membership
+              ? resolveIoioAccountDestination(membership.roles) ??
+                "/workspace-access"
+              : "/workspace-access";
           }
         }
 

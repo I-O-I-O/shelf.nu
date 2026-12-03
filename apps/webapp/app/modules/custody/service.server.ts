@@ -135,7 +135,7 @@ export async function releaseCustody({
             cause: null,
             title: "Action not allowed",
             message:
-              "Self service user can only release custody of assets assigned to their user.",
+              "Student user can only release custody of assets assigned to their user.",
             additionalData: { userId, assetId },
             label: "Custody",
             status: 403,

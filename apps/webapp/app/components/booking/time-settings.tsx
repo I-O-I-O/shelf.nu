@@ -65,7 +65,7 @@ export function TimeSettings({
               <div>
                 Users must book at least this many hours ahead of their booking
                 start time. Enter 0 to allow immediate bookings. This limitation
-                is only valid for <strong>Self service</strong> &{" "}
+                is only valid for <strong>Student</strong> &{" "}
                 <strong>Base</strong> users.
               </div>
             }

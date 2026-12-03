@@ -220,7 +220,7 @@ function ConditionalDropdown() {
                     !allKitsInCustody || disableReleaseCustody
                       ? {
                           reason: disableReleaseCustody
-                            ? "Self service can only release their own custody."
+                            ? "Student can only release their own custody."
                             : "Some of the selected kits are not in custody",
                         }
                       : isLoading

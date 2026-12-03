@@ -39,6 +39,7 @@ import { db } from "~/database/db.server";
 import { revokeAllSessions } from "~/modules/auth/service.server";
 import { getLegacyLoginDecisionForUser } from "~/modules/auth/sso-enforcement.server";
 import { getBookingSettingsForOrganization } from "~/modules/booking-settings/service.server";
+import { getIoioSelectedOrganization } from "~/modules/ioio/organization-access.server";
 import { getLabStatus } from "~/modules/ioio-staff/lab-status.server";
 import { getStudentAnnualAccessApproval } from "~/modules/ioio-student/annual-access.server";
 import { isStudentLabIntroductionRequired } from "~/modules/ioio-student/lab-introduction.shared";
@@ -48,10 +49,7 @@ import {
   withIoioStudentLoadStage,
 } from "~/modules/ioio-student/load-diagnostics.server";
 import { getStudentIoioNotifications } from "~/modules/ioio-student/notifications.server";
-import {
-  getSelectedOrganization,
-  setSelectedOrganizationIdCookie,
-} from "~/modules/organization/context.server";
+import { setSelectedOrganizationIdCookie } from "~/modules/organization/context.server";
 import { getUnreadCountForUser } from "~/modules/update/service.server";
 import { getUserByID } from "~/modules/user/service.server";
 import { getWorkingHoursForOrganization } from "~/modules/working-hours/service.server";
@@ -224,6 +222,17 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
 
     // Org resolution runs after the onboarding guard — safe now since
     // we know the user is onboarded and should have org membership.
+    const selected = await withIoioStudentLoadStage(
+      "1 organization membership lookup",
+      isStudentIoioRequestPath,
+      () =>
+        getIoioSelectedOrganization({
+          userId: authSession.userId,
+          request,
+        })
+    );
+
+    if (!selected) return redirect("/workspace-access");
     const {
       organizationId,
       organizations,
@@ -231,15 +240,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
       userOrganizations,
       cookieRefreshNeeded,
       noVisibleOrganizations,
-    } = await withIoioStudentLoadStage(
-      "1 organization membership lookup",
-      isStudentIoioRequestPath,
-      () =>
-        getSelectedOrganization({
-          userId: authSession.userId,
-          request,
-        })
-    );
+    } = selected;
 
     // SSO user with no team orgs — redirect to a friendly pending page
     if (noVisibleOrganizations) {
@@ -256,15 +257,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
     );
 
     if (!ioioMembership) {
-      throw new ShelfError({
-        cause: null,
-        title: "IOIO Team organization required",
-        message:
-          "Your account must belong to one authorized IOIO Team workspace. Please contact IOIO Staff to resolve workspace access.",
-        status: 403,
-        label: "Organization",
-        shouldBeCaptured: false,
-      });
+      return redirect("/workspace-access");
     }
 
     if (ioioMembership.organizationId !== organizationId) {

@@ -24,6 +24,7 @@ import {
   rescheduleCheckinReminderForBooking,
   updateBookingAssets,
 } from "~/modules/booking/service.server";
+import { assertAnnualAccessApproved } from "~/modules/ioio-student/annual-access.server";
 import {
   getIoioAvailability,
   IOIO_STAFF_RESERVATION_DESCRIPTION,
@@ -681,6 +682,10 @@ export async function action({ context, request }: ActionFunctionArgs) {
     if (!operation.assetId || !operation.quantity) {
       throw new Error("This request is missing its booking details.");
     }
+    await assertAnnualAccessApproved({
+      organizationId: auth.organizationId,
+      userId: operation.userId,
+    });
     const asset = await db.asset.findFirst({
       where: { id: operation.assetId, organizationId: auth.organizationId },
       select: {

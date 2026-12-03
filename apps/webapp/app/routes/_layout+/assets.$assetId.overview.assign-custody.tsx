@@ -213,6 +213,7 @@ export async function action({ context, request, params }: ActionFunctionArgs) {
       request,
       entity: PermissionEntity.asset,
       action: PermissionAction.custody,
+      requiresBorrowingApproval: true,
     });
 
     /**

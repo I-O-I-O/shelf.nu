@@ -54,6 +54,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
       userId,
       entity: PermissionEntity.asset,
       action: PermissionAction.custody,
+      requiresBorrowingApproval: true,
     });
 
     const formData = await request.formData();

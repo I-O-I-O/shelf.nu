@@ -79,6 +79,7 @@ export async function action({ request }: ActionFunctionArgs) {
       organizationId,
       entity: PermissionEntity.asset,
       action: PermissionAction.custody,
+      requiresBorrowingApproval: true,
     });
 
     // Role for the SELF_SERVICE guard below; canSeeAllCustody for shaping

@@ -5,7 +5,6 @@ import { useFetcher } from "react-router";
 import {
   PenIcon,
   RefreshIcon,
-  RemoveUserIcon,
   UserXIcon,
   VerticalDotsIcon,
 } from "~/components/icons/library";
@@ -50,21 +49,16 @@ export function TeamUsersActionsDropdown({
   const { ref, open, setOpen } = useControlledDropdownMenu();
   const currentUser = useUserData();
   const isCurrentUser = currentUser?.id === userId;
-  const { isAdministrator } = useUserRoleHelper();
+  const { isOwner } = useUserRoleHelper();
 
   const [changeRoleOpen, setChangeRoleOpen] = useState(false);
 
-  /** Most users will have an invite, however we have to handle SSO case:
-   *
-   * 1. If the user has an invite, we show the "Resend invite" and "Cancel invite" buttons.
-   * 2. If the user has accepted the invite or doesn't have an invite but has userId(SSO), we show the "Revoke access" button.
-   */
   const hasInvite = !!inviteStatus;
 
-  const isAcceptedUser =
-    (hasInvite && inviteStatus === "ACCEPTED") || (!hasInvite && isSSO);
+  const isAcceptedUser = Boolean(userId);
 
-  return hasInvite || (!hasInvite && isSSO) ? (
+  return (isAcceptedUser || hasInvite) &&
+    roleEnum !== OrganizationRoles.OWNER ? (
     <>
       <DropdownMenu
         modal={false}
@@ -99,7 +93,7 @@ export function TeamUsersActionsDropdown({
             }}
           >
             {/* Only show resend button if the invite is not accepted */}
-            {inviteStatus && inviteStatus !== "ACCEPTED" ? (
+            {!isAcceptedUser && inviteStatus && inviteStatus !== "ACCEPTED" ? (
               <>
                 <input type="hidden" name="name" value={name} />
                 <input type="hidden" name="email" value={email} />
@@ -151,10 +145,10 @@ export function TeamUsersActionsDropdown({
                           reason:
                             "This user is managed via SSO. Role changes must be made through your identity provider.",
                         }
-                      : isAdministrator && roleEnum === OrganizationRoles.ADMIN
+                      : !isOwner && roleEnum === OrganizationRoles.ADMIN
                       ? {
                           reason:
-                            "Only the workspace owner can change an Administrator's role.",
+                            "Only the workspace owner can change a Staff member's role.",
                         }
                       : disabled
                   }
@@ -165,33 +159,6 @@ export function TeamUsersActionsDropdown({
                 >
                   <span className="flex items-center gap-2">
                     <PenIcon /> Change role
-                  </span>
-                </Button>
-                <Button
-                  type="submit"
-                  variant="link"
-                  className="justify-start px-4 py-3  text-gray-700 hover:bg-slate-100 hover:text-gray-700 focus:bg-slate-100"
-                  width="full"
-                  name="intent"
-                  value="revokeAccess"
-                  disabled={
-                    isCurrentUser
-                      ? {
-                          reason: "You cannot revoke your own access",
-                        }
-                      : // Mirrors the change-role control above, and the server
-                      // guard in `resolveUserAction`. Revoking is the stronger
-                      // action of the two, so it cannot be the looser one.
-                      isAdministrator && roleEnum === OrganizationRoles.ADMIN
-                      ? {
-                          reason:
-                            "Only the workspace owner can revoke an Administrator's access.",
-                        }
-                      : disabled
-                  }
-                >
-                  <span className="flex items-center gap-2">
-                    <RemoveUserIcon /> Revoke access
                   </span>
                 </Button>
               </>

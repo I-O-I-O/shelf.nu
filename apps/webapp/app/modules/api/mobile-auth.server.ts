@@ -309,17 +309,20 @@ export async function requireMobilePermission({
   organizationId,
   entity,
   action,
+  requiresBorrowingApproval,
 }: {
   userId: string;
   organizationId: string;
   entity: PermissionEntity;
   action: PermissionAction;
+  requiresBorrowingApproval?: boolean;
 }) {
   await validatePermission({
     userId,
     organizationId,
     entity,
     action,
+    ...(requiresBorrowingApproval ? { requiresBorrowingApproval } : {}),
   });
 }
 

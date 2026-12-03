@@ -94,7 +94,7 @@ describe("ExplicitCheckoutSettings", () => {
     ).toHaveAttribute("aria-checked", "true");
     expect(
       screen.getByRole("switch", {
-        name: "Require explicit check-out for Self Service",
+        name: "Require explicit check-out for Student",
       })
     ).toHaveAttribute("aria-checked", "false");
   });
@@ -112,7 +112,7 @@ describe("ExplicitCheckoutSettings", () => {
 
     fireEvent.click(
       screen.getByRole("switch", {
-        name: "Require explicit check-out for Self Service",
+        name: "Require explicit check-out for Student",
       })
     );
 
@@ -155,7 +155,7 @@ describe("ExplicitCheckoutSettings", () => {
     expect(adminSwitch()).toHaveAttribute("aria-checked", "false");
     expect(
       screen.getByRole("switch", {
-        name: "Require explicit check-out for Self Service",
+        name: "Require explicit check-out for Student",
       })
     ).toHaveAttribute("aria-checked", "true");
 
@@ -163,7 +163,7 @@ describe("ExplicitCheckoutSettings", () => {
     mockSubmit.mockClear();
     fireEvent.click(
       screen.getByRole("switch", {
-        name: "Require explicit check-out for Self Service",
+        name: "Require explicit check-out for Student",
       })
     );
     const formData = submittedFormData();

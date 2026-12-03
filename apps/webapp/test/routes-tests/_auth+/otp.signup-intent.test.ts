@@ -316,7 +316,7 @@ describe("otp action — confirming the code", () => {
     );
   });
 
-  it("keeps an OTP login with no Team membership blocked", async () => {
+  it("signs in the account but sends it to the workspace recovery page", async () => {
     vi.mocked(findUserById).mockResolvedValue({
       id: USER_ID,
       onboarded: true,
@@ -337,13 +337,7 @@ describe("otp action — confirming the code", () => {
       confirmArgs(undefined, "login")
     )) as Response;
 
-    expect((response as unknown as { init?: ResponseInit }).init?.status).toBe(
-      403
-    );
-    expect(
-      (response as unknown as { data?: { error?: { title?: string } } }).data
-        ?.error?.title
-    ).toBe("IOIO Team organization required");
+    expect(response.headers.get("Location")).toBe("/workspace-access");
     expect(setSelectedOrganizationIdCookie).not.toHaveBeenCalled();
   });
 

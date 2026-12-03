@@ -110,7 +110,7 @@ describe("getWorkspacePlansForUser", () => {
       currentOrganizationId: "team",
     });
 
-    expect(row.roleLabel).toBe("Administrator");
+    expect(row.roleLabel).toBe("Staff");
   });
 
   it("queries only the user's memberships and selects the owner's display name and tier", async () => {
@@ -178,7 +178,7 @@ describe("getWorkspacePlansForUser", () => {
     // The member's own tier plays no part: an invited admin on a Free
     // account still sees the Team plan the owner pays for.
     expect(row.plan).toEqual({ tierId: "tier_2", label: "Team" });
-    expect(row.roleLabel).toBe("Administrator");
+    expect(row.roleLabel).toBe("Staff");
     expect(row.paidBy).toEqual({ isYou: false, name: "Sammy" });
   });
 
@@ -241,7 +241,10 @@ describe("getWorkspacePlansForUser", () => {
       "team-z",
       "personal",
     ]);
-    expect(rows[0]).toMatchObject({ isCurrent: true, roleLabel: "Base" });
+    expect(rows[0]).toMatchObject({
+      isCurrent: true,
+      roleLabel: "Base (legacy)",
+    });
     expect(rows.slice(1).every((r) => !r.isCurrent)).toBe(true);
   });
 

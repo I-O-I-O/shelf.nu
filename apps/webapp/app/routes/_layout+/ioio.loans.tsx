@@ -55,6 +55,7 @@ import {
   confirmStudentPreparationPickup,
   validateStudentPreparationPickup,
 } from "~/modules/ioio-staff/preparation.server";
+import { assertAnnualAccessApproved } from "~/modules/ioio-student/annual-access.server";
 import { isIoioExtensionAvailable } from "~/modules/ioio-student/availability.server";
 import { addCalendarDaysUtcEnd } from "~/modules/ioio-student/date-range";
 import { splitStudentLoanSections } from "~/modules/ioio-student/my-loans";
@@ -678,6 +679,11 @@ export async function action({ context, request }: ActionFunctionArgs) {
         }),
       });
     }
+    await assertAnnualAccessApproved({
+      organizationId: auth.organizationId,
+      userId,
+      role: auth.role,
+    });
     const teamMembers = await db.teamMember.findMany({
       where: { organizationId: auth.organizationId, userId, deletedAt: null },
       select: { id: true },

@@ -200,7 +200,7 @@ export default function TransferOwnershipCard({
             type="button"
             disabled={{
               reason:
-                "No admins found in this workspace. Change a team member's role to Administrator first, then transfer ownership.",
+                "No admins found in this workspace. Change a team member's role to Staff first, then transfer ownership.",
             }}
           >
             Transfer Ownership

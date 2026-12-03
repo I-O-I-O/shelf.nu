@@ -44,6 +44,9 @@ const dbMock = vi.hoisted(() => ({
     update: vi.fn(),
     updateMany: vi.fn(),
   },
+  userOrganization: {
+    findUnique: vi.fn().mockResolvedValue({ roles: ["OWNER"] }),
+  },
   user: { findFirst: vi.fn(), findMany: vi.fn() },
   teamMember: {
     update: vi.fn(),
@@ -94,6 +97,8 @@ function pendingInvite(
     id: "invite-1",
     inviteeEmail,
     organizationId: "org-1",
+    inviterId: "owner-1",
+    teamMemberId: "tm-1",
     roles,
     status: InviteStatuses.PENDING,
     expiresAt: new Date(Date.now() + 86_400_000),
@@ -110,6 +115,38 @@ describe("updateInviteStatus — stored role validation", () => {
     vi.mocked(createUserOrAttachOrg).mockResolvedValue({
       id: "user-1",
     } as Awaited<ReturnType<typeof createUserOrAttachOrg>>);
+  });
+
+  it("rejects a pending Staff invitation issued by someone who is no longer Owner", async () => {
+    dbMock.invite.findFirst.mockResolvedValue(
+      pendingInvite([OrganizationRoles.ADMIN])
+    );
+    dbMock.userOrganization.findUnique.mockResolvedValueOnce({
+      roles: ["ADMIN"],
+    });
+    await expect(
+      updateInviteStatus({
+        id: "invite-1",
+        status: InviteStatuses.ACCEPTED,
+        password: "example-password",
+      })
+    ).rejects.toMatchObject({ status: 403 });
+    expect(createUserOrAttachOrg).not.toHaveBeenCalled();
+  });
+
+  it("rejects an expired Student invite before changing membership", async () => {
+    dbMock.invite.findFirst.mockResolvedValue({
+      ...pendingInvite([OrganizationRoles.SELF_SERVICE]),
+      expiresAt: new Date(0),
+    });
+    await expect(
+      updateInviteStatus({
+        id: "invite-1",
+        status: InviteStatuses.ACCEPTED,
+        password: "example-password",
+      })
+    ).rejects.toThrow(/expired/i);
+    expect(createUserOrAttachOrg).not.toHaveBeenCalled();
   });
 
   it("refuses an invite that grants OWNER", async () => {
@@ -164,7 +201,7 @@ describe("updateInviteStatus — stored role validation", () => {
 
   it("accepts an invite stored with capitals for the lowercase account", async () => {
     dbMock.invite.findFirst.mockResolvedValue(
-      pendingInvite([OrganizationRoles.BASE], "First.Last@School.org")
+      pendingInvite([OrganizationRoles.SELF_SERVICE], "First.Last@School.org")
     );
 
     await updateInviteStatus({
@@ -273,7 +310,7 @@ describe("createInvite: earlier invites of the same person", () => {
       organizationId: "org-1",
       inviteeEmail: "first.last@school.org",
       inviterId: "user-1",
-      roles: [OrganizationRoles.BASE],
+      roles: [OrganizationRoles.SELF_SERVICE],
       teamMemberName: "first.last",
       userId: "user-1",
     });
@@ -302,7 +339,7 @@ describe("createInvite: earlier invites of the same person", () => {
       organizationId: "org-1",
       inviteeEmail: " First.Last@School.org ",
       inviterId: "user-1",
-      roles: [OrganizationRoles.BASE],
+      roles: [OrganizationRoles.SELF_SERVICE],
       teamMemberName: "First.Last",
       userId: "user-1",
     });
@@ -323,7 +360,7 @@ describe("bulkInviteUsers", () => {
 
   /** Builds CSV rows the way the import route hands them over */
   const rows = (...emails: string[]) =>
-    emails.map((email) => ({ email, role: "BASE" })) as BulkUsers;
+    emails.map((email) => ({ email, role: "SELF_SERVICE" })) as BulkUsers;
 
   /** The rows the bulk insert wrote, as `{ inviteeEmail, teamMemberId }` */
   const createdInvites = () =>
@@ -409,7 +446,11 @@ describe("bulkInviteUsers", () => {
       // The workspace-scoped lookup finds nothing for an id from another
       // workspace, which is what makes it unknown here.
       const refused = importRows([
-        { email: "a@school.org", role: "BASE", teamMemberId: "tm-other-org" },
+        {
+          email: "a@school.org",
+          role: "SELF_SERVICE",
+          teamMemberId: "tm-other-org",
+        },
       ] as BulkUsers);
 
       await expect(refused).rejects.toMatchObject({
@@ -444,7 +485,7 @@ describe("bulkInviteUsers", () => {
     it("refuses a file over the row cap before reading anything", async () => {
       const users = Array.from(
         { length: MAX_IMPORT_USERS_ROWS + 1 },
-        (_, i) => ({ email: `user${i}@domain${i}.com`, role: "BASE" })
+        (_, i) => ({ email: `user${i}@domain${i}.com`, role: "SELF_SERVICE" })
       ) as BulkUsers;
 
       await expect(importRows(users)).rejects.toMatchObject({
@@ -518,10 +559,10 @@ describe("bulkInviteUsers", () => {
       await importRows([
         {
           email: "linked@school.org",
-          role: "BASE",
+          role: "SELF_SERVICE",
           teamMemberId: "tm-existing",
         },
-        { email: "new.person@school.org", role: "BASE" },
+        { email: "new.person@school.org", role: "SELF_SERVICE" },
       ] as BulkUsers);
 
       const members = createdTeamMembers();
@@ -623,7 +664,7 @@ describe("createInvite — SCIM-managed domains", () => {
       organizationId,
       inviteeEmail: "jane@acme.com",
       inviterId: "user-1",
-      roles: [OrganizationRoles.BASE],
+      roles: [OrganizationRoles.SELF_SERVICE],
       teamMemberName: "Jane",
       userId: "user-1",
     };

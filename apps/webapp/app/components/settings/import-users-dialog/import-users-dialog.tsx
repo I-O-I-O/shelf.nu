@@ -137,8 +137,8 @@ export default function ImportUsersDialog({
                   You must use <b>, (comma)</b> as a delimiter in your CSV file.
                 </li>
                 <li>
-                  Only valid roles are <b>ADMIN</b>, <b>BASE</b> and{" "}
-                  <b>SELF_SERVICE</b>.
+                  Use <b>ADMIN</b> for Staff (Owner only) or <b>SELF_SERVICE</b>{" "}
+                  for Student.
                 </li>
                 <li>
                   Each row represents a new user to be invited. Every email must

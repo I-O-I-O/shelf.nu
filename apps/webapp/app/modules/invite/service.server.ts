@@ -240,6 +240,28 @@ export async function getExistingActiveInvite({
   }
 }
 
+async function assertCanInviteStaff(
+  organizationId: string,
+  inviterId: string,
+  roles: readonly OrganizationRoles[]
+) {
+  if (!roles.includes(OrganizationRoles.ADMIN)) return;
+
+  const membership = await db.userOrganization.findUnique({
+    where: { userId_organizationId: { userId: inviterId, organizationId } },
+    select: { roles: true },
+  });
+  if (!membership?.roles.includes(OrganizationRoles.OWNER)) {
+    throw new ShelfError({
+      cause: null,
+      message: "Only the workspace Owner can invite Staff.",
+      label,
+      status: 403,
+      shouldBeCaptured: false,
+    });
+  }
+}
+
 export async function createInvite(
   payload: Pick<
     Invite,
@@ -265,6 +287,17 @@ export async function createInvite(
   inviteeEmail = normalizeInviteEmail(inviteeEmail);
 
   try {
+    if (roles.length !== 1 || !roles.every(isInvitableRole)) {
+      throw new ShelfError({
+        cause: null,
+        message: "Select Staff or Student.",
+        label,
+        status: 400,
+        shouldBeCaptured: false,
+      });
+    }
+    await assertCanInviteStaff(organizationId, inviterId, roles);
+
     // Add SSO validation before proceeding with invite
     await validateInvite(inviteeEmail, organizationId);
 
@@ -432,12 +465,11 @@ export async function createInvite(
 
     return invite;
   } catch (cause) {
+    if (isLikeShelfError(cause)) throw cause;
     throw new ShelfError({
       cause,
       message:
-        cause instanceof ShelfError
-          ? cause.message
-          : "Something went wrong with creating your invite. Please try again. If the problem persists, please contact support",
+        "Something went wrong with creating your invite. Please try again. If the problem persists, please contact support",
       additionalData: { payload },
       label,
     });
@@ -461,7 +493,11 @@ export async function updateInviteStatus({
       include: { inviteeTeamMember: true },
     });
 
-    if (!invite || invite.status !== InviteStatuses.PENDING) {
+    if (
+      !invite ||
+      invite.status !== InviteStatuses.PENDING ||
+      (invite.expiresAt && invite.expiresAt <= new Date())
+    ) {
       let title = "Invite not found";
       let message =
         "The invitation you are trying to accept is either not found or expired";
@@ -514,7 +550,7 @@ export async function updateInviteStatus({
        * supported flow, and quietly rewriting the role would hide that
        * something anomalous happened.
        */
-      if (!invite.roles.every(isInvitableRole)) {
+      if (invite.roles.length !== 1 || !invite.roles.every(isInvitableRole)) {
         throw new ShelfError({
           cause: null,
           title: "Invite is no longer valid",
@@ -526,6 +562,12 @@ export async function updateInviteStatus({
           shouldBeCaptured: false,
         });
       }
+
+      await assertCanInviteStaff(
+        invite.organizationId,
+        invite.inviterId,
+        invite.roles
+      );
 
       const { firstName, lastName } = splitName(invite.inviteeTeamMember.name);
 
@@ -539,6 +581,7 @@ export async function updateInviteStatus({
         firstName,
         lastName,
         createdWithInvite: true,
+        inviteTeamMemberId: invite.teamMemberId,
         formatPrefs,
       });
 
@@ -546,29 +589,6 @@ export async function updateInviteStatus({
         inviteeUser: {
           connect: {
             id: user.id,
-          },
-        },
-      });
-
-      await db.teamMember.update({
-        where: {
-          id: invite.teamMemberId,
-          organizationId: invite.organizationId,
-        },
-        data: {
-          deletedAt: null,
-          user: { connect: { id: user.id } },
-          /**
-           * This handles a special case.
-           * If an invite is still pending, the team member is not yet linked to a user.
-           * However the admin is allowed to assign bookings to that team member.
-           * When the invite is accepted, we need to update all those bookings to also be linked to the user so they can see it on their bookings index.
-           */
-          bookings: {
-            updateMany: {
-              where: { custodianTeamMemberId: invite.teamMemberId },
-              data: { custodianUserId: user.id },
-            },
           },
         },
       });
@@ -590,11 +610,11 @@ export async function updateInviteStatus({
 
     return updatedInvite;
   } catch (cause) {
+    if (isLikeShelfError(cause)) throw cause;
     throw new ShelfError({
       cause,
-      message: isLikeShelfError(cause)
-        ? cause.message
-        : "Something went wrong with updating your invite. Please try again",
+      message:
+        "Something went wrong with updating your invite. Please try again",
       additionalData: { id, status },
       label,
     });
@@ -889,6 +909,11 @@ export async function bulkInviteUsers({
     }
 
     const uniquePayloads = preflight.validRows;
+    await assertCanInviteStaff(
+      organizationId,
+      userId,
+      uniquePayloads.map((row) => row.role)
+    );
 
     /**
      * These teamMembers has a user already associated.

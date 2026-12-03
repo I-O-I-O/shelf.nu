@@ -5,7 +5,15 @@ import type {
   LoaderFunctionArgs,
   MetaFunction,
 } from "react-router";
-import { data, redirect, Link, Outlet, useMatches, Form } from "react-router";
+import {
+  data,
+  redirect,
+  Link,
+  Outlet,
+  useMatches,
+  Form,
+  useActionData,
+} from "react-router";
 import { ioioRoleLabel } from "~/components/ioio-staff/role-label";
 import ContextualModal from "~/components/layout/contextual-modal";
 import type { HeaderData } from "~/components/layout/header/types";
@@ -249,6 +257,7 @@ export const handle = {
 };
 
 export default function UserTeamSetting() {
+  const actionResult = useActionData<typeof action>();
   /**
    * We have 4 cases when we should render index:
    * 1. When we are on the index route
@@ -270,17 +279,21 @@ export default function UserTeamSetting() {
       <ContextualModal />
 
       <p className="mb-6 text-xs text-gray-600">
-        Users by default have a mail registered in shelf and can get reminders,
-        log in or perform other actions. Read more about our{" "}
-        <Link
-          to="https://www.shelf.nu/knowledge-base/user-roles-and-their-permissions"
-          target="_blank"
-          className="underline"
-        >
-          permissions here
-        </Link>
-        .
+        Workspace roles control what users can manage. Laboratory approval
+        controls Student borrowing. To restore a previously removed membership,
+        invite the user at their existing email address.
       </p>
+      {actionResult && "error" in actionResult && actionResult.error ? (
+        <p role="alert" className="mb-4 text-sm text-red-800">
+          {actionResult.error.message}
+        </p>
+      ) : actionResult && "result" in actionResult ? (
+        <p role="status" className="mb-4 text-sm text-green-800">
+          {"revoked" in actionResult.result
+            ? "Laboratory approval revoked."
+            : "Laboratory access approved."}
+        </p>
+      ) : null}
 
       <ListContentWrapper>
         {/* innerWrapperClassName: the search wrapper defaults to w-full, which
@@ -363,6 +376,7 @@ function UserRoleFilter() {
         <option value="all">All users</option>
         <option value="staff">Staff</option>
         <option value="student">Students</option>
+        <option value="owner">Owner</option>
       </select>
     </label>
   );
@@ -425,11 +439,23 @@ function UserRow({ item }: { item: UserWithBorrowingAccess }) {
                   ? "Pending"
                   : item.borrowingAccess.state === "EXPIRED"
                   ? "Expired"
-                  : "No access"}
+                  : item.borrowingAccess.state === "REVOKED"
+                  ? "Revoked"
+                  : "No approval"}
               </span>
               {item.borrowingAccess.state === "ACTIVE" &&
               item.borrowingAccess.approvalId ? (
-                <Form method="post">
+                <Form
+                  method="post"
+                  onSubmit={(event) => {
+                    if (
+                      !window.confirm(
+                        "Revoke laboratory approval? This stops new borrowing immediately. The Student keeps their account, booking history, and responsibility for existing returns."
+                      )
+                    )
+                      event.preventDefault();
+                  }}
+                >
                   <input
                     type="hidden"
                     name="intent"
@@ -444,11 +470,21 @@ function UserRow({ item }: { item: UserWithBorrowingAccess }) {
                     type="submit"
                     className="text-xs font-semibold text-red-800 underline underline-offset-2 hover:text-red-950"
                   >
-                    Revoke access
+                    Revoke laboratory approval
                   </button>
                 </Form>
               ) : (
-                <Form method="post">
+                <Form
+                  method="post"
+                  onSubmit={(event) => {
+                    if (
+                      !window.confirm(
+                        "Approve laboratory access? This lets the Student borrow until the approval expires. Their workspace role stays the same."
+                      )
+                    )
+                      event.preventDefault();
+                  }}
+                >
                   <input
                     type="hidden"
                     name="intent"
@@ -463,7 +499,11 @@ function UserRow({ item }: { item: UserWithBorrowingAccess }) {
                     type="submit"
                     className="text-xs font-semibold text-red-800 underline underline-offset-2 hover:text-red-950"
                   >
-                    Grant access
+                    {item.borrowingAccess.state === "REVOKED"
+                      ? "Restore laboratory approval"
+                      : item.borrowingAccess.state === "PENDING"
+                      ? "Approve access request"
+                      : "Approve laboratory access"}
                   </button>
                 </Form>
               )}

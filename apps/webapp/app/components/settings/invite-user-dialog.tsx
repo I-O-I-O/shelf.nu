@@ -6,12 +6,13 @@ import { useZorm } from "react-zorm";
 import { z } from "zod";
 import { useCurrentOrganization } from "~/hooks/use-current-organization";
 import useFetcherWithReset from "~/hooks/use-fetcher-with-reset";
+import { useUserRoleHelper } from "~/hooks/user-user-role-helper";
 import { INVITABLE_ROLES } from "~/modules/invite/roles";
 import { isFormProcessing } from "~/utils/form";
 import { getValidationErrors } from "~/utils/http";
 import type { DataOrErrorResponse } from "~/utils/http.server";
 import { validEmail } from "~/utils/misc";
-import type { UserFriendlyRoles } from "~/utils/organization-roles";
+import { organizationRolesMap } from "~/utils/organization-roles";
 import Input from "../forms/input";
 import {
   Select,
@@ -52,12 +53,6 @@ export const InviteUserFormSchema = z.object({
   inviteMessage: z.string().max(1000).optional(),
 });
 
-const organizationRolesMap: Record<string, UserFriendlyRoles> = {
-  [OrganizationRoles.ADMIN]: "Administrator",
-  [OrganizationRoles.BASE]: "Base",
-  [OrganizationRoles.SELF_SERVICE]: "Self service",
-};
-
 export default function InviteUserDialog({
   className,
   trigger,
@@ -68,6 +63,7 @@ export default function InviteUserDialog({
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [messageCharCount, setMessageCharCount] = useState(0);
   const organization = useCurrentOrganization();
+  const { isOwner } = useUserRoleHelper();
 
   const fetcher =
     useFetcherWithReset<DataOrErrorResponse<{ success?: boolean }>>();
@@ -192,11 +188,13 @@ export default function InviteUserDialog({
                     align="start"
                   >
                     <div className=" max-h-[320px] overflow-auto">
-                      {Object.entries(organizationRolesMap).map(([k, v]) => (
+                      {INVITABLE_ROLES.filter(
+                        (role) => isOwner || role !== OrganizationRoles.ADMIN
+                      ).map((k) => (
                         <SelectItem value={k} key={k} className="p-2">
                           <div className="flex items-center gap-2">
                             <div className=" ml-px block text-sm lowercase text-gray-900 first-letter:uppercase">
-                              {v}
+                              {organizationRolesMap[k]}
                             </div>
                           </div>
                         </SelectItem>
