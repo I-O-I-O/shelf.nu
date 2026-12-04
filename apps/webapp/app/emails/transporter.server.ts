@@ -46,11 +46,7 @@ if (NODE_ENV === "production") {
   transporter = nodemailer.createTransport(transporterSettings);
 } else {
   if (!global.__transporter__) {
-    global.__transporter__ = nodemailer.createTransport({
-      ...transporterSettings,
-      logger: NODE_ENV === "development",
-      debug: NODE_ENV === "development",
-    });
+    global.__transporter__ = nodemailer.createTransport(transporterSettings);
   }
   transporter = global.__transporter__;
 }

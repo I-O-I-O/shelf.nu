@@ -9,9 +9,10 @@ import {
 } from "@radix-ui/react-popover";
 import { useFetcher } from "react-router";
 import { ChevronRight, SuccessIcon } from "~/components/icons/library";
+import { useUserRoleHelper } from "~/hooks/user-user-role-helper";
 import { isFormProcessing } from "~/utils/form";
 import { handleActivationKeyPress } from "~/utils/keyboard";
-import type { UserFriendlyRoles } from "~/utils/organization-roles";
+import { organizationRolesMap } from "~/utils/organization-roles";
 import { isDemotion } from "~/utils/roles";
 import { tw } from "~/utils/tw";
 import { Button } from "../shared/button";
@@ -23,12 +24,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "../shared/modal";
-
-const roleOptions: Record<string, UserFriendlyRoles> = {
-  [OrganizationRoles.ADMIN]: "Administrator",
-  [OrganizationRoles.BASE]: "Base",
-  [OrganizationRoles.SELF_SERVICE]: "Self service",
-};
 
 interface EntityCounts {
   assets: number;
@@ -125,6 +120,10 @@ export function ChangeRoleDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { isOwner } = useUserRoleHelper();
+  const roles = isOwner
+    ? [OrganizationRoles.ADMIN, OrganizationRoles.SELF_SERVICE]
+    : [OrganizationRoles.SELF_SERVICE];
   const fetcher = useFetcher<{ error?: { message: string } }>();
   const countsFetcher = useFetcher<EntityCounts>();
   const recipientsFetcher = useFetcher<TransferRecipient[]>();
@@ -228,7 +227,7 @@ export function ChangeRoleDialog({
               <AlertDialogTitle>Change user role</AlertDialogTitle>
               <AlertDialogDescription id="change-role-description">
                 Change this user's role in the workspace. This takes effect
-                immediately.
+                immediately. Student borrowing approval is managed separately.
               </AlertDialogDescription>
             </AlertDialogHeader>
 
@@ -263,7 +262,7 @@ export function ChangeRoleDialog({
                     >
                       <ChevronRight className="ml-[2px] inline-block rotate-90" />
                       <span className="ml-2">
-                        {roleOptions[selectedRole] || "Select role"}
+                        {organizationRolesMap[selectedRole] || "Select role"}
                       </span>
                     </Button>
                   </PopoverTrigger>
@@ -274,7 +273,7 @@ export function ChangeRoleDialog({
                         "z-[999999] mt-2 w-[var(--radix-popover-trigger-width)] overflow-hidden rounded-md border border-gray-200 bg-white"
                       )}
                     >
-                      {Object.entries(roleOptions).map(([k, v]) => (
+                      {roles.map((k) => (
                         <div
                           key={k}
                           role="option"
@@ -291,7 +290,7 @@ export function ChangeRoleDialog({
                             dispatch({ type: "selectRole", role: k })
                           )}
                         >
-                          {v}
+                          {organizationRolesMap[k]}
                         </div>
                       ))}
                     </PopoverContent>

@@ -73,7 +73,7 @@ export const inviteEmailText = ({
 
 ${resolveUserDisplayName(
   invite.inviter
-)} invites you to join Shelf as a member of ${
+)} invites you to join IOIO Lab as a member of ${
   invite.organization.name
 }'s workspace.
 ${
@@ -90,7 +90,7 @@ ${extraMessage}
 Click the link to accept the invite:
 ${SERVER_URL}/accept-invite/${invite.id}?token=${token}
 
-Once you're done setting up your account, you'll be able to access the workspace and start exploring features like Asset Explorer, Location Tracking, Collaboration, Custom fields and more.
+Once you're done setting up your account, you'll be able to access the workspace.
 
 If you have any questions or need assistance, please don't hesitate to contact our support team at ${SUPPORT_EMAIL}.
 ${
@@ -99,7 +99,7 @@ ${
     : ""
 }
 Thanks,
-The Shelf Team
+IOIO Lab Staff
 `;
 
 export function splitName(fullName?: string | null): {
@@ -129,10 +129,10 @@ export const revokeAccessEmailText = ({
 
 Your access to ${orgName} has been revoked.
 
-If you think this is a mistake, please contact the organization's administrator.
+If you think this is a mistake, please contact IOIO Lab Staff.
 ${customEmailFooter ? `\n---\n${customEmailFooter}` : ""}
 Thanks,
-The Shelf Team
+IOIO Lab Staff
 `;
 
 export const roleChangeEmailText = ({
@@ -149,8 +149,8 @@ export const roleChangeEmailText = ({
 
 Your role in ${orgName} has been changed from ${previousRole} to ${newRole}.
 
-If you think this is a mistake, please contact the workspace administrator.
+If you think this is a mistake, please contact IOIO Lab Staff.
 ${customEmailFooter ? `\n---\n${customEmailFooter}` : ""}
 Thanks,
-The Shelf Team
+IOIO Lab Staff
 `;

@@ -3,8 +3,13 @@ import type {
   AnnualAccessApprovalStatus,
 } from "@prisma/client";
 import { db } from "~/database/db.server";
-import { triggerEmail } from "~/emails/email.worker.server";
+import { sendEmail } from "~/emails/mail.server";
 import { shouldSendOptionalEmail } from "~/modules/email-preferences/service.server";
+import {
+  getEmailWorkspaceFooter,
+  getResolvedEmailTemplate,
+  renderWorkspaceEmail,
+} from "~/modules/email-templates/service.server";
 import { ShelfError } from "~/utils/error";
 import { Logger } from "~/utils/logger";
 import { resolveUserDisplayName } from "~/utils/user";
@@ -286,6 +291,19 @@ function resolveAnnualAccessDecision<T extends AnnualAccessDecision>(
   return { activeApproval, latestRevocation, latestResolved };
 }
 
+function eligibleStudent(organizationId: string) {
+  return {
+    userOrganizations: {
+      some: {
+        organizationId,
+        roles: { has: "SELF_SERVICE" as const },
+        NOT: { roles: { hasSome: ["ADMIN" as const, "OWNER" as const] } },
+      },
+    },
+    ioioLabTAAssignments: { none: { organizationId } },
+  };
+}
+
 const studentSelect = {
   id: true,
   email: true,
@@ -386,10 +404,29 @@ export async function assertAnnualAccessApproved({
 }: {
   organizationId: string;
   userId: string;
-  role: string;
+  role?: string;
   now?: Date;
 }) {
-  if (role === "ADMIN" || role === "OWNER") return;
+  // Staff-mediated pickup or request review checks the beneficiary's
+  // current membership, not the role of the staff user doing the checkout.
+  const roles = role
+    ? [role]
+    : (
+        await db.userOrganization.findUnique({
+          where: { userId_organizationId: { userId, organizationId } },
+          select: { roles: true },
+        })
+      )?.roles;
+  if (!roles?.length) {
+    throw new ShelfError({
+      cause: null,
+      message: "The borrower no longer has workspace access.",
+      label: "Booking",
+      status: 403,
+      shouldBeCaptured: false,
+    });
+  }
+  if (roles.includes("ADMIN") || roles.includes("OWNER")) return;
 
   // TAs are Staff delegates in IOIO, even where their underlying Shelf
   // membership remains SELF_SERVICE.
@@ -420,6 +457,7 @@ export async function assertAnnualAccessApproved({
 }
 
 async function sendApprovalEmail({
+  organizationId,
   to,
   userId,
   name,
@@ -428,44 +466,148 @@ async function sendApprovalEmail({
   validUntil,
   staffComment,
 }: {
+  organizationId: string;
   to: string;
   userId: string;
   name: string;
-  outcome: "requested" | "approved" | "declined";
-  cycleLabel: string;
+  outcome: "requested" | "approved" | "declined" | "revoked";
+  cycleLabel?: string;
   validUntil?: Date;
   staffComment?: string | null;
 }) {
   try {
-    if (!(await shouldSendOptionalEmail(userId, "ANNUAL_ACCESS_UPDATE"))) {
+    if (!(await shouldSendOptionalEmail(userId, "ANNUAL_ACCESS_UPDATE")))
       return;
-    }
-    await triggerEmail({
+    const key = `annual_access_${outcome}`;
+    const template = await getResolvedEmailTemplate(organizationId, key);
+    if (template?.enabled === false) return;
+    sendEmail({
       to,
-      subject:
-        outcome === "approved"
-          ? "IOIO Lab borrowing access approved"
-          : outcome === "requested"
-          ? "IOIO access approval requested"
-          : "IOIO Lab borrowing access request update",
-      text:
-        outcome === "approved"
-          ? `Hi ${name},\n\nYour IOIO Lab borrowing access is approved. It is valid until ${
-              validUntil ? formatApprovalDate(validUntil) : cycleLabel
-            }. You can now borrow equipment.\n\nIOIO Lab`
-          : outcome === "requested"
-          ? `Hi ${name},\n\nYour IOIO access approval request has been submitted. You'll be notified when it has been reviewed.\n\nIOIO Lab`
-          : `Hi ${name},\n\nYour IOIO access request was not approved.${
-              staffComment?.trim()
-                ? `\n\nStaff comment: ${staffComment.trim()}`
-                : ""
-            }\n\nContact IOIO Lab Staff if you have questions.\n\nIOIO Lab`,
+      ...renderWorkspaceEmail({
+        key,
+        template,
+        footer: await getEmailWorkspaceFooter(organizationId),
+        values: {
+          displayName: name,
+          endDate: validUntil
+            ? formatApprovalDate(validUntil)
+            : cycleLabel ?? "",
+          staffComment: staffComment?.trim()
+            ? `\n\nStaff note: ${staffComment.trim()}`
+            : "",
+        },
+      }),
     });
   } catch (cause) {
+    Logger.warn({ event: "ioio_annual_access_email_failed", outcome, cause });
+  }
+}
+
+async function sendStaffAnnualAccessRequestEmail({
+  organizationId,
+  student,
+  approvalYear,
+  approvalPeriod,
+}: {
+  organizationId: string;
+  student: {
+    id: string;
+    email: string;
+    firstName: string | null;
+    lastName: string | null;
+    displayName: string | null;
+  };
+  approvalYear: number;
+  approvalPeriod: string;
+}) {
+  try {
+    const template = await getResolvedEmailTemplate(
+      organizationId,
+      "annual_access_staff_request"
+    );
+    if (template?.enabled === false) return;
+
+    const memberships = await db.userOrganization.findMany({
+      where: {
+        organizationId,
+        roles: { hasSome: ["ADMIN", "OWNER"] },
+        user: { is: { deletedAt: null } },
+      },
+      select: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+            displayName: true,
+            deletedAt: true,
+          },
+        },
+      },
+    });
+
+    const recipients = new Map<string, (typeof memberships)[number]["user"]>();
+    for (const { user: staff } of memberships) {
+      const email = staff.email.trim();
+      const normalizedEmail = email.toLowerCase();
+      if (
+        staff.deletedAt ||
+        !email ||
+        normalizedEmail.endsWith("@deleted.shelf.nu") ||
+        recipients.has(normalizedEmail)
+      ) {
+        continue;
+      }
+      recipients.set(normalizedEmail, staff);
+    }
+
+    const [organization, footer] = await Promise.all([
+      db.organization.findUnique({
+        where: { id: organizationId },
+        select: { name: true },
+      }),
+      getEmailWorkspaceFooter(organizationId),
+    ]);
+    await Promise.all(
+      [...recipients.values()].map(async (staff) => {
+        try {
+          if (
+            !(await shouldSendOptionalEmail(staff.id, "ANNUAL_ACCESS_UPDATE"))
+          ) {
+            return;
+          }
+          const studentName = resolveUserDisplayName(student) || student.email;
+          sendEmail({
+            to: staff.email,
+            ...renderWorkspaceEmail({
+              key: "annual_access_staff_request",
+              template,
+              footer,
+              values: {
+                organizationName: organization?.name ?? "IOIO Lab",
+                studentName,
+                studentEmail: student.email,
+                approvalYear,
+              },
+              details: [
+                `${studentName} <${student.email}>`,
+                `Approval period: ${approvalPeriod}`,
+              ],
+            }),
+          });
+        } catch (cause) {
+          Logger.warn({
+            event: "ioio_annual_access_staff_email_failed",
+            staffUserId: staff.id,
+            cause,
+          });
+        }
+      })
+    );
+  } catch (cause) {
     Logger.warn({
-      event: "ioio_annual_access_email_failed",
-      recipient: to,
-      outcome,
+      event: "ioio_annual_access_staff_email_failed",
       cause,
     });
   }
@@ -514,15 +656,19 @@ export async function requestStudentAnnualAccessApproval({
       });
     }
 
-    const approved = await tx.annualAccessApproval.findMany({
-      where: {
-        organizationId,
-        userId,
-        status: ANNUAL_ACCESS_APPROVAL_STATUS.APPROVED,
+    const decisions = await tx.annualAccessApproval.findMany({
+      where: { organizationId, userId },
+      select: {
+        id: true,
+        status: true,
+        approvalYear: true,
+        validUntil: true,
+        requestedAt: true,
+        reviewedAt: true,
+        approvedAt: true,
       },
-      select: { approvalYear: true, validUntil: true },
     });
-    if (approved.some((record) => approvalIsCurrent(record, now))) {
+    if (resolveAnnualAccessDecision(decisions, now).activeApproval) {
       return { alreadyApproved: true as const, id: null };
     }
 
@@ -548,11 +694,18 @@ export async function requestStudentAnnualAccessApproval({
   });
   if (user) {
     await sendApprovalEmail({
+      organizationId,
       to: user.email,
       userId: user.id,
       name: resolveUserDisplayName(user) || user.email,
       outcome: "requested",
       cycleLabel: cycle.label,
+    });
+    await sendStaffAnnualAccessRequestEmail({
+      organizationId,
+      student: user,
+      approvalYear: cycle.approvalYear,
+      approvalPeriod: cycle.label,
     });
   }
   return {
@@ -576,7 +729,7 @@ export async function getStaffAnnualAccessApprovals({
     // value in SQL. This keeps the directory readable while a database is
     // rolling out the REVOKED enum migration; the migration is still required
     // before a revocation can be persisted.
-    where: { organizationId },
+    where: { organizationId, student: eligibleStudent(organizationId) },
     orderBy: [{ requestedAt: "desc" }, { id: "desc" }],
     select: {
       id: true,
@@ -648,15 +801,13 @@ export async function reviewAnnualAccessApprovals({
   staffUserId: string;
   requestIds: string[];
 }) {
-  const now = new Date();
   const settings = await getAccessApprovalSettings(organizationId);
-  const cycle = getCurrentApprovalCycle(now, settings);
-  const validUntil = getApprovalValidUntil(now, settings);
   const ids = [...new Set(requestIds.filter(Boolean))];
   const requestedRows = await db.annualAccessApproval.findMany({
     where: {
       organizationId,
       id: { in: ids },
+      student: eligibleStudent(organizationId),
     },
     select: { id: true, status: true, student: { select: studentSelect } },
   });
@@ -664,16 +815,25 @@ export async function reviewAnnualAccessApprovals({
     (row) => row.status === ANNUAL_ACCESS_APPROVAL_STATUS.PENDING
   );
   const approvedRows = await db.$transaction(async (tx) => {
-    const transitioned: typeof pendingRows = [];
-    for (const row of pendingRows) {
+    const transitioned = [];
+    // Keep decision ordering consistent with revocation and direct grants.
+    for (const row of pendingRows.sort((left, right) =>
+      left.student.id.localeCompare(right.student.id)
+    )) {
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${row.student.id} FOR UPDATE`;
+      const now = new Date();
+      const cycle = getCurrentApprovalCycle(now, settings);
+      const validUntil = getApprovalValidUntil(now, settings);
       const result = await tx.annualAccessApproval.updateMany({
         where: {
           organizationId,
           id: row.id,
           status: ANNUAL_ACCESS_APPROVAL_STATUS.PENDING,
+          student: eligibleStudent(organizationId),
         },
         data: {
           status: ANNUAL_ACCESS_APPROVAL_STATUS.APPROVED,
+          approvalYear: cycle.approvalYear,
           approvedAt: now,
           validUntil,
           reviewedAt: now,
@@ -692,19 +852,20 @@ export async function reviewAnnualAccessApprovals({
         },
         update: {},
       });
-      transitioned.push(row);
+      transitioned.push({ ...row, validUntil, cycleLabel: cycle.label });
     }
     return transitioned;
   });
   await Promise.all(
     approvedRows.map((row) =>
       sendApprovalEmail({
+        organizationId,
         to: row.student.email,
         userId: row.student.id,
         name: resolveUserDisplayName(row.student) || row.student.email,
         outcome: "approved",
-        cycleLabel: cycle.label,
-        validUntil,
+        cycleLabel: row.cycleLabel,
+        validUntil: row.validUntil,
       })
     )
   );
@@ -770,6 +931,7 @@ export async function declineAnnualAccessApproval({
     await getAccessApprovalSettings(organizationId)
   );
   await sendApprovalEmail({
+    organizationId,
     to: row.student.email,
     userId: row.student.id,
     name: resolveUserDisplayName(row.student) || row.student.email,
@@ -789,47 +951,52 @@ export async function revokeAnnualAccessApproval({
   staffUserId: string;
   requestId: string;
 }) {
-  const now = new Date();
-  const row = await db.annualAccessApproval.findFirst({
+  const target = await db.annualAccessApproval.findFirst({
     where: {
-      organizationId,
       id: requestId,
-      status: ANNUAL_ACCESS_APPROVAL_STATUS.APPROVED,
-    },
-    select: { id: true, userId: true, approvalYear: true, validUntil: true },
-  });
-  if (!row || !approvalIsCurrent(row, now)) {
-    throw new ShelfError({
-      cause: null,
-      message: "This access approval is no longer active.",
-      label: "Settings",
-      status: 409,
-      shouldBeCaptured: false,
-    });
-  }
-
-  const result = await db.annualAccessApproval.updateMany({
-    where: {
       organizationId,
-      userId: row.userId,
-      status: ANNUAL_ACCESS_APPROVAL_STATUS.APPROVED,
+      student: eligibleStudent(organizationId),
     },
-    data: {
-      status: ANNUAL_ACCESS_APPROVAL_STATUS.REVOKED,
-      reviewedAt: now,
-      reviewedByUserId: staffUserId,
-    },
+    select: { userId: true, student: { select: studentSelect } },
   });
-  if (result.count < 1) {
-    throw new ShelfError({
+  const inactive = () =>
+    new ShelfError({
       cause: null,
-      message: "This access approval is no longer active.",
+      message: "This laboratory approval is no longer active.",
       label: "Settings",
       status: 409,
       shouldBeCaptured: false,
     });
-  }
+  if (!target) throw inactive();
 
+  await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${target.userId} FOR UPDATE`;
+    const now = new Date();
+    const records = await tx.annualAccessApproval.findMany({
+      where: { organizationId, userId: target.userId },
+    });
+    const { activeApproval } = resolveAnnualAccessDecision(records, now);
+    if (!activeApproval || activeApproval.id !== requestId) throw inactive();
+
+    await tx.annualAccessApproval.create({
+      data: {
+        organizationId,
+        userId: target.userId,
+        approvalYear: activeApproval.approvalYear,
+        status: ANNUAL_ACCESS_APPROVAL_STATUS.REVOKED,
+        reviewedAt: now,
+        reviewedByUserId: staffUserId,
+      },
+    });
+  });
+  const student = target.student;
+  await sendApprovalEmail({
+    organizationId,
+    to: student.email,
+    userId: student.id,
+    name: resolveUserDisplayName(student) || student.email,
+    outcome: "revoked",
+  });
   return { revoked: true as const };
 }
 
@@ -862,10 +1029,6 @@ export async function reapproveAnnualAccessApproval({
   staffUserId: string;
   requestId: string;
 }) {
-  const now = new Date();
-  const settings = await getAccessApprovalSettings(organizationId);
-  const cycle = getCurrentApprovalCycle(now, settings);
-  const validUntil = getApprovalValidUntil(now, settings);
   const row = await db.annualAccessApproval.findFirst({
     where: {
       organizationId,
@@ -877,88 +1040,22 @@ export async function reapproveAnnualAccessApproval({
         ],
       },
     },
-    select: {
-      id: true,
-      status: true,
-      approvalYear: true,
-      validUntil: true,
-      student: { select: studentSelect },
-    },
+    select: { userId: true },
   });
-  if (
-    !row ||
-    (row.status === ANNUAL_ACCESS_APPROVAL_STATUS.APPROVED &&
-      approvalIsCurrent(row, now))
-  ) {
+  if (!row) {
     throw new ShelfError({
       cause: null,
-      message: "This Student does not need a new access approval.",
+      message: "This laboratory approval is unavailable.",
       label: "Settings",
       status: 409,
       shouldBeCaptured: false,
     });
   }
 
-  const currentStudentAccess = await getStudentAnnualAccessApproval({
+  await grantAnnualAccessToStudent({
     organizationId,
-    userId: row.student.id,
-    now,
-  });
-  if (currentStudentAccess.status === "APPROVED") {
-    throw new ShelfError({
-      cause: null,
-      message: "This Student already has valid access approval.",
-      label: "Settings",
-      status: 409,
-      shouldBeCaptured: false,
-    });
-  }
-
-  await db.$transaction(async (tx) => {
-    const result = await tx.annualAccessApproval.updateMany({
-      where: {
-        organizationId,
-        id: row.id,
-        status: row.status,
-      },
-      data: {
-        status: ANNUAL_ACCESS_APPROVAL_STATUS.APPROVED,
-        approvalYear: cycle.approvalYear,
-        approvedAt: now,
-        validUntil,
-        reviewedAt: now,
-        reviewedByUserId: staffUserId,
-        staffComment: null,
-      },
-    });
-    if (result.count !== 1) {
-      throw new ShelfError({
-        cause: null,
-        message: "This access approval changed before it could be restored.",
-        label: "Settings",
-        status: 409,
-        shouldBeCaptured: false,
-      });
-    }
-    await tx.annualAccessApprovalNotification.upsert({
-      where: { approvalId_eventAt: { approvalId: row.id, eventAt: now } },
-      create: {
-        organizationId,
-        userId: row.student.id,
-        approvalId: row.id,
-        eventAt: now,
-      },
-      update: {},
-    });
-  });
-
-  await sendApprovalEmail({
-    to: row.student.email,
-    userId: row.student.id,
-    name: resolveUserDisplayName(row.student) || row.student.email,
-    outcome: "approved",
-    cycleLabel: cycle.label,
-    validUntil,
+    staffUserId,
+    studentUserId: row.userId,
   });
   return { reapproved: true as const };
 }
@@ -981,6 +1078,7 @@ export async function grantAnnualAccessToStudent({
       organizationId,
       userId: studentUserId,
       roles: { has: "SELF_SERVICE" },
+      NOT: { roles: { hasSome: ["ADMIN", "OWNER"] } },
     },
     select: { user: { select: studentSelect } },
   });
@@ -1008,7 +1106,6 @@ export async function grantAnnualAccessToStudent({
     });
   }
 
-  const now = new Date();
   const settings = await getAccessApprovalSettings(organizationId);
   if (!settings.required) {
     throw new ShelfError({
@@ -1020,132 +1117,79 @@ export async function grantAnnualAccessToStudent({
     });
   }
 
-  const currentAccess = await getStudentAnnualAccessApproval({
-    organizationId,
-    userId: studentUserId,
-    now,
-  });
-  if (currentAccess.status === "APPROVED") {
-    throw new ShelfError({
-      cause: null,
-      message: "This Student already has valid borrowing approval.",
-      label: "Settings",
-      status: 409,
-      shouldBeCaptured: false,
+  const { cycleLabel, validUntil } = await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${studentUserId} FOR UPDATE`;
+    const now = new Date();
+    const records = await tx.annualAccessApproval.findMany({
+      where: { organizationId, userId: studentUserId },
+      orderBy: [{ requestedAt: "desc" }, { id: "desc" }],
     });
-  }
+    if (resolveAnnualAccessDecision(records, now).activeApproval) {
+      throw new ShelfError({
+        cause: null,
+        message: "This Student already has valid borrowing approval.",
+        label: "Settings",
+        status: 409,
+        shouldBeCaptured: false,
+      });
+    }
 
-  const pendingRecord = await db.annualAccessApproval.findFirst({
-    where: {
-      organizationId,
-      userId: studentUserId,
-      status: ANNUAL_ACCESS_APPROVAL_STATUS.PENDING,
-    },
-    orderBy: [{ requestedAt: "desc" }, { id: "desc" }],
-    select: { id: true, status: true },
-  });
-  const previousRecord =
-    pendingRecord ??
-    (await db.annualAccessApproval.findFirst({
-      where: {
-        organizationId,
-        userId: studentUserId,
-        status: {
-          in: [
-            ANNUAL_ACCESS_APPROVAL_STATUS.APPROVED,
-            ANNUAL_ACCESS_APPROVAL_STATUS.DECLINED,
-            ANNUAL_ACCESS_APPROVAL_STATUS.REVOKED,
-          ],
-        },
-      },
-      orderBy: [
-        { reviewedAt: { sort: "desc", nulls: "last" } },
-        { requestedAt: "desc" },
-        { id: "desc" },
-      ],
-      select: { id: true, status: true },
-    }));
-  const cycle = getCurrentApprovalCycle(now, settings);
-  const validUntil = getApprovalValidUntil(now, settings);
-
-  if (previousRecord) {
-    await db.$transaction(async (tx) => {
+    const cycle = getCurrentApprovalCycle(now, settings);
+    const validUntil = getApprovalValidUntil(now, settings);
+    const decision = {
+      status: ANNUAL_ACCESS_APPROVAL_STATUS.APPROVED,
+      approvalYear: cycle.approvalYear,
+      approvedAt: now,
+      validUntil,
+      reviewedAt: now,
+      reviewedByUserId: staffUserId,
+    };
+    const pending = records.find(
+      (row) => row.status === ANNUAL_ACCESS_APPROVAL_STATUS.PENDING
+    );
+    let approvalId: string;
+    if (pending) {
       const updated = await tx.annualAccessApproval.updateMany({
         where: {
+          id: pending.id,
           organizationId,
-          id: previousRecord.id,
-          status: previousRecord.status,
+          status: ANNUAL_ACCESS_APPROVAL_STATUS.PENDING,
         },
-        data: {
-          status: ANNUAL_ACCESS_APPROVAL_STATUS.APPROVED,
-          approvalYear: cycle.approvalYear,
-          approvedAt: now,
-          validUntil,
-          reviewedAt: now,
-          reviewedByUserId: staffUserId,
-          staffComment: null,
-        },
+        data: decision,
       });
       if (updated.count !== 1) {
         throw new ShelfError({
           cause: null,
           message:
-            "This Student's approval changed before it could be granted.",
+            "This request changed. Refresh the directory before trying again.",
           label: "Settings",
           status: 409,
           shouldBeCaptured: false,
         });
       }
-      await tx.annualAccessApprovalNotification.upsert({
-        where: {
-          approvalId_eventAt: { approvalId: previousRecord.id, eventAt: now },
-        },
-        create: {
-          organizationId,
-          userId: studentUserId,
-          approvalId: previousRecord.id,
-          eventAt: now,
-        },
-        update: {},
-      });
-    });
-  } else {
-    await db.$transaction(async (tx) => {
+      approvalId = pending.id;
+    } else {
       const approval = await tx.annualAccessApproval.create({
-        data: {
-          organizationId,
-          userId: studentUserId,
-          approvalYear: cycle.approvalYear,
-          status: ANNUAL_ACCESS_APPROVAL_STATUS.APPROVED,
-          approvedAt: now,
-          validUntil,
-          reviewedAt: now,
-          reviewedByUserId: staffUserId,
-        },
+        data: { organizationId, userId: studentUserId, ...decision },
         select: { id: true },
       });
-      await tx.annualAccessApprovalNotification.upsert({
-        where: {
-          approvalId_eventAt: { approvalId: approval.id, eventAt: now },
-        },
-        create: {
-          organizationId,
-          userId: studentUserId,
-          approvalId: approval.id,
-          eventAt: now,
-        },
-        update: {},
-      });
+      approvalId = approval.id;
+    }
+
+    await tx.annualAccessApprovalNotification.create({
+      data: { organizationId, userId: studentUserId, approvalId, eventAt: now },
     });
-  }
+    return { cycleLabel: cycle.label, validUntil };
+  });
 
   const student = membership.user;
   await sendApprovalEmail({
+    organizationId,
     to: student.email,
     userId: student.id,
     name: resolveUserDisplayName(student) || student.email,
     outcome: "approved",
-    cycleLabel: cycle.label,
+    cycleLabel,
     validUntil,
   });
   return { granted: true as const };

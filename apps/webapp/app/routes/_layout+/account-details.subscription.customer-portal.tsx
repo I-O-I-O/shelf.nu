@@ -1,5 +1,6 @@
 import { data, redirect } from "react-router";
 import type { ActionFunctionArgs } from "react-router";
+import { config } from "~/config/shelf.config";
 import { db } from "~/database/db.server";
 import { makeShelfError, ShelfError } from "~/utils/error";
 import { error } from "~/utils/http.server";
@@ -14,6 +15,9 @@ import {
 } from "~/utils/stripe.server";
 
 export async function action({ context, request }: ActionFunctionArgs) {
+  if (!config.enablePremiumFeatures) {
+    return new Response(null, { status: 404 });
+  }
   const authSession = context.getSession();
   const { userId } = authSession;
 

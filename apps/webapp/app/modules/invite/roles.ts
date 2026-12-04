@@ -27,7 +27,6 @@ import { OrganizationRoles } from "@prisma/client";
  */
 export const INVITABLE_ROLES = [
   OrganizationRoles.ADMIN,
-  OrganizationRoles.BASE,
   OrganizationRoles.SELF_SERVICE,
 ] as const;
 

@@ -1,5 +1,5 @@
 /**
- * THis is the text version of the onboarding email
+ * Plain-text welcome message for the IOIO Lab onboarding flow.
  */
 export const onboardingEmailText = ({
   firstName,
@@ -7,19 +7,12 @@ export const onboardingEmailText = ({
   firstName: string;
 }) => `Hi ${firstName},
 
-Thrilled to have you on board at Shelf! I'm Carlos Virreira, one of the co-founders, and I'm excited to learn more about your needs as an asset management professional.
+Welcome to IOIO Lab. We’re glad you’re joining the laboratory.
 
-How do you plan to use Shelf.nu? 
+What equipment or lab resources will you be using?
 
-What features are essential for you in an asset management system? 
+If you have questions or need help getting started, reply to this email and IOIO Lab Staff will be happy to help.
 
-Your input is key as we fine-tune Shelf.nu for professionals like yourself.
-
-Feel free to hit reply and share anything in your mind. All mails reach my personal inbox and I love receiving mails.
-
-Greetings from The Netherlands,
-
-Carlos Virreira
-Founder & Vision Lead
-Shelf Asset Management, Inc.
+Kind regards,
+IOIO Lab Staff
 `;

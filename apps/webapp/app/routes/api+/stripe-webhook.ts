@@ -45,8 +45,12 @@ import {
   PaymentMethodWithoutCustomerResponse,
 } from "~/modules/stripe-webhook/helpers.server";
 import { ShelfError, makeShelfError } from "~/utils/error";
+import { premiumIsEnabled } from "~/utils/stripe.server";
 
 export async function action({ request }: ActionFunctionArgs) {
+  if (!premiumIsEnabled) {
+    return new Response(null, { status: 404 });
+  }
   try {
     const { event, customerId, user } =
       await constructVerifiedWebhookEvent(request);

@@ -22,10 +22,8 @@ import { useDisabled } from "~/hooks/use-disabled";
 import { verifyOtpAndSignin } from "~/modules/auth/service.server";
 import { isSsoDomainEmail } from "~/modules/auth/sso-enforcement.server";
 import { ensureInitialIoioTeamForUser } from "~/modules/ioio/initial-team.server";
-import {
-  getSelectedOrganization,
-  setSelectedOrganizationIdCookie,
-} from "~/modules/organization/context.server";
+import { getIoioSelectedOrganization } from "~/modules/ioio/organization-access.server";
+import { setSelectedOrganizationIdCookie } from "~/modules/organization/context.server";
 import {
   readSignupIntent,
   signupIntentHeaders,
@@ -123,10 +121,13 @@ export async function action({ context, request }: ActionFunctionArgs) {
         const existingUser = await findUserById(authSession.userId);
         const userExists = Boolean(existingUser);
 
-        // A login is not an initialization attempt. Only a verified signup
-        // that creates a Shelf user may claim the first-Team bootstrap slot.
-        const isLogin =
-          new URL(request.url).searchParams.get("mode") === "login";
+        // Supabase's OTP configuration can create an auth account even when
+        // the login form was used. Whether this verification is provisioning a
+        // public account is therefore based on the Shelf user row, not the
+        // submitted mode or optional profile metadata.
+        const otpMode = new URL(request.url).searchParams.get("mode");
+        const isLogin = otpMode === "login";
+        const isIoioSignup = !userExists;
 
         // What the signup link asked for, carried by cookie. A new account
         // records it on its signup event; legacy Shelf onboarding can still
@@ -135,13 +136,15 @@ export async function action({ context, request }: ActionFunctionArgs) {
         // login ignores whatever intent an earlier `/join` visit left behind.
         const signupIntent = isLogin ? null : await readSignupIntent(request);
 
-        let isIoioSignup = false;
         if (!userExists) {
           try {
             const username = await generateUniqueUsername(authSession.email);
             const firstName = signupProfile?.firstName;
             const lastName = signupProfile?.lastName;
-            isIoioSignup = Boolean(firstName && lastName);
+            // A new Supabase account verified through public OTP is provisioned
+            // into IOIO even when the login form initiated account creation;
+            // optional name metadata must not decide whether it gets a
+            // Personal workspace instead of Student Team access.
             // Detect the caller's date/time/week/timezone prefs from browser
             // hints (accept-language + CH-time-zone cookie) and stamp them on
             // the new row. timeZone is left null when the cookie hasn't
@@ -156,8 +159,8 @@ export async function action({ context, request }: ActionFunctionArgs) {
               lastName,
               formatPrefs,
               signupIntent,
-              bootstrapIoioTeamOnFreshSignup: !isLogin,
-              ioioSignup: Boolean(firstName && lastName),
+              bootstrapIoioTeamOnFreshSignup: isIoioSignup,
+              ioioSignup: isIoioSignup,
             });
           } catch (createError) {
             // Two sign-ins for the same person can run at once: if the other
@@ -182,21 +185,23 @@ export async function action({ context, request }: ActionFunctionArgs) {
         // Setting the auth session and redirecting user to assets page
         context.setSession(authSession);
 
-        const selected = await getSelectedOrganization({
+        const selected = await getIoioSelectedOrganization({
           userId: authSession.userId,
           request,
         });
 
         // The link's `redirectTo` is followed only by an account that has
-        // already onboarded. Legacy Shelf signups land on `/assets`, whose
-        // layout sends them to onboarding. Complete IOIO signups resolve their
-        // Team role below and continue directly into Staff Desk or Student.
-        let organizationId = selected.organizationId;
+        // already onboarded. Legacy Shelf accounts land on `/assets`, whose
+        // layout sends them to onboarding. Newly provisioned IOIO accounts
+        // resolve their Team role below and continue into Staff Desk or Student.
+        let organizationId = selected?.organizationId ?? "";
         let landing = existingUser?.onboarded
           ? safeRedirect(signupIntent?.redirectTo, "/assets")
           : "/assets";
 
-        if (isLogin || initializedTeam || isIoioSignup) {
+        if (!selected) {
+          landing = "/workspace-access";
+        } else if (isLogin || initializedTeam || isIoioSignup) {
           if (selected.noVisibleOrganizations) {
             landing = "/sso-pending-assignment";
             organizationId = "";
@@ -208,21 +213,11 @@ export async function action({ context, request }: ActionFunctionArgs) {
               selected.userOrganizations?.[0]?.user?.lastSelectedOrganizationId
             );
 
-            if (!membership) {
-              throw new ShelfError({
-                cause: null,
-                title: "IOIO Team organization required",
-                message:
-                  "Your account must belong to one authorized IOIO Team workspace. Please contact IOIO Staff to resolve workspace access.",
-                status: 403,
-                label: "Organization",
-                shouldBeCaptured: false,
-              });
-            }
-
-            organizationId = membership.organizationId;
-            landing =
-              resolveIoioAccountDestination(membership.roles) ?? "/assets";
+            organizationId = membership?.organizationId ?? "";
+            landing = membership
+              ? resolveIoioAccountDestination(membership.roles) ??
+                "/workspace-access"
+              : "/workspace-access";
           }
         }
 

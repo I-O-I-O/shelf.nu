@@ -39,6 +39,7 @@ import {
   assertConfiguredBorrowingPeriod,
   getImmediateBorrowingWindow,
 } from "./date-range";
+import { sendLoanEmail } from "./loan-email.server";
 import {
   enforceIoioBorrowRateLimit,
   IOIO_BORROW_OPERATION,
@@ -1574,8 +1575,8 @@ async function completeOperation({
   bookingId: string;
   organizationId: string;
 }) {
-  await db.ioioWriteOperation.updateMany({
-    where: { id: operationId, organizationId },
+  return db.ioioWriteOperation.updateMany({
+    where: { id: operationId, organizationId, status: "PROCESSING" },
     data: {
       status: "SUCCEEDED",
       bookingId,
@@ -2225,11 +2226,19 @@ export async function borrowItem(
       );
     }
 
-    await completeOperation({
+    const completed = await completeOperation({
       operationId: operation.id,
       bookingId: markedBooking.id,
       organizationId: auth.organizationId,
     });
+    if (completed.count === 1 && !requiresStaffPreparation) {
+      await sendLoanEmail({
+        organizationId: auth.organizationId,
+        userId: auth.userId,
+        bookingId: markedBooking.id,
+        key: "borrowing_confirmed",
+      });
+    }
     if (requiresStaffPreparation) {
       const preparationAssets = markedBooking.bookingAssets.filter(
         (candidate) =>

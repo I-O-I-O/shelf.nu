@@ -20,14 +20,12 @@ describe("INVITABLE_ROLES", () => {
     expect(INVITABLE_ROLES).not.toContain(OrganizationRoles.OWNER);
   });
 
-  it("covers every non-OWNER organization role", () => {
-    // If a new role is added to the schema, this fails so someone has to decide
-    // whether it is invitable rather than silently leaving it out.
-    const nonOwnerRoles = Object.values(OrganizationRoles).filter(
-      (role) => role !== OrganizationRoles.OWNER
-    );
-
-    expect([...INVITABLE_ROLES].sort()).toEqual(nonOwnerRoles.sort());
+  it("offers only Staff and Student", () => {
+    expect(INVITABLE_ROLES).toEqual([
+      OrganizationRoles.ADMIN,
+      OrganizationRoles.SELF_SERVICE,
+    ]);
+    expect(isInvitableRole(OrganizationRoles.BASE)).toBe(false);
   });
 });
 

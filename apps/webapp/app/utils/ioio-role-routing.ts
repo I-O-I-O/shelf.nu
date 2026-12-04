@@ -4,10 +4,11 @@ const ioioPersonalBorrowerRoutes = new Set([
   "/ioio/checkout",
   "/ioio/loans",
   "/ioio/return",
+  "/ioio/settings/email-preferences",
 ]);
 
-/** Staff may use the shared IOIO flow for their own basket, loans, and returns
- * without entering the student-only inventory surface. */
+/** Staff may use personal borrowing routes and email preferences without
+ * entering the Student-only inventory and account-management surfaces. */
 export function isIoioPersonalBorrowerRoute(pathname: string) {
   const normalizedPath = pathname.replace(/\/+$/u, "") || "/";
   return ioioPersonalBorrowerRoutes.has(normalizedPath);

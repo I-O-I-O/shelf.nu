@@ -1,6 +1,11 @@
 import { useMemo, useState } from "react";
 import type { Currency, Prisma } from "@prisma/client";
-import { data, type LoaderFunctionArgs, type MetaFunction } from "react-router";
+import {
+  data,
+  redirect,
+  type LoaderFunctionArgs,
+  type MetaFunction,
+} from "react-router";
 import { useLoaderData } from "react-router";
 import { Form } from "~/components/custom-form";
 import { ShelfSymbolLogo } from "~/components/marketing/logos";
@@ -43,6 +48,9 @@ export const meta: MetaFunction = () => [
 ];
 
 export async function loader({ context, request }: LoaderFunctionArgs) {
+  if (!config.enablePremiumFeatures) {
+    return redirect("/assets");
+  }
   const authSession = context.getSession();
   const { userId } = authSession;
 

@@ -405,7 +405,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
         // Send email with OTP using our email service
         sendEmail({
           to: newEmail,
-          subject: `🔐 Shelf verification code: ${linkData.properties.email_otp}`,
+          subject: "Verify your new IOIO Lab email address",
           text: changeEmailAddressTextEmail({
             otp: linkData.properties.email_otp,
             user,

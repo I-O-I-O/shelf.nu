@@ -20,7 +20,8 @@ import {
   render,
   Text,
 } from "@react-email/components";
-import { SERVER_URL } from "~/utils/env";
+import { SERVER_URL, SUPPORT_EMAIL } from "~/utils/env";
+import { CustomEmailFooter } from "./components/custom-footer";
 import { LogoForEmail } from "./logo";
 import { styles } from "./styles";
 
@@ -38,6 +39,7 @@ interface LowStockAlertProps {
   assetId: string;
   /** Organization name for context in the email */
   organizationName: string;
+  customEmailFooter?: string | null;
 }
 
 /**
@@ -52,6 +54,7 @@ function LowStockAlertTemplate({
   unitOfMeasure,
   assetId,
   organizationName,
+  customEmailFooter,
 }: LowStockAlertProps) {
   return (
     <Html>
@@ -101,7 +104,10 @@ function LowStockAlertTemplate({
             Consider restocking to maintain adequate inventory levels.
           </Text>
 
-          <Text style={{ marginTop: "24px", ...styles.p }}>The Shelf Team</Text>
+          <Text style={{ marginTop: "24px", ...styles.p }}>
+            IOIO Lab Staff · {SUPPORT_EMAIL}
+          </Text>
+          <CustomEmailFooter footerText={customEmailFooter} />
         </div>
       </Container>
     </Html>
@@ -130,6 +136,7 @@ export const lowStockAlertText = ({
   unitOfMeasure,
   assetId,
   organizationName,
+  customEmailFooter,
 }: LowStockAlertProps) => `Low Stock Alert
 
 ${assetTitle} in ${organizationName} has dropped to ${available} ${unitOfMeasure} — below your threshold of ${minQuantity} ${unitOfMeasure}.
@@ -138,5 +145,6 @@ View Asset: ${SERVER_URL}/assets/${assetId}/overview
 
 Consider restocking to maintain adequate inventory levels.
 
-The Shelf Team
+IOIO Lab Staff · ${SUPPORT_EMAIL}
+${customEmailFooter ? `\n${customEmailFooter}` : ""}
 `;

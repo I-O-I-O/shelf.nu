@@ -93,6 +93,7 @@ export async function action({ request }: ActionFunctionArgs) {
       userId: user.id,
       organizationId,
       entity: PermissionEntity.kit,
+      requiresBorrowingApproval: body.intent === "assign-custody",
       action: intent2ActionMap[body.intent],
     });
 

@@ -1,7 +1,10 @@
 import { redirectDocument } from "react-router";
-import { setSelectedOrganizationIdCookie } from "~/modules/organization/context.server";
+import {
+  getSelectedOrganization,
+  setSelectedOrganizationIdCookie,
+} from "~/modules/organization/context.server";
 import { setCookie } from "~/utils/cookies.server";
-import { ShelfError } from "~/utils/error";
+import { isLikeShelfError, ShelfError } from "~/utils/error";
 import { resolveIoioAccountMembership } from "~/utils/ioio-role-routing";
 
 type IoioOrganizationMembership = {
@@ -65,4 +68,21 @@ export async function ensureIoioTeamOrganizationForRequest({
     label: "Organization",
     shouldBeCaptured: false,
   });
+}
+
+/** A signed-in account can exist without any remaining workspace membership. */
+export async function getIoioSelectedOrganization(
+  args: Parameters<typeof getSelectedOrganization>[0]
+) {
+  try {
+    return await getSelectedOrganization(args);
+  } catch (cause) {
+    if (
+      isLikeShelfError(cause) &&
+      cause.title === "No organization" &&
+      cause.status === 403
+    )
+      return null;
+    throw cause;
+  }
 }

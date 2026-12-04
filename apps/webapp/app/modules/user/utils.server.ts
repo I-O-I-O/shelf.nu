@@ -1,8 +1,8 @@
 /**
  * Team User Actions
  *
- * Server handlers for the actions on the team settings pages: delete a user,
- * revoke access, change a role, and resend or cancel an invite.
+ * Server handlers for deleting non-registered TeamMember entries, changing
+ * workspace roles, and resending or cancelling invitations.
  *
  * @see {@link file://./../../routes/_layout+/settings.team.users.tsx}
  * @see {@link file://./../../routes/_layout+/settings.team.invites.tsx}
@@ -27,23 +27,19 @@ import {
   PermissionEntity,
 } from "~/utils/permissions/permission.data";
 import { validatePermission } from "~/utils/permissions/permission.validator.server";
+import { resolveMostPrivilegedRole } from "~/utils/role-precedence";
 import { isDemotion } from "~/utils/roles";
 import { randomUsernameFromEmail } from "~/utils/user";
-import {
-  changeUserRole,
-  revokeAccessToOrganization,
-  transferEntitiesToNewOwner,
-} from "./service.server";
+import { changeUserRole, transferEntitiesToNewOwner } from "./service.server";
 import {
   caseInsensitiveEmailFilter,
-  revokeAccessEmailText,
   roleChangeEmailText,
 } from "../invite/helpers";
 import { isInvitableRole } from "../invite/roles";
 import { createInvite } from "../invite/service.server";
 
 /**
- * This function handles the user actions such as deleting, revoking access, resending invite, and cancelling invite.
+ * Handles the user and invitation actions shared by the team settings pages.
  * It is currently used in the settings/team/users index & user page.
  */
 export async function resolveUserAction(
@@ -57,13 +53,7 @@ export async function resolveUserAction(
   const { intent } = parseData(
     formData,
     z.object({
-      intent: z.enum([
-        "delete",
-        "revokeAccess",
-        "resend",
-        "cancelInvite",
-        "changeRole",
-      ]),
+      intent: z.enum(["delete", "resend", "cancelInvite", "changeRole"]),
     }),
     {
       additionalData: {
@@ -71,6 +61,16 @@ export async function resolveUserAction(
       },
     }
   );
+
+  if (callerRole !== OrgRolesEnum.ADMIN && callerRole !== OrgRolesEnum.OWNER) {
+    throw new ShelfError({
+      cause: null,
+      message: "Only Staff can manage workspace users.",
+      label: "Team",
+      status: 403,
+      shouldBeCaptured: false,
+    });
+  }
 
   switch (intent) {
     case "delete": {
@@ -93,6 +93,7 @@ export async function resolveUserAction(
             id: teamMemberId,
             organizationId,
             deletedAt: null,
+            userId: null,
           },
           data: {
             deletedAt: new Date(),
@@ -108,92 +109,6 @@ export async function resolveUserAction(
         });
 
       return redirect(`/settings/team/users`);
-    }
-    case "revokeAccess": {
-      const { userId: targetUserId } = parseData(
-        formData,
-        z.object({
-          userId: z.string(),
-        }),
-        {
-          additionalData: {
-            organizationId,
-            intent,
-          },
-        }
-      );
-
-      /**
-       * Parity with `changeUserRole`: only the OWNER may act on an ADMIN.
-       * Without this an ADMIN who is refused a role change ("Only the workspace
-       * owner can change an Administrator's role") can just revoke that
-       * ADMIN's access instead, which is the stronger action.
-       *
-       * Revoking the OWNER is refused by `revokeAccessToOrganization` itself,
-       * so it holds for every caller rather than only this one.
-       */
-      const targetUserOrg = await db.userOrganization.findFirst({
-        where: { userId: targetUserId, organizationId },
-        select: { roles: true },
-      });
-
-      if (
-        targetUserOrg?.roles.includes(OrgRolesEnum.ADMIN) &&
-        callerRole !== OrgRolesEnum.OWNER
-      ) {
-        throw new ShelfError({
-          cause: null,
-          title: "Insufficient permissions",
-          message:
-            "Only the workspace owner can revoke an Administrator's access.",
-          additionalData: { organizationId, targetUserId },
-          label: "Team",
-          status: 403,
-          shouldBeCaptured: false,
-        });
-      }
-
-      const user = await revokeAccessToOrganization({
-        userId: targetUserId,
-        organizationId,
-      });
-
-      const org = await db.organization
-        .findUniqueOrThrow({
-          where: {
-            id: organizationId,
-          },
-          select: {
-            name: true,
-            customEmailFooter: true,
-          },
-        })
-        .catch((cause) => {
-          throw new ShelfError({
-            cause,
-            message: "Organization not found",
-            additionalData: { organizationId, targetUserId, userId },
-            label: "Team",
-          });
-        });
-
-      sendEmail({
-        to: user.email,
-        subject: `Access to ${org.name} has been revoked`,
-        text: revokeAccessEmailText({
-          orgName: org.name,
-          customEmailFooter: org.customEmailFooter,
-        }),
-      });
-
-      sendNotification({
-        title: `Access revoked`,
-        message: `User with email ${user.email} no longer has access to this organization`,
-        icon: { name: "success", variant: "success" },
-        senderId: userId,
-      });
-
-      return redirect("/settings/team/users");
     }
     case "cancelInvite": {
       const { email: inviteeEmail } = parseData(
@@ -283,6 +198,16 @@ export async function resolveUserAction(
         });
       }
 
+      if (role === OrgRolesEnum.ADMIN && callerRole !== OrgRolesEnum.OWNER) {
+        throw new ShelfError({
+          cause: null,
+          message: "Only the workspace Owner can invite Staff.",
+          label: "Team",
+          status: 403,
+          shouldBeCaptured: false,
+        });
+      }
+
       /**
        * Invalidate every earlier invite for this person in this organization
        * before creating the new one. The two steps run in order: the new
@@ -349,7 +274,7 @@ export async function resolveUserAction(
         formData,
         z.object({
           userId: z.string(),
-          role: z.nativeEnum(OrgRolesEnum),
+          role: z.enum([OrgRolesEnum.ADMIN, OrgRolesEnum.SELF_SERVICE]),
           transferToUserId: z.string().optional(),
         }),
         {
@@ -382,7 +307,7 @@ export async function resolveUserAction(
         });
       }
 
-      const currentRole = targetUserOrg.roles[0];
+      const currentRole = resolveMostPrivilegedRole(targetUserOrg.roles);
 
       /** Transfer entities on demotion */
       if (isDemotion(currentRole, newRole)) {

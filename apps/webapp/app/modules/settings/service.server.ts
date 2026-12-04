@@ -17,6 +17,7 @@ import {
   organizationRolesMap,
   type UserFriendlyRoles,
 } from "~/utils/organization-roles";
+import { resolveMostPrivilegedRole } from "~/utils/role-precedence";
 
 const label = "Settings";
 
@@ -58,16 +59,16 @@ export async function getPaginatedAndFilterableSettingUsers({
       organizationId,
     };
 
-    if (roleFilter === "staff") {
-      userOrganizationWhere.roles = {
-        hasSome: [
-          OrganizationRole.ADMIN,
-          OrganizationRole.OWNER,
-          OrganizationRole.BASE,
-        ],
-      };
+    if (roleFilter === "owner") {
+      userOrganizationWhere.roles = { has: OrganizationRole.OWNER };
+    } else if (roleFilter === "staff") {
+      userOrganizationWhere.roles = { has: OrganizationRole.ADMIN };
+      userOrganizationWhere.NOT = { roles: { has: OrganizationRole.OWNER } };
     } else if (roleFilter === "student") {
       userOrganizationWhere.roles = { has: OrganizationRole.SELF_SERVICE };
+      userOrganizationWhere.NOT = {
+        roles: { hasSome: [OrganizationRole.ADMIN, OrganizationRole.OWNER] },
+      };
     }
 
     if (search) {
@@ -113,26 +114,30 @@ export async function getPaginatedAndFilterableSettingUsers({
      * Create a structure for the users org members and merge it with invites
      */
     const teamMembersWithUserOrInvite: TeamMembersWithUserOrInvite[] =
-      userMembers.map((um) => ({
-        id: um.user.id,
-        name: (() => {
-          const baseName = `${um.user.firstName || ""} ${
-            um.user.lastName || ""
-          }`.trim();
-          if (!baseName && um.user.displayName) return um.user.displayName;
-          return (
-            baseName + (um.user.displayName ? ` (${um.user.displayName})` : "")
-          );
-        })(),
-        img: um.user.profilePicture ?? "/static/images/default_pfp.jpg",
-        email: um.user.email,
-        status: "ACCEPTED",
-        role: organizationRolesMap[um.roles[0]],
-        roleEnum: um.roles[0],
-        userId: um.user.id,
-        sso: um.user.sso,
-        custodies: um?.user?.teamMembers?.[0]?._count?.custodies || 0,
-      }));
+      userMembers.map((um) => {
+        const roleEnum = resolveMostPrivilegedRole(um.roles);
+        return {
+          id: um.user.id,
+          name: (() => {
+            const baseName = `${um.user.firstName || ""} ${
+              um.user.lastName || ""
+            }`.trim();
+            if (!baseName && um.user.displayName) return um.user.displayName;
+            return (
+              baseName +
+              (um.user.displayName ? ` (${um.user.displayName})` : "")
+            );
+          })(),
+          img: um.user.profilePicture ?? "/static/images/default_pfp.jpg",
+          email: um.user.email,
+          status: "ACCEPTED",
+          role: organizationRolesMap[roleEnum],
+          roleEnum,
+          userId: um.user.id,
+          sso: um.user.sso,
+          custodies: um?.user?.teamMembers?.[0]?._count?.custodies || 0,
+        };
+      });
 
     const totalPages = Math.ceil(totalItems / perPage);
 

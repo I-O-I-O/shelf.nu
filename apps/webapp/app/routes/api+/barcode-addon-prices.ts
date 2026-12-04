@@ -5,9 +5,15 @@ import { getBarcodeAddonPrices } from "~/modules/barcode/addon.server";
 import { getUserByID } from "~/modules/user/service.server";
 import { makeShelfError } from "~/utils/error";
 import { error } from "~/utils/http.server";
-import { customerHasPaymentMethod } from "~/utils/stripe.server";
+import {
+  customerHasPaymentMethod,
+  premiumIsEnabled,
+} from "~/utils/stripe.server";
 
 export async function loader({ context }: LoaderFunctionArgs) {
+  if (!premiumIsEnabled) {
+    return data({ month: null, year: null, hasPaymentMethod: false });
+  }
   const authSession = context.getSession();
   const { userId } = authSession;
 

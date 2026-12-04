@@ -8788,7 +8788,7 @@ export async function bulkCheckInAssets({
         cause: null,
         title: "Action not allowed",
         message:
-          "Self service user can only release custody of assets assigned to their user.",
+          "Student user can only release custody of assets assigned to their user.",
         additionalData: { userId, assetIds },
         label: "Assets",
         status: 403,
@@ -10854,7 +10854,7 @@ export async function checkOutQuantity({
         throw new ShelfError({
           cause: null,
           title: "Action not allowed",
-          message: "Self service users can only assign custody to themselves.",
+          message: "Student users can only assign custody to themselves.",
           label,
           status: 403,
           additionalData: { userId, teamMemberId },
@@ -11157,7 +11157,7 @@ export async function releaseQuantity({
             cause: null,
             title: "Action not allowed",
             message:
-              "Self service users can only release custody they hold themselves.",
+              "Student users can only release custody they hold themselves.",
             label,
             status: 403,
             additionalData: { userId, teamMemberId, assetId },

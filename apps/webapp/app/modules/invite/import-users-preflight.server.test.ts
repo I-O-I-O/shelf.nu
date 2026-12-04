@@ -26,7 +26,11 @@ describe("validateImportUserRows", () => {
     const result = validate(
       [
         { role: "admin", email: " First.Last@School.org " },
-        { role: "BASE", email: "member@school.org", teamMemberId: "tm-1" },
+        {
+          role: "SELF_SERVICE",
+          email: "member@school.org",
+          teamMemberId: "tm-1",
+        },
       ],
       { teamMemberIds: ["tm-1"] }
     );
@@ -44,7 +48,7 @@ describe("validateImportUserRows", () => {
       {
         row: 3,
         email: "member@school.org",
-        role: "BASE",
+        role: "SELF_SERVICE",
         teamMemberId: "tm-1",
         name: "member",
       },
@@ -52,7 +56,7 @@ describe("validateImportUserRows", () => {
   });
 
   it("refuses a row whose email is not an address", () => {
-    const result = validate([{ role: "BASE", email: "Evan Williams" }]);
+    const result = validate([{ role: "SELF_SERVICE", email: "Evan Williams" }]);
 
     expect(result.errors).toEqual([
       {
@@ -83,8 +87,8 @@ describe("validateImportUserRows", () => {
 
   it("refuses the later row of an address listed twice, whatever its case", () => {
     const result = validate([
-      { role: "BASE", email: "First.Last@School.org" },
-      { role: "BASE", email: "first.last@school.org" },
+      { role: "SELF_SERVICE", email: "First.Last@School.org" },
+      { role: "SELF_SERVICE", email: "first.last@school.org" },
     ]);
 
     expect(result.errors).toEqual([
@@ -101,7 +105,13 @@ describe("validateImportUserRows", () => {
     // Unknown here covers an id that exists in another workspace too: the
     // lookup that fills the set is scoped to the importing workspace.
     const result = validate(
-      [{ role: "BASE", email: "a@school.org", teamMemberId: "tm-elsewhere" }],
+      [
+        {
+          role: "SELF_SERVICE",
+          email: "a@school.org",
+          teamMemberId: "tm-elsewhere",
+        },
+      ],
       { teamMemberIds: ["tm-1"] }
     );
 
@@ -117,8 +127,8 @@ describe("validateImportUserRows", () => {
   it("refuses the later row of a team member listed twice", () => {
     const result = validate(
       [
-        { role: "BASE", email: "a@school.org", teamMemberId: "tm-1" },
-        { role: "BASE", email: "b@school.org", teamMemberId: "tm-1" },
+        { role: "SELF_SERVICE", email: "a@school.org", teamMemberId: "tm-1" },
+        { role: "SELF_SERVICE", email: "b@school.org", teamMemberId: "tm-1" },
       ],
       { teamMemberIds: ["tm-1"] }
     );
@@ -129,9 +139,12 @@ describe("validateImportUserRows", () => {
   });
 
   it("refuses an address SSO does not allow inviting", () => {
-    const result = validate([{ role: "BASE", email: "Jane@Acme.com" }], {
-      ssoRefusals: { "jane@acme.com": "Users are managed by your IdP." },
-    });
+    const result = validate(
+      [{ role: "SELF_SERVICE", email: "Jane@Acme.com" }],
+      {
+        ssoRefusals: { "jane@acme.com": "Users are managed by your IdP." },
+      }
+    );
 
     expect(result.errors).toEqual([
       { row: 2, title: "SSO", message: "Users are managed by your IdP." },
@@ -140,8 +153,8 @@ describe("validateImportUserRows", () => {
 
   it("reports every row's problems, not just the first", () => {
     const result = validate([
-      { role: "BASE", email: "ok@school.org" },
-      { role: "BASE", email: "bad" },
+      { role: "SELF_SERVICE", email: "ok@school.org" },
+      { role: "SELF_SERVICE", email: "bad" },
       { role: "OWNER", email: "also-ok@school.org" },
     ]);
 
@@ -151,7 +164,7 @@ describe("validateImportUserRows", () => {
 
   it("lists at most the reporting cap but counts every problem", () => {
     const rows = Array.from({ length: MAX_REPORTED_ROW_ERRORS + 5 }, () => ({
-      role: "BASE",
+      role: "SELF_SERVICE",
       email: "not-an-address",
     }));
 
@@ -163,7 +176,7 @@ describe("validateImportUserRows", () => {
 
   it("refuses a file over the row cap as a whole", () => {
     const rows = Array.from({ length: MAX_IMPORT_USERS_ROWS + 1 }, (_, i) => ({
-      role: "BASE",
+      role: "SELF_SERVICE",
       email: `user${i}@school.org`,
     }));
 

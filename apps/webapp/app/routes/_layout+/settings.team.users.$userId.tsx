@@ -28,6 +28,7 @@ import {
   PermissionEntity,
 } from "~/utils/permissions/permission.data";
 import { userHasPermission } from "~/utils/permissions/permission.validator.client";
+import { resolveMostPrivilegedRole } from "~/utils/role-precedence";
 import { requirePermission } from "~/utils/roles.server";
 import { resolveUserDisplayName } from "~/utils/user";
 
@@ -148,10 +149,8 @@ export default function UserPage() {
   const currentOrgMembership = user.userOrganizations.find(
     (uo) => uo.organizationId === organizationId
   );
-  const userOrgRole =
-    organizationRolesMap[
-      currentOrgMembership?.roles[0] ?? user.userOrganizations[0].roles[0]
-    ];
+  const roleEnum = resolveMostPrivilegedRole(currentOrgMembership?.roles ?? []);
+  const userOrgRole = organizationRolesMap[roleEnum];
   return (
     <>
       <Header
@@ -196,10 +195,7 @@ export default function UserPage() {
               </Button>
             )}
             role={userOrgRole}
-            roleEnum={
-              currentOrgMembership?.roles[0] ??
-              user.userOrganizations[0].roles[0]
-            }
+            roleEnum={roleEnum}
           />
         </AbsolutePositionedHeaderActions>
       </When>

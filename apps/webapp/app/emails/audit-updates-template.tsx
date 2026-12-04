@@ -77,7 +77,7 @@ export function AuditUpdatesEmailTemplate({
   return (
     <Html>
       <Head>
-        <title>Audit update from Shelf.nu</title>
+        <title>Audit update from IOIO Lab</title>
       </Head>
 
       <Container
@@ -190,7 +190,7 @@ export function AuditUpdatesEmailTemplate({
                 color: "#344054",
               }}
             >
-              This email was sent to you because you are the OWNER or ADMIN of
+              This email was sent to you because you are the Owner or Staff of
               the workspace{" "}
               <span style={{ color: "#101828", fontWeight: "600" }}>
                 "{audit.organization.name}"
@@ -209,7 +209,7 @@ export function AuditUpdatesEmailTemplate({
             >
               Thanks,
               <br />
-              The Shelf Team
+              IOIO Lab Staff
             </p>
           )}
           <p
@@ -220,7 +220,7 @@ export function AuditUpdatesEmailTemplate({
               color: "#344054",
             }}
           >
-            © {new Date().getFullYear()} Shelf.nu
+            © {new Date().getFullYear()} IOIO Lab
           </p>
         </div>
       </Container>

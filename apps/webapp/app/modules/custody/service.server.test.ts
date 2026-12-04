@@ -52,7 +52,7 @@ describe("releaseCustody SELF_SERVICE self-restriction", () => {
         role: OrganizationRoles.SELF_SERVICE,
       })
     ).rejects.toThrow(
-      "Self service user can only release custody of assets assigned to their user"
+      "Student user can only release custody of assets assigned to their user"
     );
 
     // The custody must never be released.

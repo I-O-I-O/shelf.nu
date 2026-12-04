@@ -156,11 +156,13 @@ export async function requirePermission({
   request,
   entity,
   action,
+  requiresBorrowingApproval,
 }: {
   userId: string;
   request: Request;
   entity: PermissionEntity;
   action: PermissionAction;
+  requiresBorrowingApproval?: boolean;
 }) {
   /**
    * This can be very slow and consuming as there are a few queries with a few joins and this running on every loader/action makes it slow
@@ -196,6 +198,7 @@ export async function requirePermission({
   await validatePermission({
     roles,
     action,
+    ...(requiresBorrowingApproval ? { requiresBorrowingApproval } : {}),
     entity,
     organizationId,
     userId,

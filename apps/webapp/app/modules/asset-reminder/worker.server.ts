@@ -110,9 +110,15 @@ const ASSET_SCHEDULER_EVENT_HANDLERS: Record<
       });
     }
 
-    /** Sending alert mails to all associated users. */
+    // The fallback Owner may already be among the direct recipients. Keep one
+    // message per mailbox, with the Owner context when that fallback applies.
+    const distinctRecipients = new Map(
+      usersToSendEmail.map(
+        (user) => [user.email.trim().toLowerCase(), user] as const
+      )
+    );
     await Promise.all([
-      ...usersToSendEmail.map(async (user) => {
+      ...Array.from(distinctRecipients.values()).map(async (user) => {
         const html = await assetAlertEmailHtmlString({
           asset: reminder.asset,
           user,
@@ -123,7 +129,7 @@ const ASSET_SCHEDULER_EVENT_HANDLERS: Record<
         });
 
         sendEmail({
-          subject: "⏰ Asset Reminder Notice - Shelf",
+          subject: "IOIO Lab equipment reminder",
           to: user.email,
           text: assetAlertEmailText({
             asset: reminder.asset,

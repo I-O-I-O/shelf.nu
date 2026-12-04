@@ -2,7 +2,7 @@
  * Organization Roles
  *
  * Maps each `OrganizationRoles` enum value to the label users see for it
- * ("Administrator", "Self service", ...). Client-safe: imported by team
+ * ("Staff", "Student", ...). Client-safe: imported by team
  * settings components, the account subscription page and several server
  * modules (invites, role changes, team listings), so it must never import a
  * `*.server` module.
@@ -14,19 +14,15 @@
 import { OrganizationRoles } from "@prisma/client";
 
 /** The user-facing name of an organization role. */
-export type UserFriendlyRoles =
-  | "Administrator"
-  | "Owner"
-  | "Base"
-  | "Self service";
+export type UserFriendlyRoles = "Staff" | "Owner" | "Base (legacy)" | "Student";
 
 /**
  * User-facing label for every organization role, keyed by the
  * `OrganizationRoles` enum value.
  */
 export const organizationRolesMap: Record<string, UserFriendlyRoles> = {
-  [OrganizationRoles.ADMIN]: "Administrator",
+  [OrganizationRoles.ADMIN]: "Staff",
   [OrganizationRoles.OWNER]: "Owner",
-  [OrganizationRoles.BASE]: "Base",
-  [OrganizationRoles.SELF_SERVICE]: "Self service",
+  [OrganizationRoles.BASE]: "Base (legacy)",
+  [OrganizationRoles.SELF_SERVICE]: "Student",
 };

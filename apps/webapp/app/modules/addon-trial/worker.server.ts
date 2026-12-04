@@ -5,12 +5,23 @@ import { resolveUserFormatPrefsById } from "~/utils/date-format.server";
 import { ShelfError } from "~/utils/error";
 import { Logger } from "~/utils/logger";
 import { QueueNames, scheduler } from "~/utils/scheduler.server";
-import { customerHasPaymentMethod, stripe } from "~/utils/stripe.server";
+import {
+  customerHasPaymentMethod,
+  premiumIsEnabled,
+  stripe,
+} from "~/utils/stripe.server";
 import type { AddonTrialSchedulerData } from "./scheduler.server";
 
 async function handleAddonTrialJob(
   job: PgBoss.Job<AddonTrialSchedulerData>
 ): Promise<void> {
+  if (!premiumIsEnabled) {
+    Logger.info(
+      "Skipping Stripe trial notification while premium is disabled."
+    );
+    return;
+  }
+
   const {
     addonType,
     userId,

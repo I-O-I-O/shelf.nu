@@ -16,7 +16,7 @@ export const UserFooter = ({ booking }: { booking: BookingForEmail }) => (
     </Text>
     <Text style={{ marginBottom: "32px", fontSize: "14px", color: "#344054" }}>
       {" "}
-      © {new Date().getFullYear()} Shelf.nu
+      © {new Date().getFullYear()} IOIO Lab
     </Text>
   </>
 );
@@ -25,7 +25,7 @@ export const UserFooter = ({ booking }: { booking: BookingForEmail }) => (
 export const AdminFooter = ({ booking }: { booking: BookingForEmail }) => (
   <>
     <Text style={{ fontSize: "14px", color: "#344054" }}>
-      This email was sent to you because you are the OWNER or ADMIN of the
+      This email was sent to you because you are the Owner or Staff of the
       workspace{" "}
       <span style={{ color: "#101828", fontWeight: "600" }}>
         "{booking.organization.name}"
@@ -35,7 +35,7 @@ export const AdminFooter = ({ booking }: { booking: BookingForEmail }) => (
     </Text>
     <Text style={{ marginBottom: "32px", fontSize: "14px", color: "#344054" }}>
       {" "}
-      © {new Date().getFullYear()} Shelf.nu
+      © {new Date().getFullYear()} IOIO Lab
     </Text>
   </>
 );
@@ -92,7 +92,7 @@ export const NotificationReasonFooter = ({
         style={{ marginBottom: "32px", fontSize: "14px", color: "#344054" }}
       >
         {" "}
-        © {new Date().getFullYear()} Shelf.nu
+        © {new Date().getFullYear()} IOIO Lab
       </Text>
     </>
   );

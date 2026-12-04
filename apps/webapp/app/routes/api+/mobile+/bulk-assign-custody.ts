@@ -63,6 +63,7 @@ export async function action({ request }: ActionFunctionArgs) {
       organizationId,
       entity: PermissionEntity.asset,
       action: PermissionAction.custody,
+      requiresBorrowingApproval: true,
     });
 
     // safeParse, not parse: a raw ZodError reaches `makeShelfError`'s

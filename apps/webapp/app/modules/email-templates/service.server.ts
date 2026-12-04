@@ -1,10 +1,21 @@
 import type { EmailTemplate } from "@prisma/client";
 import { db } from "~/database/db.server";
+import { cleanEmailSubject, renderEmailMessage } from "~/emails/message";
+import { SERVER_URL, SUPPORT_EMAIL } from "~/utils/env";
+import { ShelfError } from "~/utils/error";
 import { Logger } from "~/utils/logger";
 import {
   EMAIL_TEMPLATE_DEFINITIONS,
   getEmailTemplateDefinition,
 } from "./definitions";
+
+export async function getEmailWorkspaceFooter(organizationId: string) {
+  const org = await db.organization.findUnique({
+    where: { id: organizationId },
+    select: { customEmailFooter: true },
+  });
+  return org?.customEmailFooter;
+}
 
 export async function getEmailTemplatesForOrganization(organizationId: string) {
   const overrides = await db.emailTemplate.findMany({
@@ -75,6 +86,8 @@ export async function saveEmailTemplate({
 }) {
   const definition = getEmailTemplateDefinition(key);
   if (!definition || !definition.editable) return;
+  validateEmailTemplate(key, subject, body);
+  enabled = definition.canDisable ? enabled : true;
 
   await db.emailTemplate.upsert({
     where: { organizationId_key: { organizationId, key } },
@@ -110,6 +123,79 @@ export function renderEmailTemplate(
   return { subject: replace(template.subject), body: replace(template.body) };
 }
 
+export function validateEmailTemplate(
+  key: string,
+  subject: string,
+  body: string
+) {
+  const definition = getEmailTemplateDefinition(key);
+  if (
+    !definition ||
+    !subject.trim() ||
+    subject.length > 200 ||
+    cleanEmailSubject(subject) !== subject.trim() ||
+    !body.trim() ||
+    body.length > 10000 ||
+    !hasValidVariables(subject, body, definition.variables)
+  ) {
+    throw new ShelfError({
+      cause: null,
+      message:
+        "Use a one-line subject of up to 200 characters, a message of up to 10,000 characters, and supported template variables.",
+      status: 400,
+      label: "Settings",
+      shouldBeCaptured: false,
+    });
+  }
+}
+
+export function renderWorkspaceEmail({
+  template,
+  key,
+  values,
+  footer,
+  details,
+  bookingUrl,
+  hideAction,
+}: {
+  template?: Pick<EmailTemplate, "subject" | "body"> | null;
+  key: string;
+  values: Record<string, string | number>;
+  footer?: string | null;
+  details?: readonly string[];
+  bookingUrl?: string;
+  hideAction?: boolean;
+}) {
+  const definition = getEmailTemplateDefinition(key);
+  if (!definition) throw new Error(`Unknown workspace email: ${key}`);
+  const { subject, body } = renderEmailTemplate(template ?? definition, values);
+  const action = hideAction
+    ? undefined
+    : key === "annual_access_staff_request"
+    ? {
+        label: "Review access approvals",
+        url: `${SERVER_URL}/settings/access-approval`,
+      }
+    : key.startsWith("annual_access_")
+    ? { label: "View access status", url: `${SERVER_URL}/ioio/access-approval` }
+    : bookingUrl
+    ? { label: "View booking", url: bookingUrl }
+    : definition.category === "Borrowing" ||
+      definition.category === "Returns" ||
+      definition.category === "Extensions"
+    ? { label: "Open My Loans", url: `${SERVER_URL}/ioio/loans` }
+    : undefined;
+  return renderEmailMessage({
+    subject,
+    body,
+    origin: SERVER_URL,
+    contact: SUPPORT_EMAIL,
+    footer,
+    details,
+    action,
+  });
+}
+
 function hasValidVariables(
   subject: string,
   body: string,
@@ -118,7 +204,14 @@ function hasValidVariables(
   const variables = `${subject}\n${body}`.matchAll(
     /{{\s*([A-Za-z][A-Za-z0-9_]*)\s*}}/g
   );
-  return Array.from(variables).every((match) =>
-    allowedVariables.includes(match[1])
+  const hasUnsupported = Array.from(variables).some(
+    (match) => !allowedVariables.includes(match[1])
+  );
+  const remainder = `${subject}\n${body}`.replace(
+    /\{\{\s*[A-Za-z][A-Za-z0-9_]*\s*\}\}/gu,
+    ""
+  );
+  return (
+    !hasUnsupported && !remainder.includes("{{") && !remainder.includes("}}")
   );
 }

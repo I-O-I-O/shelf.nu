@@ -64,7 +64,7 @@ To view the audit, follow the link below:
 ${SERVER_URL}/audits/${auditId}/overview${orgQuery}
 ${customEmailFooter ? `\n---\n${customEmailFooter}\n` : ""}
 Thanks,
-The Shelf Team
+IOIO Lab Staff
 `;
 };
 
@@ -194,7 +194,7 @@ export async function sendAuditAssignedEmail({
 
     sendEmail({
       to: assigneeEmail,
-      subject: `🔍 You've been assigned to audit: "${audit.name}" - shelf.nu`,
+      subject: `You've been assigned to audit: "${audit.name}" | IOIO Lab`,
       text: auditAssignedEmailContent({
         auditName: audit.name,
         assetsCount: assetCount,
@@ -294,7 +294,7 @@ export function sendAuditCancelledEmails({
 
       sendEmail({
         to: assignment.user.email,
-        subject: `❌ Audit cancelled: "${audit.name}" - shelf.nu`,
+        subject: `Audit cancelled: "${audit.name}" | IOIO Lab`,
         text: auditCancelledEmailContent({
           auditName: audit.name,
           assetsCount: assetCount,
@@ -376,7 +376,7 @@ export function sendAuditCompletedEmail({
 
       sendEmail({
         to: assignment.user.email,
-        subject: `✅ Audit completed: "${audit.name}" - shelf.nu`,
+        subject: `Audit completed: "${audit.name}" | IOIO Lab`,
         text: auditCompletedEmailContent({
           auditName: audit.name,
           assetsCount: assetCount,
@@ -458,7 +458,7 @@ export function sendAuditReminderEmail({
 
       sendEmail({
         to: assignment.user.email,
-        subject: `${heading}: "${audit.name}" - shelf.nu`,
+        subject: `${heading}: "${audit.name}" | IOIO Lab`,
         text: auditReminderEmailContent({
           auditName: audit.name,
           assetsCount: assetCount,
@@ -539,7 +539,7 @@ export function sendAuditOverdueEmail({
 
       sendEmail({
         to: recipient.email,
-        subject: `⚠️ Audit overdue: "${audit.name}" - shelf.nu`,
+        subject: `Audit overdue: "${audit.name}" | IOIO Lab`,
         text: auditOverdueEmailContent({
           auditName: audit.name,
           assetsCount: assetCount,

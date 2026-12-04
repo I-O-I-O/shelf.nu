@@ -593,7 +593,7 @@ export async function sendResetPasswordLink(email: string) {
 
     sendEmail({
       to: email,
-      subject: "🔐 Reset your Shelf password",
+      subject: "Reset your IOIO Lab password",
       text: passwordResetTextEmail({
         resetUrl: resetUrl.toString(),
         otp: data.properties.email_otp,

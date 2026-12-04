@@ -37,7 +37,7 @@ export function assetAlertEmailText({
 
   const note = isOwner
     ? `You are receiving this email because the original person was removed from workspace ${workspaceName}.`
-    : `This email was sent to ${user.email} because it is part of the Shelf workspace ${workspaceName}.
+    : `This email was sent to ${user.email} because it is part of the IOIO Lab workspace ${workspaceName}.
 If you think you weren't supposed to have received this email please contact the owner of the workspace.`;
 
   return `Asset reminder notice
@@ -57,7 +57,7 @@ ${SERVER_URL}/assets/${asset.id}
 ${note}
 ${customEmailFooter ? `\n---\n${customEmailFooter}` : ""}
 Thanks,
-The Shelf Team
+IOIO Lab Staff
 `;
 }
 
@@ -188,7 +188,7 @@ function AssetAlertEmailTemplate({
               <Text style={{ ...styles.p, marginBottom: "10px" }}>
                 This email was sent to{" "}
                 <span style={{ fontWeight: "bold" }}>{user.email}</span> because
-                it is part of the Shelf workspace{" "}
+                it is part of the IOIO Lab workspace{" "}
                 <span style={{ fontWeight: "bold" }}>{workspaceName}</span>.
               </Text>
               <Text style={{ ...styles.p, marginBottom: "48px" }}>

@@ -465,19 +465,19 @@ export default function OrgPage() {
                   </FormRow>
 
                   <FormRow
-                    rowLabel={`Administrator role group id`}
+                    rowLabel={`Staff role group id`}
                     subHeading={
                       <div>
                         Place the Id of the group that should be mapped to the{" "}
-                        <b>Administrator</b> role. Accepts one or more group
-                        IDs, separated by commas.
+                        <b>Staff</b> role. Accepts one or more group IDs,
+                        separated by commas.
                       </div>
                     }
                     className="block border-b-0 pb-0 [&>div]:lg:basis-auto"
                     required
                   >
                     <Input
-                      label={"Administrator role group id"}
+                      label={"Staff role group id"}
                       hideLabel
                       className="w-full"
                       name={"adminGroupId"}
@@ -489,11 +489,11 @@ export default function OrgPage() {
                   </FormRow>
 
                   <FormRow
-                    rowLabel={`Self service role group id`}
+                    rowLabel={`Student role group id`}
                     subHeading={
                       <div>
                         Place the Id of the group that should be mapped to the{" "}
-                        <b>Self service</b> role. Accepts one or more group IDs,
+                        <b>Student</b> role. Accepts one or more group IDs,
                         separated by commas.
                       </div>
                     }
@@ -501,7 +501,7 @@ export default function OrgPage() {
                     required
                   >
                     <Input
-                      label={"Self service role group id"}
+                      label={"Student role group id"}
                       hideLabel
                       name={"selfServiceGroupId"}
                       required

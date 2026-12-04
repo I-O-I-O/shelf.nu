@@ -1,8 +1,11 @@
 import { AssetType, BookingStatus } from "@prisma/client";
 import { db } from "~/database/db.server";
 import { sendEmail } from "~/emails/mail.server";
+import { rescheduleCheckinReminderForBooking } from "~/modules/booking/service.server";
+import type { ClientHint } from "~/utils/client-hints";
 import { SERVER_URL } from "~/utils/env";
 import { ShelfError } from "~/utils/error";
+import { Logger } from "~/utils/logger";
 import { getIoioAvailability } from "./availability.server";
 
 const ACTIVE_LOAN_STATUSES = [
@@ -210,6 +213,7 @@ export async function requestIoioEarlierReturn({
   reservationName,
   reservationStart,
   newReturnDate,
+  hints,
 }: {
   organizationId: string;
   bookingId: string;
@@ -217,6 +221,7 @@ export async function requestIoioEarlierReturn({
   reservationName: string;
   reservationStart: Date;
   newReturnDate: Date;
+  hints: ClientHint;
 }) {
   const conflict = await db.bookingAsset.findFirst({
     where: {
@@ -235,6 +240,8 @@ export async function requestIoioEarlierReturn({
           id: true,
           from: true,
           to: true,
+          activeSchedulerReference: true,
+          description: true,
           custodianUser: { select: { email: true } },
         },
       },
@@ -288,6 +295,7 @@ export async function requestIoioEarlierReturn({
       id: conflict.booking.id,
       organizationId,
       status: { in: [...ACTIVE_LOAN_STATUSES] },
+      to: conflict.booking.to,
     },
     data: { to: newReturnDate },
   });
@@ -317,6 +325,18 @@ export async function requestIoioEarlierReturn({
     to: conflict.booking.custodianUser.email,
     subject: `Return requested: ${itemName}`,
     text,
+  });
+
+  await rescheduleCheckinReminderForBooking(
+    { ...conflict.booking, to: newReturnDate },
+    hints,
+    organizationId
+  ).catch((cause) => {
+    Logger.error({
+      event: "ioio_early_return_reminder_reschedule_failed",
+      bookingId,
+      cause,
+    });
   });
 
   return {

@@ -25,7 +25,7 @@ describe("IOIO Users account-type filter", () => {
     mocks.updateCookieWithPerPage.mockResolvedValue({ perPage: 20 });
   });
 
-  it("scopes Students to SELF_SERVICE memberships", async () => {
+  it("scopes Students to SELF_SERVICE memberships without Staff or Owner", async () => {
     await getPaginatedAndFilterableSettingUsers({
       organizationId: "team-1",
       request: new Request("http://localhost/settings/team/users?role=student"),
@@ -35,12 +35,17 @@ describe("IOIO Users account-type filter", () => {
         where: {
           organizationId: "team-1",
           roles: { has: OrganizationRoles.SELF_SERVICE },
+          NOT: {
+            roles: {
+              hasSome: [OrganizationRoles.ADMIN, OrganizationRoles.OWNER],
+            },
+          },
         },
       })
     );
   });
 
-  it("scopes Staff to BASE, ADMIN, and OWNER memberships", async () => {
+  it("scopes Staff to ADMIN memberships without Owner", async () => {
     await getPaginatedAndFilterableSettingUsers({
       organizationId: "team-1",
       request: new Request("http://localhost/settings/team/users?role=staff"),
@@ -49,13 +54,23 @@ describe("IOIO Users account-type filter", () => {
       expect.objectContaining({
         where: {
           organizationId: "team-1",
-          roles: {
-            hasSome: [
-              OrganizationRoles.ADMIN,
-              OrganizationRoles.OWNER,
-              OrganizationRoles.BASE,
-            ],
-          },
+          roles: { has: OrganizationRoles.ADMIN },
+          NOT: { roles: { has: OrganizationRoles.OWNER } },
+        },
+      })
+    );
+  });
+
+  it("supports filtering the protected Owner separately", async () => {
+    await getPaginatedAndFilterableSettingUsers({
+      organizationId: "team-1",
+      request: new Request("http://localhost/settings/team/users?role=owner"),
+    });
+    expect(mocks.count).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          organizationId: "team-1",
+          roles: { has: OrganizationRoles.OWNER },
         },
       })
     );

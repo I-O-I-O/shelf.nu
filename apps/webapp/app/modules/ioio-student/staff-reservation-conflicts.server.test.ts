@@ -4,6 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   assetFindFirst: vi.fn(),
   bookingAssetFindMany: vi.fn(),
+  bookingAssetFindFirst: vi.fn(),
+  updateBooking: vi.fn(),
+  reschedule: vi.fn(),
+  send: vi.fn(),
   getIoioAvailability: vi.fn(),
 }));
 
@@ -12,16 +16,28 @@ const mocks = vi.hoisted(() => ({
 vi.mock("~/database/db.server", () => ({
   db: {
     asset: { findFirst: mocks.assetFindFirst },
-    bookingAsset: { findMany: mocks.bookingAssetFindMany },
+    bookingAsset: {
+      findMany: mocks.bookingAssetFindMany,
+      findFirst: mocks.bookingAssetFindFirst,
+    },
+    booking: { updateMany: mocks.updateBooking },
   },
 }));
-vi.mock("~/emails/mail.server", () => ({ sendEmail: vi.fn() }));
+// why: exercise the earlier-return email without connecting to SMTP.
+vi.mock("~/emails/mail.server", () => ({ sendEmail: mocks.send }));
+// why: confirm that the persisted deadline is handed to the scheduler layer.
+vi.mock("~/modules/booking/service.server", () => ({
+  rescheduleCheckinReminderForBooking: mocks.reschedule,
+}));
 vi.mock("~/utils/env", () => ({ SERVER_URL: "http://localhost" }));
 vi.mock("./availability.server", () => ({
   getIoioAvailability: mocks.getIoioAvailability,
 }));
 
-import { getIoioStaffReservationConflictSummary } from "./staff-reservation-conflicts.server";
+import {
+  getIoioStaffReservationConflictSummary,
+  requestIoioEarlierReturn,
+} from "./staff-reservation-conflicts.server";
 
 const window = {
   from: new Date("2026-10-09T00:00:00.000Z"),
@@ -267,4 +283,52 @@ describe("getIoioStaffReservationConflictSummary", () => {
       "makey-005",
     ]);
   });
+});
+
+it("notifies the borrower and reschedules against the shortened deadline only after a successful update", async () => {
+  const hints = { locale: "en-GB", timeZone: "UTC" };
+  const oldDeadline = new Date("2099-06-20T14:00:00Z");
+  const newReturnDate = new Date("2099-06-15T14:00:00Z");
+  const input = {
+    organizationId: "team-1",
+    bookingId: "booking-1",
+    bookingAssetId: "item-1",
+    reservationName: "Workshop",
+    reservationStart: new Date("2099-06-16T12:00:00Z"),
+    newReturnDate,
+    hints,
+  };
+  mocks.bookingAssetFindFirst.mockResolvedValue({
+    id: "item-1",
+    asset: { title: "Camera kit" },
+    booking: {
+      id: "booking-1",
+      from: new Date("2099-06-10T12:00:00Z"),
+      to: oldDeadline,
+      activeSchedulerReference: "old-job",
+      custodianUser: { email: "student@example.test" },
+    },
+  });
+  mocks.updateBooking
+    .mockResolvedValueOnce({ count: 1 })
+    .mockResolvedValueOnce({ count: 0 });
+  mocks.reschedule.mockResolvedValue(undefined);
+
+  await requestIoioEarlierReturn(input);
+  await expect(requestIoioEarlierReturn(input)).rejects.toMatchObject({
+    status: 409,
+  });
+
+  expect(mocks.send).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ to: "student@example.test" })
+  );
+  expect(mocks.reschedule).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      id: "booking-1",
+      to: newReturnDate,
+      activeSchedulerReference: "old-job",
+    }),
+    hints,
+    "team-1"
+  );
 });

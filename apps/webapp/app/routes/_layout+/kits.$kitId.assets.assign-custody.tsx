@@ -218,6 +218,7 @@ export async function action({ context, request, params }: ActionFunctionArgs) {
       request,
       entity: PermissionEntity.kit,
       action: PermissionAction.custody,
+      requiresBorrowingApproval: true,
     });
     const isSelfService = role === OrganizationRoles.SELF_SERVICE;
 

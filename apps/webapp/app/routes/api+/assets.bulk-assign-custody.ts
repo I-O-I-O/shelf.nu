@@ -43,6 +43,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
         userId,
         entity: PermissionEntity.asset,
         action: PermissionAction.custody,
+        requiresBorrowingApproval: true,
       });
 
     // Fetch asset index settings to determine mode

@@ -56,12 +56,18 @@ vitest.mock("~/database/db.server", () => ({
       }),
       findMany: vitest.fn().mockResolvedValue([]),
     },
+    annualAccessApproval: {
+      findFirst: vitest.fn().mockResolvedValue(null),
+      create: vitest.fn(),
+    },
     userOrganization: {
+      createMany: vitest.fn().mockResolvedValue({ count: 1 }),
       upsert: vitest.fn().mockResolvedValue({}),
     },
     // why: borrowing custody uses Shelf's canonical organization-scoped member
     // row, and signup tests verify that provisioning stays transactional.
     teamMember: {
+      update: vitest.fn().mockResolvedValue({ id: "member-a" }),
       findFirst: vitest.fn().mockResolvedValue(null),
       create: vitest.fn().mockResolvedValue({ id: "member-a" }),
     },
@@ -478,7 +484,7 @@ describe(createUserOrAttachOrg.name, () => {
     });
 
     expect(result.id).toBe(USER_ID);
-    expect(db.userOrganization.upsert).toHaveBeenCalled();
+    expect(db.userOrganization.createMany).toHaveBeenCalled();
     expect(db.teamMember.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: {
@@ -489,6 +495,46 @@ describe(createUserOrAttachOrg.name, () => {
       })
     );
     expect(db.user.create).not.toHaveBeenCalled();
+  });
+
+  it("reconnects a previously removed Student and supersedes their old grant using the same account", async () => {
+    vitest
+      .mocked(db.user.findMany)
+      .mockResolvedValueOnce([{ id: USER_ID, email: USER_EMAIL }] as never);
+    vitest
+      .mocked(db.annualAccessApproval.findFirst)
+      .mockResolvedValueOnce({ approvalYear: 2026 } as never);
+
+    await expect(
+      createUserOrAttachOrg({
+        email: USER_EMAIL,
+        organizationId: ORGANIZATION_ID,
+        inviteTeamMemberId: "member-a",
+        roles: [OrganizationRoles.SELF_SERVICE],
+        password: USER_PASSWORD,
+        firstName: "Existing",
+        createdWithInvite: true,
+      })
+    ).resolves.toMatchObject({ id: USER_ID });
+
+    expect(db.user.create).not.toHaveBeenCalled();
+    expect(db.teamMember.create).not.toHaveBeenCalled();
+    expect(db.teamMember.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: "member-a",
+          organizationId: ORGANIZATION_ID,
+        }),
+        data: expect.objectContaining({ userId: USER_ID, deletedAt: null }),
+      })
+    );
+    expect(db.annualAccessApproval.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: USER_ID,
+        organizationId: ORGANIZATION_ID,
+        status: "REVOKED",
+      }),
+    });
   });
 
   /** An address that differs only in letter case is the same person */
@@ -528,10 +574,10 @@ describe(createUserOrAttachOrg.name, () => {
       })
     );
     expect(result.id).toBe(USER_ID);
-    expect(db.userOrganization.upsert).toHaveBeenCalled();
+    expect(db.userOrganization.createMany).toHaveBeenCalled();
     // Attaching an existing account needs no auth admin call and no new row.
     expect(authAdminRequests).toEqual([]);
-    expect(db.$queryRaw).not.toHaveBeenCalled();
+    expect(db.$queryRaw).toHaveBeenCalled();
     expect(db.user.create).not.toHaveBeenCalled();
   });
 
@@ -564,14 +610,16 @@ describe(createUserOrAttachOrg.name, () => {
 
     expect(result.id).toBe(USER_ID);
     expect(db.user.create).not.toHaveBeenCalled();
-    expect(db.userOrganization.upsert).toHaveBeenCalledWith(
+    expect(db.userOrganization.createMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: {
-          userId_organizationId: {
+        data: [
+          {
             userId: USER_ID,
             organizationId: ORGANIZATION_ID,
+            roles: [OrganizationRoles.BASE],
           },
-        },
+        ],
+        skipDuplicates: true,
       })
     );
   });
@@ -708,7 +756,7 @@ describe(createUser.name, () => {
     });
   });
 
-  it("adds a new IOIO signup to the sole Team with SELF_SERVICE access", async () => {
+  it("provisions only the sole Team membership for a public IOIO Student", async () => {
     // @ts-expect-error missing vitest type
     db.organization.findMany.mockResolvedValueOnce([{ id: "ioio-team-1" }]);
 
@@ -722,6 +770,12 @@ describe(createUser.name, () => {
       ioioSignup: true,
     });
 
+    expect(db.user.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.not.objectContaining({ organizations: expect.anything() }),
+      })
+    );
+    expect(db.userOrganization.upsert).toHaveBeenCalledTimes(1);
     expect(db.userOrganization.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         create: expect.objectContaining({
@@ -751,6 +805,43 @@ describe(createUser.name, () => {
       organizationId: "ioio-team-1",
       role: OrganizationRoles.SELF_SERVICE,
     });
+  });
+
+  it("keeps name-less public OTP registrations out of Personal workspaces", async () => {
+    // why: the OTP form has no profile fields, but a public account still joins the IOIO Team.
+    // @ts-expect-error missing vitest type
+    db.organization.findMany.mockResolvedValueOnce([{ id: "ioio-team-1" }]);
+
+    await createUser({
+      email: USER_EMAIL,
+      userId: USER_ID,
+      username,
+      bootstrapIoioTeamOnFreshSignup: true,
+      ioioSignup: true,
+    });
+
+    expect(db.user.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.not.objectContaining({ organizations: expect.anything() }),
+      })
+    );
+    expect(db.userOrganization.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({
+          organizationId: "ioio-team-1",
+          roles: [OrganizationRoles.SELF_SERVICE],
+        }),
+      })
+    );
+    expect(db.teamMember.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          name: "Shelf member",
+          organizationId: "ioio-team-1",
+          userId: USER_ID,
+        },
+      })
+    );
   });
 
   it("provisions a Shelf team-member row alongside a new organization role", async () => {
@@ -794,7 +885,7 @@ describe(createUser.name, () => {
       data: { onboarded: true },
     });
     expect(db.organization.findMany).not.toHaveBeenCalled();
-    expect(db.userOrganization.upsert).toHaveBeenCalledTimes(1);
+    expect(db.userOrganization.upsert).not.toHaveBeenCalled();
   });
 
   it("does not attempt initial-Team bootstrap for non-signup account creation", async () => {

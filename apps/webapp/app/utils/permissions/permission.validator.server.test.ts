@@ -28,7 +28,14 @@ import {
 // why: no CI database — the validator's only DB touch is the roles lookup,
 // which these tests either bypass (roles passed in) or stub explicitly.
 vi.mock("~/database/db.server", () => ({
-  db: { userOrganization: { findFirst: vi.fn() } },
+  db: {
+    userOrganization: { findFirst: vi.fn(), findUnique: vi.fn() },
+    ioioLabTA: { findFirst: vi.fn().mockResolvedValue(null) },
+    organization: {
+      findUnique: vi.fn().mockResolvedValue({ accessApprovalRequired: true }),
+    },
+    annualAccessApproval: { findMany: vi.fn().mockResolvedValue([]) },
+  },
 }));
 
 const base = {
@@ -125,4 +132,39 @@ describe("validatePermission", () => {
       })
     ).rejects.toMatchObject({ status: 403, title: "Unauthorized" });
   });
+});
+
+it("checks live membership for an existing API session after demotion, while allowing check-in", async () => {
+  const staff = { roles: [OrganizationRoles.ADMIN] } as never;
+  const student = { roles: [OrganizationRoles.SELF_SERVICE] } as never;
+  const checkout = {
+    ...base,
+    entity: PermissionEntity.booking,
+    action: PermissionAction.checkout,
+  };
+  vi.mocked(db.userOrganization.findFirst).mockResolvedValue(staff);
+  vi.mocked(db.userOrganization.findUnique).mockResolvedValue(staff);
+  await expect(validatePermission(checkout)).resolves.toBe(true);
+
+  vi.mocked(db.userOrganization.findFirst).mockResolvedValue(student);
+  vi.mocked(db.userOrganization.findUnique).mockResolvedValue(student);
+  await expect(validatePermission(checkout)).rejects.toMatchObject({
+    status: 403,
+  });
+  await expect(
+    validatePermission({ ...checkout, action: PermissionAction.checkin })
+  ).resolves.toBe(true);
+});
+
+it("checks approval for direct custody assignment but allows the release permission", async () => {
+  const request = {
+    ...base,
+    roles: [OrganizationRoles.SELF_SERVICE],
+    entity: PermissionEntity.kit,
+    action: PermissionAction.custody,
+  };
+  await expect(
+    validatePermission({ ...request, requiresBorrowingApproval: true })
+  ).rejects.toMatchObject({ status: 403 });
+  await expect(validatePermission(request)).resolves.toBe(true);
 });

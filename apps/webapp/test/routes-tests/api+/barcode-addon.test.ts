@@ -94,6 +94,7 @@ vi.mock("~/modules/user/service.server", () => ({
 // why: real Stripe calls. `customerHasPaymentMethod` returning false also
 // keeps the consent branch out of the way of the assertion.
 vi.mock("~/utils/stripe.server", () => ({
+  premiumIsEnabled: true,
   getOrCreateCustomerId: vi.fn().mockResolvedValue("cus_1"),
   customerHasPaymentMethod: vi.fn().mockResolvedValue(false),
   getDomainUrl: vi.fn().mockReturnValue("https://app.shelf.nu"),

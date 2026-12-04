@@ -7,9 +7,9 @@ describe("ioioRoleLabel", () => {
     expect(ioioRoleLabel(OrganizationRoles.SELF_SERVICE)).toBe("Student");
   });
 
-  it("presents elevated and legacy Shelf roles as Staff", () => {
+  it("displays Owner and legacy Base distinctly from Staff", () => {
     expect(ioioRoleLabel(OrganizationRoles.ADMIN)).toBe("Staff");
-    expect(ioioRoleLabel(OrganizationRoles.BASE)).toBe("Staff");
-    expect(ioioRoleLabel(OrganizationRoles.OWNER)).toBe("Staff");
+    expect(ioioRoleLabel(OrganizationRoles.BASE)).toBe("Base (legacy)");
+    expect(ioioRoleLabel(OrganizationRoles.OWNER)).toBe("Owner");
   });
 });

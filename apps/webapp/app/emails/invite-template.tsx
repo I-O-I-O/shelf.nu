@@ -16,7 +16,12 @@ import { LogoForEmail } from "./logo";
 import { styles } from "./styles";
 
 interface Props {
-  invite: InviteWithInviterAndOrg;
+  invite: Pick<InviteWithInviterAndOrg, "id" | "inviteeEmail" | "inviter"> & {
+    organization: Pick<
+      InviteWithInviterAndOrg["organization"],
+      "name" | "customEmailFooter"
+    >;
+  };
   token: string;
   extraMessage?: string | null;
 }
@@ -30,7 +35,7 @@ export function InvitationEmailTemplate({
   return (
     <Html>
       <Head>
-        <title>Invitation to join Shelf</title>
+        <title>Invitation to join IOIO Lab</title>
       </Head>
 
       <Container
@@ -40,10 +45,10 @@ export function InvitationEmailTemplate({
 
         <div style={{ paddingTop: "8px" }}>
           <Text style={{ marginBottom: "24px", ...styles.p }}>
-            Howdy,
+            Hello,
             <br />
-            {resolveUserDisplayName(invite.inviter)} invites you to join Shelf
-            as a member of {invite.organization.name}
+            {resolveUserDisplayName(invite.inviter)} invites you to join IOIO
+            Lab as a member of {invite.organization.name}
             's workspace. Click the link to accept the invite:
           </Text>
 
@@ -90,15 +95,12 @@ export function InvitationEmailTemplate({
           </Button>
           <Text style={{ ...styles.p, marginBottom: "24px" }}>
             Once you’re done setting up your account, you'll be able to access
-            the workspace and start exploring features like Asset Explorer,
-            Location Tracking, Collaboration, Custom fields and more. If you
-            have any questions or need assistance, please don't hesitate to
-            contact our support team at {SUPPORT_EMAIL}.
+            the workspace. If you need help, contact {SUPPORT_EMAIL}.
           </Text>
 
           <Text style={{ marginBottom: "32px", ...styles.p }}>
             Thanks, <br />
-            The Shelf team
+            IOIO Lab Staff
           </Text>
 
           <CustomEmailFooter
@@ -106,7 +108,7 @@ export function InvitationEmailTemplate({
           />
 
           <Text style={{ fontSize: "14px", color: "#344054" }}>
-            This is an automatic email sent from shelf.nu to{" "}
+            This is an automatic email sent by IOIO Lab to{" "}
             <span style={{ color: emailPrimaryColor }}>
               {invite.inviteeEmail}
             </span>

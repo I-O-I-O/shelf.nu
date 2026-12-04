@@ -30,10 +30,14 @@ import {
   customerHasPaymentMethod,
   getDomainUrl,
   getOrCreateCustomerId,
+  premiumIsEnabled,
 } from "~/utils/stripe.server";
 import { resolveUserGreetingName } from "~/utils/user";
 
 export async function action({ context, request }: ActionFunctionArgs) {
+  if (!premiumIsEnabled) {
+    return new Response(null, { status: 404 });
+  }
   const authSession = context.getSession();
   const { userId, email } = authSession;
 

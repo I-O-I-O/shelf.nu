@@ -1,8 +1,14 @@
 import { BookingStatus } from "@prisma/client";
 import { db } from "~/database/db.server";
+import { sendEmail } from "~/emails/mail.server";
+import { shouldSendOptionalEmail } from "~/modules/email-preferences/service.server";
+import type * as WorkspaceEmailTemplates from "~/modules/email-templates/service.server";
+import { getResolvedEmailTemplate } from "~/modules/email-templates/service.server";
 import { Logger } from "~/utils/logger";
 import { scheduler } from "~/utils/scheduler.server";
 import { BOOKING_SCHEDULER_EVENTS_ENUM } from "./constants";
+import type * as BookingEmailHelpers from "./email-helpers";
+import { getBookingNotificationRecipients } from "./notification-recipients.server";
 import {
   createStatusTransitionNote,
   scheduleExpiryArchiveJob,
@@ -17,6 +23,7 @@ import { recordEvent } from "../activity-event/service.server";
 vitest.mock("~/database/db.server", () => ({
   db: {
     booking: {
+      findFirstOrThrow: vitest.fn(),
       findUnique: vitest.fn().mockResolvedValue(null),
       update: vitest.fn().mockResolvedValue({}),
     },
@@ -65,11 +72,25 @@ vitest.mock("~/emails/mail.server", () => ({
   sendEmail: vitest.fn(),
 }));
 
-// why: preventing actual email content generation during tests
-vitest.mock("./email-helpers", () => ({
-  checkoutReminderEmailContent: vitest.fn().mockReturnValue(""),
-  overdueBookingEmailContent: vitest.fn().mockReturnValue(""),
+// why: isolate the return-reminder dispatch while retaining the actual checkout/overdue renderer.
+vitest.mock("./email-helpers", async (importOriginal) => ({
+  ...(await importOriginal<typeof BookingEmailHelpers>()),
   sendCheckinReminder: vitest.fn().mockResolvedValue(undefined),
+}));
+
+// why: supply booking recipients, workspace overrides, and preferences without a live database.
+vitest.mock("./notification-recipients.server", () => ({
+  getBookingNotificationRecipients: vitest.fn(),
+}));
+vitest.mock(
+  "~/modules/email-templates/service.server",
+  async (importOriginal) => ({
+    ...(await importOriginal<typeof WorkspaceEmailTemplates>()),
+    getResolvedEmailTemplate: vitest.fn(),
+  })
+);
+vitest.mock("~/modules/email-preferences/service.server", () => ({
+  shouldSendOptionalEmail: vitest.fn(),
 }));
 
 // why: preventing actual markdoc wrapper execution during tests
@@ -110,7 +131,7 @@ vitest.mock("~/utils/error", () => ({
  * the callback registered with scheduler.work.
  */
 async function getWorkerHandler(): Promise<
-  (job: { data: SchedulerData }) => Promise<void>
+  (job: { data: SchedulerData; id?: string }) => Promise<void>
 > {
   await registerBookingWorkers();
   // scheduler.work is called with (queueName, callback)
@@ -386,6 +407,96 @@ describe("autoArchiveExpiredHandler", () => {
     // be dropped by pg-boss and the booking would never be auto-archived.
     expect(scheduleExpiryArchiveJob).toHaveBeenCalledWith(
       expect.objectContaining({ bookingId: "booking-1", dedupe: false })
+    );
+  });
+});
+
+describe("scheduled checkout and overdue mail", () => {
+  const hints = { timeZone: "UTC", locale: "en-US" };
+  const makeJob = (eventType: SchedulerData["eventType"]) => ({
+    data: { id: "booking-1", hints, eventType },
+  });
+
+  beforeEach(() => {
+    vitest.clearAllMocks();
+    vitest.mocked(getResolvedEmailTemplate).mockResolvedValue(null);
+    vitest.mocked(shouldSendOptionalEmail).mockResolvedValue(true);
+    vitest.mocked(getBookingNotificationRecipients).mockResolvedValue([
+      {
+        userId: "student-1",
+        email: "student@example.test",
+        firstName: "Alex",
+        lastName: "Student",
+        reason: "custodian",
+      },
+    ] as never);
+  });
+
+  it("dispatches a branded reminder for a reserved booking and respects both controls", async () => {
+    const run = await getWorkerHandler();
+    const booking = {
+      id: "booking-1",
+      organizationId: "team-1",
+      name: "Camera kit",
+      status: BookingStatus.RESERVED,
+      from: new Date("2099-06-08T12:00:00Z"),
+      to: new Date("2099-06-15T12:00:00Z"),
+      _count: { bookingAssets: 2 },
+      organization: { name: "IOIO Lab", customEmailFooter: "Lab desk" },
+    };
+    vitest
+      .mocked(db.booking.findFirstOrThrow)
+      .mockResolvedValue(booking as never);
+    const job = makeJob(BOOKING_SCHEDULER_EVENTS_ENUM.checkoutReminder);
+    await run(job);
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "student@example.test",
+        subject: "Borrowing reminder: Camera kit",
+        html: expect.stringContaining("Lab desk"),
+      })
+    );
+    vitest
+      .mocked(getResolvedEmailTemplate)
+      .mockResolvedValueOnce({ enabled: false } as never);
+    await run(job);
+    vitest.mocked(shouldSendOptionalEmail).mockResolvedValueOnce(false);
+    await run(job);
+    vitest.mocked(db.booking.findFirstOrThrow).mockResolvedValue({
+      ...booking,
+      status: BookingStatus.CANCELLED,
+    } as never);
+    await run(job);
+    vitest.mocked(db.booking.findFirstOrThrow).mockResolvedValue({
+      ...booking,
+      activeSchedulerReference: "active-job",
+    } as never);
+    await run({ ...job, id: "superseded-job" });
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("notifies an opted-in borrower after the due-date status transition", async () => {
+    const run = await getWorkerHandler();
+    vitest.mocked(db.booking.update).mockResolvedValue({
+      id: "booking-1",
+      organizationId: "team-1",
+      name: "Camera kit",
+      status: BookingStatus.OVERDUE,
+      from: new Date("2025-06-01T10:00:00Z"),
+      to: new Date("2025-06-02T10:00:00Z"),
+      _count: { bookingAssets: 2 },
+      organization: { name: "IOIO Lab" },
+    } as never);
+    await run(makeJob(BOOKING_SCHEDULER_EVENTS_ENUM.overdueHandler));
+    expect(shouldSendOptionalEmail).toHaveBeenCalledWith(
+      "student-1",
+      "RETURN_REMINDER"
+    );
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "student@example.test",
+        subject: "Return overdue: Camera kit",
+      })
     );
   });
 });

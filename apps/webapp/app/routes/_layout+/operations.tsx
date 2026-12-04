@@ -4049,7 +4049,17 @@ function OperationsPageContent() {
                             </Form>
                           </div>
                         ) : approval.accessState === "ACTIVE" ? (
-                          <Form method="post">
+                          <Form
+                            method="post"
+                            onSubmit={(event) => {
+                              if (
+                                !window.confirm(
+                                  "Revoke laboratory approval? The Student can still sign in, view their loans, and return equipment."
+                                )
+                              )
+                                event.preventDefault();
+                            }}
+                          >
                             <input
                               type="hidden"
                               name="intent"
@@ -4064,11 +4074,21 @@ function OperationsPageContent() {
                               type="submit"
                               className="rounded-xl border border-red-300 px-3 py-2 text-sm font-bold text-red-800 hover:bg-red-50"
                             >
-                              Revoke access
+                              Revoke laboratory approval
                             </button>
                           </Form>
                         ) : (
-                          <Form method="post">
+                          <Form
+                            method="post"
+                            onSubmit={(event) => {
+                              if (
+                                !window.confirm(
+                                  "Restore laboratory approval? The Student can borrow again until the new approval expires."
+                                )
+                              )
+                                event.preventDefault();
+                            }}
+                          >
                             <input
                               type="hidden"
                               name="intent"
@@ -4083,7 +4103,7 @@ function OperationsPageContent() {
                               type="submit"
                               className="rounded-xl bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
                             >
-                              Approve
+                              Restore laboratory approval
                             </button>
                           </Form>
                         )}

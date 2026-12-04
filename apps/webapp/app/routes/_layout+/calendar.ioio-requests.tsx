@@ -24,17 +24,20 @@ import {
   rescheduleCheckinReminderForBooking,
   updateBookingAssets,
 } from "~/modules/booking/service.server";
+import { assertAnnualAccessApproved } from "~/modules/ioio-student/annual-access.server";
 import {
   getIoioAvailability,
   IOIO_STAFF_RESERVATION_DESCRIPTION,
   isIoioExtensionAvailable,
 } from "~/modules/ioio-student/availability.server";
 import { addCalendarDaysUtcEnd } from "~/modules/ioio-student/date-range";
+import { sendLoanEmail } from "~/modules/ioio-student/loan-email.server";
 import { completeSubmittedReturn } from "~/modules/ioio-student/return-item.server";
 import { getIoioPhysicalUnitDisplayName } from "~/modules/kit/ioio-kit-presentation";
 import { getClientHint } from "~/utils/client-hints";
 import { makeShelfError } from "~/utils/error";
 import { payload } from "~/utils/http.server";
+import { Logger } from "~/utils/logger";
 import {
   PermissionAction,
   PermissionEntity,
@@ -664,7 +667,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
       reviewedAt: new Date(),
     };
     if (parsed.decision === "reject") {
-      await db.ioioWriteOperation.updateMany({
+      const changed = await db.ioioWriteOperation.updateMany({
         where: {
           id: operation.id,
           organizationId: auth.organizationId,
@@ -676,11 +679,29 @@ export async function action({ context, request }: ActionFunctionArgs) {
           ...reviewData,
         },
       });
+      if (changed.count !== 1)
+        throw new Error("This request is no longer awaiting review.");
+      if (
+        operation.operationType === "IOIO_EXTENSION_REQUEST" &&
+        operation.bookingId
+      ) {
+        await sendLoanEmail({
+          organizationId: auth.organizationId,
+          userId: operation.userId,
+          bookingId: operation.bookingId,
+          key: "extension_rejected",
+          comment: parsed.comment,
+        });
+      }
       return data({ ok: true as const, decision: "reject" as const });
     }
     if (!operation.assetId || !operation.quantity) {
       throw new Error("This request is missing its booking details.");
     }
+    await assertAnnualAccessApproved({
+      organizationId: auth.organizationId,
+      userId: operation.userId,
+    });
     const asset = await db.asset.findFirst({
       where: { id: operation.assetId, organizationId: auth.organizationId },
       select: {
@@ -778,37 +799,59 @@ export async function action({ context, request }: ActionFunctionArgs) {
       if (!bookingBeforeExtension || !operation.bookingId || !approvedDueDate) {
         throw new Error("This extension request is missing its loan details.");
       }
-      const updated = await db.booking.updateMany({
-        where: {
-          id: operation.bookingId,
-          organizationId: auth.organizationId,
-          status: { in: ["ONGOING", "OVERDUE"] },
-        },
-        data: { to: approvedDueDate },
+      const bookingId = operation.bookingId;
+      await db.$transaction(async (tx) => {
+        const transitioned = await tx.ioioWriteOperation.updateMany({
+          where: {
+            id: operation.id,
+            organizationId: auth.organizationId,
+            status: "PENDING_APPROVAL",
+          },
+          data: {
+            status: "APPROVED",
+            completedAt: new Date(),
+            to: approvedDueDate,
+            ...reviewData,
+          },
+        });
+        if (transitioned.count !== 1)
+          throw new Error("This request is no longer awaiting review.");
+
+        const updated = await tx.booking.updateMany({
+          where: {
+            id: bookingId,
+            organizationId: auth.organizationId,
+            to: bookingBeforeExtension.to,
+            status: { in: ["ONGOING", "OVERDUE"] },
+          },
+          data: { to: approvedDueDate },
+        });
+        if (updated.count !== 1)
+          throw new Error(
+            "This loan changed while the request was under review."
+          );
       });
-      if (updated.count !== 1)
-        throw new Error("This loan is no longer active.");
-      await rescheduleCheckinReminderForBooking(
-        {
-          ...bookingBeforeExtension,
-          to: approvedDueDate,
-        },
-        getClientHint(request),
-        auth.organizationId
-      );
-      await db.ioioWriteOperation.updateMany({
-        where: {
-          id: operation.id,
+      // Record the decision and notify the borrower even if reminder rescheduling fails.
+      await Promise.all([
+        rescheduleCheckinReminderForBooking(
+          { ...bookingBeforeExtension, to: approvedDueDate },
+          getClientHint(request),
+          auth.organizationId
+        ).catch((cause) => {
+          Logger.error({
+            event: "ioio_extension_reminder_reschedule_failed",
+            bookingId,
+            cause,
+          });
+        }),
+        sendLoanEmail({
           organizationId: auth.organizationId,
-          status: "PENDING_APPROVAL",
-        },
-        data: {
-          status: "APPROVED",
-          completedAt: new Date(),
-          to: approvedDueDate,
-          ...reviewData,
-        },
-      });
+          userId: operation.userId,
+          bookingId,
+          key: "booking_extended",
+          dueDate: approvedDueDate,
+        }),
+      ]);
       return data({
         ok: true as const,
         decision: "approve" as const,

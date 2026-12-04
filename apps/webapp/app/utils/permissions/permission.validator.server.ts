@@ -14,7 +14,9 @@ import type { OrganizationRoles } from "@prisma/client";
 import { roleHasPermission } from "@shelf/permissions";
 import { db } from "~/database/db.server";
 
-import type { PermissionAction, PermissionEntity } from "./permission.data";
+import { assertAnnualAccessApproved } from "~/modules/ioio-student/annual-access.server";
+
+import { PermissionAction, PermissionEntity } from "./permission.data";
 import { ShelfError } from "../error";
 
 export interface PermissionCheckProps {
@@ -23,6 +25,7 @@ export interface PermissionCheckProps {
   userId: string;
   action: PermissionAction;
   entity: PermissionEntity;
+  requiresBorrowingApproval?: boolean;
 }
 
 /**
@@ -77,7 +80,26 @@ export async function hasPermission(
  * @throws {ShelfError} 403 when the user lacks the permission.
  */
 export const validatePermission = async (props: PermissionCheckProps) => {
-  const res = await hasPermission(props);
+  const { action, entity, organizationId, userId } = props;
+  const requiresApproval =
+    props.requiresBorrowingApproval ||
+    (entity === PermissionEntity.booking &&
+      (action === PermissionAction.create ||
+        action === PermissionAction.update ||
+        action === PermissionAction.checkout ||
+        action === PermissionAction.extend ||
+        action === PermissionAction.manageAssets ||
+        action === PermissionAction.manageKits));
+  const roles =
+    requiresApproval && !props.roles
+      ? (
+          await db.userOrganization.findUnique({
+            where: { userId_organizationId: { userId, organizationId } },
+            select: { roles: true },
+          })
+        )?.roles ?? []
+      : props.roles;
+  const res = await hasPermission({ ...props, roles });
 
   if (!res) {
     throw new ShelfError({
@@ -88,6 +110,18 @@ export const validatePermission = async (props: PermissionCheckProps) => {
       status: 403,
       label: "Permission",
       shouldBeCaptured: false,
+    });
+  }
+  if (
+    requiresApproval &&
+    roles?.length &&
+    !roles.includes("ADMIN") &&
+    !roles.includes("OWNER")
+  ) {
+    await assertAnnualAccessApproved({
+      organizationId,
+      userId,
+      role: roles[0],
     });
   }
   return true;

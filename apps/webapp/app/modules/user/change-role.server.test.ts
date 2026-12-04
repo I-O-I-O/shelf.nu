@@ -72,14 +72,14 @@ describe("changeUserRole", () => {
       changeUserRole({
         userId: USER_ID,
         organizationId: ORG_ID,
-        newRole: OrganizationRoles.BASE,
+        newRole: OrganizationRoles.SELF_SERVICE,
         callerRole: OrganizationRoles.OWNER,
       })
     ).rejects.toThrow(/not a member/);
   });
 
   it("rejects changing the OWNER's role", async () => {
-    mockUserOrg([OrganizationRoles.OWNER]);
+    mockUserOrg([OrganizationRoles.SELF_SERVICE, OrganizationRoles.OWNER]);
 
     await expect(
       changeUserRole({
@@ -111,10 +111,10 @@ describe("changeUserRole", () => {
       changeUserRole({
         userId: USER_ID,
         organizationId: ORG_ID,
-        newRole: OrganizationRoles.BASE,
+        newRole: OrganizationRoles.SELF_SERVICE,
         callerRole: OrganizationRoles.ADMIN,
       })
-    ).rejects.toThrow(/Only the workspace owner can change an Administrator/);
+    ).rejects.toThrow(/Only the workspace owner can change a Staff member/);
   });
 
   it("allows OWNER to promote BASE to ADMIN", async () => {
@@ -131,6 +131,7 @@ describe("changeUserRole", () => {
     expect(result.previousRole).toBe(OrganizationRoles.BASE);
     expect(db.userOrganization.update).toHaveBeenCalledWith({
       where: {
+        roles: { equals: [OrganizationRoles.BASE] },
         userId_organizationId: {
           userId: USER_ID,
           organizationId: ORG_ID,
@@ -142,14 +143,14 @@ describe("changeUserRole", () => {
     });
   });
 
-  it("allows OWNER to demote ADMIN to BASE", async () => {
+  it("allows OWNER to demote Staff to Student", async () => {
     mockUserOrg([OrganizationRoles.ADMIN]);
-    mockUpdateSuccess(OrganizationRoles.BASE);
+    mockUpdateSuccess(OrganizationRoles.SELF_SERVICE);
 
     const result = await changeUserRole({
       userId: USER_ID,
       organizationId: ORG_ID,
-      newRole: OrganizationRoles.BASE,
+      newRole: OrganizationRoles.SELF_SERVICE,
       callerRole: OrganizationRoles.OWNER,
     });
 
@@ -169,4 +170,15 @@ describe("changeUserRole", () => {
 
     expect(result.previousRole).toBe(OrganizationRoles.BASE);
   });
+});
+
+it("rejects a Student attempting to grant Staff permissions", async () => {
+  await expect(
+    changeUserRole({
+      userId: USER_ID,
+      organizationId: ORG_ID,
+      newRole: OrganizationRoles.ADMIN,
+      callerRole: OrganizationRoles.SELF_SERVICE,
+    })
+  ).rejects.toMatchObject({ status: 403 });
 });

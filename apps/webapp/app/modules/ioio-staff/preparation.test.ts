@@ -74,6 +74,7 @@ import {
   ensurePickupZone,
   getPickupLocationDisplay,
 } from "~/modules/ioio-staff/pickup-zone.server";
+import { assertAnnualAccessApproved } from "~/modules/ioio-student/annual-access.server";
 import {
   getIoioAvailability,
   IOIO_STAFF_RESERVATION_ACKNOWLEDGEMENT,
@@ -867,6 +868,31 @@ describe("confirmStudentPreparationPickup", () => {
     dbMock.qr.findFirst.mockResolvedValue(null);
     dbMock.barcode.findFirst.mockResolvedValue(null);
     dbMock.ioioWriteOperation.updateMany.mockResolvedValue({ count: 1 });
+  });
+
+  it("blocks a prepared pickup after the borrower's approval is revoked, even with Staff confirming", async () => {
+    vi.mocked(assertAnnualAccessApproved).mockRejectedValueOnce(
+      Object.assign(
+        new Error("Current IOIO access approval is required before borrowing."),
+        { status: 403 }
+      )
+    );
+    await expect(
+      confirmStudentPreparationPickup({
+        organizationId: "ioio-lab",
+        operationId: "preparation-1",
+        borrowerUserId: "student-1",
+        staffUserId: "staff-1",
+        hints: {} as never,
+        verificationValue: "#001",
+      })
+    ).rejects.toMatchObject({ status: 403 });
+    expect(assertAnnualAccessApproved).toHaveBeenCalledWith({
+      organizationId: "ioio-lab",
+      userId: "student-1",
+    });
+    expect(checkoutBooking).not.toHaveBeenCalled();
+    expect(dbMock.ioioWriteOperation.updateMany).not.toHaveBeenCalled();
   });
 
   it("rejects a different physical unit without checking out the booking", async () => {

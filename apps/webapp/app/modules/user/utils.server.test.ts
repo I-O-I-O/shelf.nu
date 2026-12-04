@@ -1,23 +1,3 @@
-/**
- * User Action Resolver — role guards
- *
- * Two things are pinned here:
- *
- * 1. The "resend invite" path cannot mint an OWNER invite. The handler takes a
- *    free-text `userFriendlyRole` and reverse-maps it through
- *    `organizationRolesMap`, which contains an OWNER entry because it doubles
- *    as the team-list display map. Found by sweeping siblings while fixing
- *    detail.dev finding D032, which reported only the CSV import path.
- *
- * 2. The "revoke access" path respects the same role hierarchy `changeUserRole`
- *    enforces — only the OWNER may act on an ADMIN. Otherwise an ADMIN refused
- *    a role change can simply revoke that ADMIN's access instead, which is the
- *    stronger action. (detail.dev finding D058.)
- *
- * @see {@link file://./utils.server.ts}
- * @see {@link file://./../invite/roles.ts}
- */
-
 import { OrganizationRoles } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -103,14 +83,14 @@ describe("resolveUserAction — resend invite role", () => {
 
   it("still resends an invite for an invitable role", async () => {
     await resolveUserAction(
-      resendRequest("Administrator"),
+      resendRequest("Student"),
       "org-1",
       "admin-user",
       OrganizationRoles.ADMIN
     );
 
     expect(createInvite).toHaveBeenCalledWith(
-      expect.objectContaining({ roles: [OrganizationRoles.ADMIN] })
+      expect.objectContaining({ roles: [OrganizationRoles.SELF_SERVICE] })
     );
   });
 });
@@ -129,66 +109,26 @@ function revokeRequest(targetUserId: string) {
   });
 }
 
-const userOrgMock = vi.mocked(db.userOrganization.findFirst);
-
-describe("resolveUserAction — revoke access role hierarchy", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(revokeAccessToOrganization).mockResolvedValue({
-      email: "target@example.com",
-    } as Awaited<ReturnType<typeof revokeAccessToOrganization>>);
-  });
-
-  it("refuses an ADMIN revoking another ADMIN's access", async () => {
-    userOrgMock.mockResolvedValue({
-      roles: [OrganizationRoles.ADMIN],
-    } as never);
-
+it.each([OrganizationRoles.ADMIN, OrganizationRoles.OWNER])(
+  "rejects the retired workspace-removal intent even for %s",
+  async (role) => {
     await expect(
-      resolveUserAction(
-        revokeRequest("other-admin"),
-        "org-1",
-        "admin-user",
-        OrganizationRoles.ADMIN
-      )
-    ).rejects.toThrow(/only the workspace owner/i);
-
+      resolveUserAction(revokeRequest("student-1"), "org-1", "staff-1", role)
+    ).rejects.toMatchObject({ status: 400 });
     expect(revokeAccessToOrganization).not.toHaveBeenCalled();
-  });
+  }
+);
 
-  it("lets the OWNER revoke an ADMIN's access", async () => {
-    userOrgMock.mockResolvedValue({
-      roles: [OrganizationRoles.ADMIN],
-    } as never);
-
-    await resolveUserAction(
-      revokeRequest("some-admin"),
+it("prevents Staff from bypassing the Owner-only promotion through a resend", async () => {
+  vi.clearAllMocks();
+  await expect(
+    resolveUserAction(
+      resendRequest("Staff"),
       "org-1",
-      "owner-user",
-      OrganizationRoles.OWNER
-    );
-
-    expect(revokeAccessToOrganization).toHaveBeenCalledWith({
-      userId: "some-admin",
-      organizationId: "org-1",
-    });
-  });
-
-  it("still lets an ADMIN revoke a BASE user's access", async () => {
-    userOrgMock.mockResolvedValue({
-      roles: [OrganizationRoles.BASE],
-    } as never);
-
-    await resolveUserAction(
-      revokeRequest("base-user"),
-      "org-1",
-      "admin-user",
+      "staff-1",
       OrganizationRoles.ADMIN
-    );
-
-    expect(revokeAccessToOrganization).toHaveBeenCalledWith({
-      userId: "base-user",
-      organizationId: "org-1",
-    });
-  });
+    )
+  ).rejects.toMatchObject({ status: 403 });
+  expect(db.invite.updateMany).not.toHaveBeenCalled();
+  expect(createInvite).not.toHaveBeenCalled();
 });

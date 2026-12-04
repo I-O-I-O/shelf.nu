@@ -4020,7 +4020,7 @@ describe("checkOutQuantity: SELF_SERVICE guard", () => {
     expect(error).toBeInstanceOf(ShelfError);
     expect(error.status).toBe(403);
     expect(error.message).toBe(
-      "Self service users can only assign custody to themselves."
+      "Student users can only assign custody to themselves."
     );
     // Nothing may be written: the refusal has to come before the custody row.
     expect(mockCustodyCreate).not.toHaveBeenCalled();
@@ -4147,7 +4147,7 @@ describe("releaseQuantity: SELF_SERVICE guard", () => {
     expect(error).toBeInstanceOf(ShelfError);
     expect(error.status).toBe(403);
     expect(error.message).toBe(
-      "Self service users can only release custody they hold themselves."
+      "Student users can only release custody they hold themselves."
     );
     // The refusal must land before the custody row is touched.
     expect(mockCustodyUpdate).not.toHaveBeenCalled();

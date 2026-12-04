@@ -406,13 +406,13 @@ const WorkspacePermissionsEditForm = ({ className }: Props) => {
         <div className="border-b pb-5">
           <h3 className="text-text-lg font-semibold">Permissions</h3>
           <p className="text-sm text-gray-600">
-            Adjust specific permissions for <b>Self Service</b> and <b>Base</b>{" "}
+            Adjust specific permissions for <b>Student</b> and <b>Base</b>{" "}
             users.
           </p>
         </div>
         <input type="hidden" value={organization.id} name="id" />
 
-        <h4 className="mt-5 text-text-md">Self service users</h4>
+        <h4 className="mt-5 text-text-md">Student users</h4>
         <FormRow
           rowLabel={`View custody`}
           subHeading={
@@ -552,7 +552,7 @@ const WorkspacePermissionsEditForm = ({ className }: Props) => {
  * When SSO is enabled we still require **at least one** group to be mapped —
  * otherwise the configuration is a no-op that silently grants no access. That
  * cross-field rule is enforced via `superRefine` and surfaced on the first
- * (Administrator) field.
+ * (Staff) field.
  *
  * @param sso - Whether SSO is enabled for the workspace. When false, all group
  *   fields are optional and the "at least one" rule is skipped.
@@ -660,17 +660,17 @@ const WorkspaceSSOEditForm = ({ className }: Props) => {
         </FormRow>
 
         <FormRow
-          rowLabel={`Administrator role group`}
+          rowLabel={`Staff role group`}
           subHeading={
             <div>
-              The group identifier that should be mapped to the{" "}
-              <b>Administrator</b> role.
+              The group identifier that should be mapped to the <b>Staff</b>{" "}
+              role.
             </div>
           }
           className="border-b-0 pb-[10px]"
         >
           <Input
-            label={"Administrator role group"}
+            label={"Staff role group"}
             hideLabel
             className="w-full"
             name={zo.fields.adminGroupId()}
@@ -683,17 +683,17 @@ const WorkspaceSSOEditForm = ({ className }: Props) => {
         </FormRow>
 
         <FormRow
-          rowLabel={`Self service role group`}
+          rowLabel={`Student role group`}
           subHeading={
             <div>
-              The group identifier that should be mapped to the{" "}
-              <b>Self service</b> role.
+              The group identifier that should be mapped to the <b>Student</b>{" "}
+              role.
             </div>
           }
           className="border-b-0 pb-[10px]"
         >
           <Input
-            label={"Self service role group"}
+            label={"Student role group"}
             hideLabel
             name={zo.fields.selfServiceGroupId()}
             error={
