@@ -2,7 +2,7 @@
  * Animated splash overlay — plays a branded entrance animation on app launch.
  *
  * Three-phase animation sequence:
- *  1. Fade in (0–300ms): Icon scales 0.8→1.0 with opacity 0→1, orange background
+ *  1. Fade in (0–300ms): Icon scales 0.8→1.0 with opacity 0→1, IOIO red background
  *  2. Hold  (300–900ms): Wordmark fades in below icon (opacity 0→1, translateY 10→0)
  *  3. Reveal (900–1300ms): Overlay fades out + scales up slightly, revealing content beneath
  *
@@ -12,15 +12,11 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Animated, StyleSheet, View } from "react-native";
+import { Animated, Image, StyleSheet, Text, View } from "react-native";
 import * as SplashScreen from "expo-splash-screen";
 
-import ShelfIcon from "@/components/brand/shelf-icon";
-import ShelfWordmark from "@/components/brand/shelf-wordmark";
 import { useReducedMotion } from "@/lib/a11y";
-
-// ── Brand color ──────────────────────────────────────────────────────────────
-const SHELF_ORANGE = "#FF7809";
+import { ioioBrand } from "../../webapp/app/config/ioio-brand";
 
 // ── Timing (ms) ──────────────────────────────────────────────────────────────
 const PHASE1_DURATION = 300;
@@ -136,7 +132,7 @@ export default function AnimatedSplash({
         },
       ]}
       pointerEvents={isReady && introComplete ? "none" : "auto"}
-      accessibilityLabel="Loading Shelf"
+      accessibilityLabel="Loading IOIO Lab"
       accessibilityRole="progressbar"
     >
       <View style={styles.content}>
@@ -146,10 +142,10 @@ export default function AnimatedSplash({
             transform: [{ scale: iconScale }],
           }}
         >
-          <ShelfIcon
-            size={96}
-            iconBgColor="transparent"
-            iconShelfsColor="#FFFFFF"
+          <Image
+            accessibilityLabel="IOIO Lab logo"
+            source={require("../assets/images/ioio-app-icon.png")}
+            style={{ width: 96, height: 96, borderRadius: 20 }}
           />
         </Animated.View>
 
@@ -160,7 +156,7 @@ export default function AnimatedSplash({
             marginTop: 16,
           }}
         >
-          <ShelfWordmark width={110} color="#FFFFFF" />
+          <Text style={styles.wordmark}>IOIO Lab</Text>
         </Animated.View>
       </View>
     </Animated.View>
@@ -170,12 +166,17 @@ export default function AnimatedSplash({
 const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: SHELF_ORANGE,
+    backgroundColor: ioioBrand.DEFAULT,
     justifyContent: "center",
     alignItems: "center",
     zIndex: 999,
   },
   content: {
     alignItems: "center",
+  },
+  wordmark: {
+    color: "#FFFFFF",
+    fontSize: 24,
+    fontWeight: "700",
   },
 });

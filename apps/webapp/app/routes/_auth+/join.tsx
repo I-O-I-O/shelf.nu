@@ -224,6 +224,19 @@ export default function Join() {
             {intentNotice}
           </p>
         ) : null}
+        <p className="mb-5 text-sm text-gray-700">
+          Student accounts may be removed after 12 calendar months without
+          authenticated activity. We email a warning about one month before
+          removal. Sign in and use IOIO Lab to keep your account. Borrowing
+          approval follows a separate schedule.{" "}
+          <a
+            href="/student-account-privacy"
+            className="text-primary-700 underline"
+          >
+            Read the retention notice
+          </a>
+          .
+        </p>
         <Form ref={zo.ref} method="post" className="space-y-6" replace>
           <div className="flex flex-col gap-5 sm:flex-row">
             <Input
@@ -236,7 +249,7 @@ export default function Join() {
               type="text"
               autoComplete="given-name"
               disabled={disabled}
-              inputClassName="w-full rounded-xl shadow-none focus:border-red-600 focus:ring-2 focus:ring-red-600"
+              inputClassName="w-full rounded-xl shadow-none focus:border-primary-600 focus:ring-2 focus:ring-primary-600"
               error={zo.errors.firstName()?.message}
             />
             <Input
@@ -248,7 +261,7 @@ export default function Join() {
               type="text"
               autoComplete="family-name"
               disabled={disabled}
-              inputClassName="w-full rounded-xl shadow-none focus:border-red-600 focus:ring-2 focus:ring-red-600"
+              inputClassName="w-full rounded-xl shadow-none focus:border-primary-600 focus:ring-2 focus:ring-primary-600"
               error={zo.errors.lastName()?.message}
             />
           </div>
@@ -262,7 +275,7 @@ export default function Join() {
               type="email"
               autoComplete="email"
               disabled={disabled}
-              inputClassName="w-full rounded-xl shadow-none focus:border-red-600 focus:ring-2 focus:ring-red-600"
+              inputClassName="w-full rounded-xl shadow-none focus:border-primary-600 focus:ring-2 focus:ring-primary-600"
               error={zo.errors.email()?.message || data?.error.message}
             />
           </div>
@@ -275,7 +288,7 @@ export default function Join() {
             name={zo.fields.password()}
             autoComplete="new-password"
             disabled={disabled}
-            inputClassName="w-full rounded-xl shadow-none focus:border-red-600 focus:ring-2 focus:ring-red-600"
+            inputClassName="w-full rounded-xl shadow-none focus:border-primary-600 focus:ring-2 focus:ring-primary-600"
             error={
               getValidationErrors<typeof JoinFormSchema>(data?.error)?.password
                 ?.message || zo.errors.password()?.message
@@ -289,7 +302,7 @@ export default function Join() {
             name={zo.fields.confirmPassword()}
             autoComplete="new-password"
             disabled={disabled}
-            inputClassName="w-full rounded-xl shadow-none focus:border-red-600 focus:ring-2 focus:ring-red-600"
+            inputClassName="w-full rounded-xl shadow-none focus:border-primary-600 focus:ring-2 focus:ring-primary-600"
             error={
               getValidationErrors<typeof JoinFormSchema>(data?.error)
                 ?.confirmPassword?.message ||
@@ -315,7 +328,7 @@ export default function Join() {
             {"Already have an account? "}
             <Button
               variant="link"
-              className="font-semibold text-red-700 hover:text-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2"
+              className="font-semibold text-primary-700 hover:text-primary-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2"
               to={{
                 pathname: "/",
                 search: searchParams.toString(),

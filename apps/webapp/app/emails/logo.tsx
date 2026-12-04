@@ -1,4 +1,5 @@
 import { Img } from "@react-email/components";
+import { ioioBrand } from "~/config/ioio-brand";
 import { SERVER_URL } from "~/utils/env";
 
 export function LogoForEmail() {
@@ -7,7 +8,7 @@ export function LogoForEmail() {
       style={{
         margin: "0 auto",
         padding: "12px 20px",
-        backgroundColor: "#9f1239",
+        backgroundColor: ioioBrand.DEFAULT,
       }}
     >
       <Img

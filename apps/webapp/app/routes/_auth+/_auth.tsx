@@ -16,15 +16,15 @@ export default function App() {
   const { title, subHeading } = data;
 
   return (
-    <main className="min-h-screen bg-white text-gray-950">
-      <div className="mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-6 py-10">
+    <main className="min-h-screen overflow-x-clip bg-white text-gray-950 supports-[height:100dvh]:min-h-dvh">
+      <div className="mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-6 py-10 supports-[height:100dvh]:min-h-dvh">
         <Link
           to="/"
           reloadDocument
           aria-label="IOIO Lab home"
-          className="rounded-3xl focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-2"
+          className="rounded-3xl focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2"
         >
-          <div className="flex aspect-[316/129] w-72 max-w-full items-center justify-center overflow-hidden rounded-3xl bg-red-700 p-2 sm:w-80">
+          <div className="flex aspect-[316/129] w-72 max-w-full items-center justify-center overflow-hidden rounded-3xl bg-primary-600 p-2 sm:w-80">
             <img
               src="/static/images/ioio-logo-white.png"
               alt="IOIO Lab"

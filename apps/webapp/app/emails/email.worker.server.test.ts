@@ -51,6 +51,28 @@ describe("triggerEmail", () => {
       expect.objectContaining({ to: "user@example.com" })
     );
   });
+
+  it("sets the IOIO sender and only accepts the monitored laboratory reply address", async () => {
+    vi.stubEnv("IOIO_MONITORED_REPLY_TO", "IOIOLAB@proton.me");
+    vi.mocked(transporter.sendMail).mockClear();
+    try {
+      await triggerEmail({
+        ...basePayload,
+        to: "user@example.com",
+        from: "Private Staff <staff@example.org>",
+        replyTo: "staff@example.org",
+        communication: { kind: "personal" },
+      });
+      expect(transporter.sendMail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: { name: "IOIO Lab", address: "test@shelf.nu" },
+          replyTo: "ioiolab@proton.me",
+        })
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });
 
 it("creates branded HTML for text-only deliveries and sanitizes subject line breaks", async () => {
@@ -62,7 +84,7 @@ it("creates branded HTML for text-only deliveries and sanitizes subject line bre
   expect(transporter.sendMail).toHaveBeenLastCalledWith(
     expect.objectContaining({
       subject: "Lab notice Subject",
-      text: "Return information for <Alex>.",
+      text: expect.stringContaining("Return information for <Alex>."),
       html: expect.stringContaining("for &lt;Alex&gt;."),
     })
   );
@@ -107,7 +129,7 @@ describe("registerEmailWorkers", () => {
     const error = logged.mock.calls[0][0] as { additionalData: unknown };
     expect(JSON.stringify(error.additionalData)).not.toContain(token);
     expect(error.additionalData).toMatchObject({
-      payload: { to: "invitee@example.com", subject: "Invite" },
+      payload: { communication: "automatic", hasHtml: true },
     });
     logged.mockRestore();
   });

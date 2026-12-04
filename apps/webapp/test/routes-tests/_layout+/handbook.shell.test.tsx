@@ -57,7 +57,7 @@ describe("Handbook application shell", () => {
     ).toBeTruthy();
     expect(screen.getByText("Student desk")).toBeTruthy();
     const handbookLink = screen.getByRole("link", { name: "Handbook" });
-    expect(handbookLink.className).toContain("bg-red-700");
+    expect(handbookLink.className).toContain("bg-primary-600");
     expect(screen.queryByText("Review contributions")).toBeNull();
     expect(screen.queryByText("Inventory")).toBeNull();
     expect(screen.queryByText("Archive")).toBeNull();

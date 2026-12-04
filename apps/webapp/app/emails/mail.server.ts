@@ -2,18 +2,18 @@ import { ShelfError } from "~/utils/error";
 import { Logger } from "~/utils/logger";
 import { QueueNames, scheduler } from "~/utils/scheduler.server";
 import { triggerEmail } from "./email.worker.server";
-import { redactEmailPayloadForLog } from "./redact-email-payload";
+import { emailDeliveryMetadata } from "./redact-email-payload";
 import type { EmailPayloadType } from "./types";
 
 const label = "Email";
 export const sendEmail = (payload: EmailPayloadType) => {
   // attempt to send email, push to the queue if it fails
-  triggerEmail(payload).catch((cause) => {
+  triggerEmail(payload).catch(() => {
     Logger.error(
       new ShelfError({
-        cause,
+        cause: null,
         additionalData: {
-          payload: redactEmailPayloadForLog(payload),
+          payload: emailDeliveryMetadata(payload),
           queueName: QueueNames.emailQueue,
           action: "sendEmail",
         },
@@ -35,12 +35,12 @@ const addToQueue = async (payload: EmailPayloadType) => {
 
   try {
     await scheduler.send(QueueNames.emailQueue, payload, options);
-  } catch (cause) {
+  } catch {
     Logger.error(
       new ShelfError({
-        cause,
+        cause: null,
         additionalData: {
-          payload: redactEmailPayloadForLog(payload),
+          payload: emailDeliveryMetadata(payload),
           options,
           queueName: QueueNames.emailQueue,
           action: "addToQueue",

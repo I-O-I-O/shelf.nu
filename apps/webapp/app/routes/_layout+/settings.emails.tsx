@@ -177,7 +177,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
         success: true,
         preview: {
           subject: `You have been invited to ${currentOrganization.name}`,
-          html: await invitationTemplateString({
+          html: invitationTemplateString({
             token: "preview-only",
             extraMessage: "Welcome to IOIO Lab.",
             invite: {

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { handleActivationKeyPress } from "~/utils/keyboard";
 import type { InputProps } from "./input";
 import Input from "./input";
 import { EyeIcon, EyeOffIcon } from "../icons/library";
@@ -13,19 +12,19 @@ export default function PasswordInput(props: InputProps) {
   return (
     <div className="relative">
       <Input {...props} type={showPassword ? "text" : "password"} />
-      <span
-        className="absolute right-[14px] top-[35px] flex h-6 w-[20px] cursor-pointer flex-col items-end justify-center text-gray-500"
-        role="button"
-        tabIndex={-1}
+      <button
+        type="button"
+        className="absolute right-[14px] top-[35px] flex h-6 w-5 items-center justify-center rounded-sm text-gray-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-1"
+        aria-label={showPassword ? "Hide password" : "Show password"}
+        aria-pressed={showPassword}
         onClick={togglePasswordVisibility}
-        onKeyDown={handleActivationKeyPress(togglePasswordVisibility)}
       >
         {showPassword ? (
           <EyeOffIcon className="size-full" />
         ) : (
           <EyeIcon className="size-full" />
         )}
-      </span>
+      </button>
     </div>
   );
 }

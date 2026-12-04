@@ -66,6 +66,8 @@ model User {
   // Recorded debounced + fire-and-forget by requireMobileAuth, the chokepoint
   // every mobile API route passes through. Account-level adoption = orgs with a
   // recently-active member (join via UserOrganization). Null until first use.
+  ioioLastWebActiveAt DateTime?
+  ioioLastCompanionActiveAt DateTime?
   lastMobileActiveAt DateTime?
 
   // User datetime-formatting preferences. Nullable: null = not yet detected, so
@@ -3645,4 +3647,32 @@ enum ActivityAction {
   IOIO_HANDBOOK_ARTICLE_PUBLISHED
   IOIO_HANDBOOK_OBSERVATION_SUBMITTED
   IOIO_HANDBOOK_ARTICLE_DELETED
+}
+
+/// Records submission status without copying message content or email addresses.
+model IoioStaffMailSubmission {
+  id             String   @id
+  organizationId String
+  senderId       String
+  recipientId    String
+  test           Boolean
+  status         String
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, senderId, createdAt])
+}
+
+/// One warning per inactivity cycle and a durable handoff to Auth cleanup.
+model IoioInactivityCycle {
+  userId         String
+  baseline       DateTime
+  organizationId String
+  warningState   String   @default("pending")
+  warnedAt       DateTime?
+  removalState   String?
+  removedAt      DateTime?
+  updatedAt      DateTime @updatedAt
+
+  @@id([userId, baseline])
+  @@index([organizationId, removalState])
 }

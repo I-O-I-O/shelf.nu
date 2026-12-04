@@ -1,5 +1,5 @@
 import type { Currency } from "@prisma/client";
-import { Text, ProgressCircle } from "@tremor/react";
+import { Text, ProgressCircle, type Color } from "@tremor/react";
 import { ClientOnly } from "remix-utils/client-only";
 import { formatCurrency } from "~/utils/currency";
 import { DashboardEmptyState } from "./empty-state";
@@ -39,7 +39,7 @@ export default function InventoryValueChart({
                   <ProgressCircle
                     value={(valueKnownAssets / totalAssets) * 100}
                     size="xl"
-                    color="orange"
+                    color={"primary" as Color}
                     className="relative"
                   >
                     <span className="block text-center text-xs font-medium text-gray-600">

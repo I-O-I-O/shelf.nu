@@ -117,9 +117,9 @@ function NavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
           end={item.end}
           onClick={onNavigate}
           className={({ isActive }) =>
-            `flex items-center rounded-xl px-3 py-2.5 text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2 ${
+            `flex items-center rounded-xl px-3 py-2.5 text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2 ${
               isActive
-                ? "bg-red-700 text-white shadow-sm"
+                ? "bg-primary-600 text-white shadow-sm"
                 : "text-gray-700 hover:bg-red-50 hover:text-red-800"
             }`
           }
@@ -158,7 +158,7 @@ export function StudentBorrowListIndicator({
             ? `Borrow list (${items.length})`
             : "Open borrowing list"
         }
-        className={`relative inline-flex h-11 items-center justify-center gap-2 rounded-xl border bg-white text-sm font-bold text-gray-700 transition-[transform,background-color,border-color,box-shadow,color] duration-300 hover:border-red-200 hover:bg-red-50 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2 md:h-10 ${
+        className={`relative inline-flex h-11 items-center justify-center gap-2 rounded-xl border bg-white text-sm font-bold text-gray-700 transition-[transform,background-color,border-color,box-shadow,color] duration-300 hover:border-red-200 hover:bg-red-50 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2 md:h-10 ${
           showLabel ? "px-3" : "w-11 md:w-10"
         } ${
           justAdded
@@ -179,7 +179,7 @@ export function StudentBorrowListIndicator({
         </svg>
         {showLabel ? <span>Basket</span> : null}
         {items.length ? (
-          <span className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-red-700 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+          <span className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-primary-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
             {items.length}
           </span>
         ) : null}
@@ -257,7 +257,7 @@ export function StudentNotificationBell({
       label="Open notifications"
       title="Notifications"
       description={description}
-      triggerClassName="relative flex size-11 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-700 transition hover:border-red-200 hover:bg-red-50 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2 md:size-10"
+      triggerClassName="relative flex size-11 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-700 transition hover:border-red-200 hover:bg-red-50 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2 md:size-10"
       headerIcon={
         <Bell aria-hidden="true" className="size-4 shrink-0 text-red-700" />
       }
@@ -265,7 +265,7 @@ export function StudentNotificationBell({
         <>
           <Bell aria-hidden="true" className="size-5" />
           {unreadNotifications.length ? (
-            <span className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-red-700 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+            <span className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-primary-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
               {unreadNotifications.length > 99
                 ? "99+"
                 : unreadNotifications.length}
@@ -309,7 +309,7 @@ export function StudentNotificationBell({
                   }
                   setIsOpen(false);
                 }}
-                className={`block rounded-xl border px-3 py-2 transition hover:border-red-200 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-1 ${
+                className={`block rounded-xl border px-3 py-2 transition hover:border-red-200 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-1 ${
                   unreadNotifications.some(
                     (item) => item.id === notification.id
                   )
@@ -360,7 +360,7 @@ function StudentAccountControls({
       >
         <button
           type="submit"
-          className={`w-full rounded-xl border border-gray-200 px-3 py-2 text-left text-sm font-semibold text-gray-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2 ${
+          className={`w-full rounded-xl border border-gray-200 px-3 py-2 text-left text-sm font-semibold text-gray-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2 ${
             compact ? "min-h-11" : ""
           }`}
           aria-label="Log out of IOIO Lab Shelf"
@@ -414,7 +414,7 @@ function AnnualAccessBanner() {
       </div>
       <Link
         to="/ioio/settings/access-approval"
-        className="shrink-0 rounded-xl border border-red-700 bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-800 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2"
+        className="shrink-0 rounded-xl border border-primary-600 bg-primary-600 px-3 py-2 text-xs font-bold text-white hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2"
       >
         {pending
           ? "View approval status"
@@ -560,7 +560,7 @@ function AnnualAccessStatusNotice() {
           <button
             type="submit"
             disabled={fetcher.state !== "idle"}
-            className="inline-flex h-10 items-center justify-center rounded-xl bg-red-700 px-4 text-sm font-bold text-white transition hover:bg-red-800 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2 disabled:opacity-60"
+            className="inline-flex h-10 items-center justify-center rounded-xl bg-primary-600 px-4 text-sm font-bold text-white transition hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2 disabled:opacity-60"
           >
             {fetcher.state !== "idle" ? "Continuing…" : "Continue"}
           </button>
@@ -586,7 +586,7 @@ function StudentShellContent() {
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-56 flex-col border-r border-red-100 bg-white p-4 md:flex">
         <Link
           to="/ioio"
-          className="flex justify-center rounded-2xl bg-red-800 px-3 py-4 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2"
+          className="flex justify-center rounded-2xl bg-primary-700 px-3 py-4 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2"
           aria-label="IOIO Lab home"
         >
           <Ioiologo />

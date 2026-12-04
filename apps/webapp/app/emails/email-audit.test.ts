@@ -6,6 +6,8 @@ import { assetAlertEmailHtmlString } from "~/modules/asset-reminder/emails";
 import { EMAIL_TEMPLATE_DEFINITIONS } from "~/modules/email-templates/definitions";
 import { sampleEmailValues } from "~/modules/email-templates/samples";
 import { renderWorkspaceEmail } from "~/modules/email-templates/service.server";
+import { renderStaffMessage } from "~/modules/ioio-communication/personal";
+import { renderInactivityWarning } from "~/modules/ioio-lifecycle/warning";
 import {
   newOwnerEmailText,
   previousOwnerEmailText,
@@ -18,7 +20,11 @@ import { invitationTemplateString } from "./invite-template";
 import { lowStockAlertHtml } from "./low-stock-alert";
 import { lowStockRecoveredHtml } from "./low-stock-recovered";
 import { sendEmail } from "./mail.server";
-import { escapeEmailHtml, renderEmailMessage } from "./message";
+import {
+  escapeEmailHtml,
+  finalizeEmailMessage,
+  renderEmailMessage,
+} from "./message";
 import { passwordResetHtmlEmail } from "./password-reset";
 import { roleChangeTemplateString } from "./role-change-template";
 import { sendAuditTrialEndsSoonEmail } from "./stripe/audit-trial-ends-soon";
@@ -31,6 +37,7 @@ import { sendSubscriptionGrantedEmail } from "./stripe/subscription-granted";
 import { sendTrialEndsSoonEmail } from "./stripe/trial-ends-soon";
 import { sendUnpaidInvoiceUserEmail } from "./stripe/unpaid-invoice";
 import { sendTeamTrialWelcomeEmail } from "./stripe/welcome-to-trial";
+import { authEmailTypes, renderSupabaseAuthEmail } from "./supabase-auth";
 
 // why: capture real template output without handing any message to SMTP.
 vi.mock("./mail.server", () => ({ sendEmail: vi.fn() }));
@@ -273,21 +280,43 @@ it("renders and inventories every workspace template and representative fixed me
     })
   );
 
-  for (const [title, trigger] of [
-    ["Verify your email", "Public registration awaits verification."],
-    ["Your sign-in code", "An eligible user asks Supabase for a login OTP."],
-  ]) {
+  for (const flow of Object.keys(
+    authEmailTypes
+  ) as (keyof typeof authEmailTypes)[]) {
+    const message = renderSupabaseAuthEmail(flow, origin, true);
     fixed(
-      title,
-      "Authentication",
-      trigger,
-      "Address verified by the Auth flow.",
-      "Illustrative only. Deployed Supabase Auth controls the real subject, markup and SMTP.",
-      "Supabase URL, email, confirmation link or token as configured.",
-      "Your one-time code is 000000. This is a sample and cannot be used to sign in.",
-      true
+      message.subject,
+      "Supabase Auth",
+      flow,
+      "Account holder",
+      "Proposed self-hosted template with synthetic values.",
+      "One-time code or confirmation URL",
+      message.html
     );
   }
+  fixed(
+    "Personal staff message",
+    "Staff communication",
+    "Staff confirm an individual send.",
+    "Selected student",
+    "Requires a confirmed monitored lab mailbox.",
+    "First name, subject and message",
+    renderStaffMessage({
+      subject: "A message for {{firstName}}",
+      body: "Hi {{firstName}},\n\nPlease pick up your project materials on Friday.",
+      firstName: "Alex",
+      origin,
+    }).html
+  );
+  fixed(
+    "Inactivity warning",
+    "Account lifecycle",
+    "Account enters its warning window.",
+    "Eligible student",
+    "Requires explicit lifecycle activation.",
+    "Scheduled removal date",
+    renderInactivityWarning(new Date("2030-01-31T12:00:00Z"), origin).html
+  );
   for (const [title, trigger, recipients, conditions, variables, body] of [
     [
       "Ownership received",
@@ -610,7 +639,18 @@ it("renders and inventories every workspace template and representative fixed me
   if (output) await mkdir(output, { recursive: true });
   const rows: string[] = [];
   for (const [index, entry] of items.entries()) {
-    const html = await entry.html;
+    const raw = await entry.html;
+    const html =
+      raw.includes("This message was sent personally") ||
+      raw.includes("includes a personal message from IOIO Lab Staff")
+        ? raw
+        : finalizeEmailMessage({
+            subject: entry.title,
+            text: "",
+            html: raw,
+            origin,
+          }).html;
+    expect(html).not.toContain("support@example.invalid");
     expect(html).toMatch(/<html[\s>]/i);
     const file = `${index + 1}-${entry.title
       .toLowerCase()
@@ -640,7 +680,7 @@ it("renders and inventories every workspace template and representative fixed me
   if (output) {
     await writeFile(
       join(output, "index.html"),
-      `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>IOIO Lab email inventory</title><style>body{font:15px/1.5 system-ui,sans-serif;color:#252124;margin:32px auto;padding:0 16px;max-width:1280px}table{border-collapse:collapse;min-width:880px}td,th{padding:10px;text-align:left;vertical-align:top;border-bottom:1px solid #ddd}a{color:#9f1239}.scroll{overflow:auto}</style><h1>IOIO Lab email inventory and previews</h1><p>Open any notification to see its synthetic example. Workspace messages use the delivery renderer. Fixed templates are rendered from application code where available. Rows marked representative or illustrative show sample content. Auth provider templates require an isolated delivery test.</p><div class="scroll"><table><thead><tr><th>Notification and preview</th><th>Category</th><th>Trigger</th><th>Recipients</th><th>Delivery conditions</th><th>Variables or content</th></tr></thead><tbody>${rows.join(
+      `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>IOIO Lab email inventory</title><style>body{font:15px/1.5 system-ui,sans-serif;color:#252124;margin:32px auto;padding:0 16px;max-width:1280px}table{border-collapse:collapse;min-width:880px}td,th{padding:10px;text-align:left;vertical-align:top;border-bottom:1px solid #ddd}a{color:#990020}.scroll{overflow:auto}</style><h1>IOIO Lab email inventory and previews</h1><p>Open any notification to see its synthetic example. Workspace messages use the delivery renderer. Fixed templates are rendered from application code where available. Rows marked representative or illustrative show sample content. Auth provider templates require an isolated delivery test.</p><div class="scroll"><table><thead><tr><th>Notification and preview</th><th>Category</th><th>Trigger</th><th>Recipients</th><th>Delivery conditions</th><th>Variables or content</th></tr></thead><tbody>${rows.join(
         ""
       )}</tbody></table></div></html>`
     );

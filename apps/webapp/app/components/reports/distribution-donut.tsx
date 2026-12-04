@@ -9,7 +9,7 @@
  */
 
 import { useState } from "react";
-import { DonutChart } from "@tremor/react";
+import { DonutChart, type Color } from "@tremor/react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { ClientOnly } from "remix-utils/client-only";
 
@@ -42,8 +42,8 @@ export interface DistributionDonutProps {
  * Color palette for distribution charts.
  * Uses a harmonious progression from warm to cool colors.
  */
-const DISTRIBUTION_COLORS = [
-  "orange", // Primary (Shelf brand)
+const DISTRIBUTION_COLORS: Color[] = [
+  "primary" as Color, // Custom Tailwind color from the IOIO palette.
   "blue", // Secondary
   "emerald", // Tertiary
   "violet", // Quaternary
@@ -231,7 +231,7 @@ export function DistributionDonut({
  */
 function getColorValue(colorName: string): string {
   const colorMap: Record<string, string> = {
-    orange: "#f97316",
+    primary: "#E4032E",
     blue: "#3b82f6",
     emerald: "#10b981",
     violet: "#8b5cf6",

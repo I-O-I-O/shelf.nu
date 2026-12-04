@@ -2,10 +2,12 @@ import { transporter } from "~/emails/transporter.server";
 import { ShelfError } from "~/utils/error";
 import { Logger } from "~/utils/logger";
 import { QueueNames, scheduler } from "~/utils/scheduler.server";
-import { cleanEmailSubject, renderEmailMessage } from "./message";
-import { redactEmailPayloadForLog } from "./redact-email-payload";
+import { finalizeEmailMessage } from "./message";
+import { emailDeliveryMetadata } from "./redact-email-payload";
+import { monitoredReplyAddress } from "./reply-policy.server";
+export { monitoredReplyAddress } from "./reply-policy.server";
 import type { EmailPayloadType } from "./types";
-import { SERVER_URL, SMTP_FROM, SUPPORT_EMAIL } from "../utils/env";
+import { SERVER_URL, SMTP_FROM } from "../utils/env";
 
 /** Domain used for soft-deleted user email addresses */
 export const SOFT_DELETED_EMAIL_DOMAIN = "@deleted.shelf.nu";
@@ -53,7 +55,7 @@ export const registerEmailWorkers = async () => {
               cause,
               message: "Email permanently failed after exhausting all retries",
               additionalData: {
-                payload: redactEmailPayloadForLog(job.data),
+                payload: emailDeliveryMetadata(job.data),
                 retryCount: job.retrycount,
                 retryLimit: job.retrylimit,
               },
@@ -75,6 +77,7 @@ export const triggerEmail = async ({
   html,
   from,
   replyTo,
+  communication = { kind: "automatic" },
 }: EmailPayloadType) => {
   if (to.trim().toLowerCase().endsWith(SOFT_DELETED_EMAIL_DOMAIN)) {
     Logger.warn("Skipping email to a soft-deleted account.");
@@ -82,22 +85,34 @@ export const triggerEmail = async ({
   }
 
   try {
-    // send mail with defined transport object
-    await transporter.sendMail({
-      from: from || SMTP_FROM || `"IOIO Lab" <hello@example.com>`, // sender address
-      replyTo: replyTo || SUPPORT_EMAIL, // reply to
-      to, // list of receivers
-      subject: cleanEmailSubject(subject), // Subject line
-      text, // plain text body
-      html:
-        html ||
-        renderEmailMessage({
-          subject,
-          body: text,
-          origin: SERVER_URL,
-          contact: SUPPORT_EMAIL,
-        }).html, // html body
+    const sender = SMTP_FROM;
+    const address = sender?.match(/<([^<>]+)>$/u)?.[1] ?? sender;
+    if (
+      !address ||
+      !/^[^\s<>@,]+@[^\s<>@,]+\.[^\s<>@,]+$/u.test(address) ||
+      address.endsWith(".invalid")
+    )
+      throw new Error("Missing verified SMTP sender");
+    const monitored = monitoredReplyAddress();
+    const needsReply =
+      communication.kind === "personal" ||
+      (communication.kind === "automatic-with-note" && communication.replies);
+    if (needsReply && !monitored)
+      throw new Error("Monitored reply mailbox is disabled");
+    const rendered = finalizeEmailMessage({
+      subject,
+      text,
+      html,
+      origin: SERVER_URL,
+      communication,
     });
+    const result = await transporter.sendMail({
+      ...rendered,
+      from: { name: "IOIO Lab", address },
+      replyTo: needsReply ? monitored : undefined,
+      to,
+    });
+    if (result?.rejected?.length) throw new Error("SMTP rejected recipient");
   } catch (cause) {
     const smtpError = cause as {
       code?: unknown;
@@ -116,13 +131,14 @@ export const triggerEmail = async ({
           typeof smtpError?.responseCode === "number"
             ? smtpError.responseCode
             : undefined,
-        payload: redactEmailPayloadForLog({
+        payload: emailDeliveryMetadata({
           to,
           subject,
           text,
           html,
           from,
           replyTo,
+          communication,
         }),
       },
       label: "Email",

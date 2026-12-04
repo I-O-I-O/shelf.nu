@@ -76,7 +76,11 @@ vi.mock("~/emails/mail.server", () => ({ sendEmail: vi.fn() }));
 
 // why: rendering the HTML email is unrelated to who the invite is for
 vi.mock("~/emails/invite-template", () => ({
-  invitationTemplateString: vi.fn().mockResolvedValue("<html></html>"),
+  renderInvitationEmail: vi.fn().mockReturnValue({
+    subject: "Invitation",
+    text: "Accept the invite",
+    html: "<html></html>",
+  }),
 }));
 
 const ssoMock = vi.hoisted(() => ({

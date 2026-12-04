@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import type { BOOKING_INCLUDE_FOR_EMAIL } from "~/modules/booking/constants";
+import type { EmailCommunication } from "./message";
 
 export type BookingForEmail = Prisma.BookingGetPayload<{
   include: typeof BOOKING_INCLUDE_FOR_EMAIL;
@@ -17,6 +18,8 @@ export type EmailPayloadType = {
 
   /** HTML content of email */
   html?: string;
+
+  communication?: EmailCommunication;
 
   /** Override the default sender */
   from?: string;

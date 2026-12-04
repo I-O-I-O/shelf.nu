@@ -11,19 +11,17 @@ import {
   type StatusTone,
 } from "@shelf/labels";
 
+import { ioioBrand } from "../../webapp/app/config/ioio-brand";
+
 // ────────────────────────────── Light palette ──────────────────────────────
 
 export const lightColors = {
-  // Brand — Shelf orange
-  primary: "#EF6820",
-  primaryLight: "#F38744",
-  primaryBg: "#FEF6EE",
+  // IOIO Lab brand
+  primary: ioioBrand.DEFAULT,
+  primaryLight: ioioBrand[400],
+  primaryBg: ioioBrand[50],
   primaryForeground: "#FFFFFF",
-  // Accessible orange for ORANGE TEXT on light surfaces. `primary` itself
-  // is only ~3.1:1 on white (fine for icons/large graphics, fails the
-  // 4.5:1 bar for body text), so small brand-tinted labels must use this
-  // deeper shade instead. WCAG AA 5.4:1 on white.
-  primaryText: "#B54708",
+  primaryText: ioioBrand[800],
 
   // Neutrals — Gray scale from webapp
   white: "#FFFFFF",
@@ -101,14 +99,14 @@ export type Colors = { [K in keyof typeof lightColors]: string };
 // ────────────────────────────── Dark palette ───────────────────────────────
 
 export const darkColors: Colors = {
-  // Brand — slightly brighter orange for dark backgrounds
-  primary: "#FF8C42",
-  primaryLight: "#FFA566",
-  primaryBg: "#2A1B0E",
+  // Brand — lighter official red for dark backgrounds
+  primary: ioioBrand[300],
+  primaryLight: ioioBrand[200],
+  primaryBg: "#32131D",
   primaryForeground: "#FFFFFF",
-  // Brand orange is already legible as text on the dark surfaces
+  // This primary shade is legible as text on the dark surfaces
   // (~7:1 on #161B22), so the text token matches `primary` here.
-  primaryText: "#FF8C42",
+  primaryText: ioioBrand[300],
 
   // Neutrals — GitHub-style dark palette
   white: "#161B22", // "white" becomes the card/surface color in dark mode

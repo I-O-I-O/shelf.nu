@@ -1,19 +1,8 @@
-import {
-  Button,
-  Html,
-  Text,
-  Head,
-  render,
-  Container,
-  Section,
-} from "@react-email/components";
-import { config } from "~/config/shelf.config";
 import type { InviteWithInviterAndOrg } from "~/modules/invite/types";
-import { SERVER_URL, SUPPORT_EMAIL } from "~/utils/env";
+import { SERVER_URL } from "~/utils/env";
 import { resolveUserDisplayName } from "~/utils/user";
-import { CustomEmailFooter } from "./components/custom-footer";
-import { LogoForEmail } from "./logo";
-import { styles } from "./styles";
+import { renderEmailMessage } from "./message";
+import { staffNoteCommunication } from "./reply-policy.server";
 
 interface Props {
   invite: Pick<InviteWithInviterAndOrg, "id" | "inviteeEmail" | "inviter"> & {
@@ -26,113 +15,28 @@ interface Props {
   extraMessage?: string | null;
 }
 
-export function InvitationEmailTemplate({
-  invite,
-  token,
-  extraMessage,
-}: Props) {
-  const { emailPrimaryColor } = config;
-  return (
-    <Html>
-      <Head>
-        <title>Invitation to join IOIO Lab</title>
-      </Head>
-
-      <Container
-        style={{ padding: "32px 16px", maxWidth: "600px", margin: "0 auto" }}
-      >
-        <LogoForEmail />
-
-        <div style={{ paddingTop: "8px" }}>
-          <Text style={{ marginBottom: "24px", ...styles.p }}>
-            Hello,
-            <br />
-            {resolveUserDisplayName(invite.inviter)} invites you to join IOIO
-            Lab as a member of {invite.organization.name}
-            's workspace. Click the link to accept the invite:
-          </Text>
-
-          {extraMessage ? (
-            <Section
-              style={{
-                padding: "16px",
-                borderRadius: "8px",
-                border: "1px solid #E5E7EB",
-                backgroundColor: "#F9FAFB",
-                marginBottom: "24px",
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: "14px",
-                  fontWeight: "600",
-                  color: "#6B7280",
-                  margin: "0 0 8px 0",
-                }}
-              >
-                Message from {resolveUserDisplayName(invite.inviter)}:
-              </Text>
-
-              <Text
-                style={{
-                  fontSize: "15px",
-                  color: "#111827",
-                  margin: "0px",
-                  whiteSpace: "pre-wrap",
-                  lineHeight: "1.5",
-                }}
-              >
-                {extraMessage}
-              </Text>
-            </Section>
-          ) : null}
-
-          <Button
-            href={`${SERVER_URL}/accept-invite/${invite.id}?token=${token}`}
-            style={{ ...styles.button, textAlign: "center" }}
-          >
-            Accept the invite
-          </Button>
-          <Text style={{ ...styles.p, marginBottom: "24px" }}>
-            Once you’re done setting up your account, you'll be able to access
-            the workspace. If you need help, contact {SUPPORT_EMAIL}.
-          </Text>
-
-          <Text style={{ marginBottom: "32px", ...styles.p }}>
-            Thanks, <br />
-            IOIO Lab Staff
-          </Text>
-
-          <CustomEmailFooter
-            footerText={invite.organization.customEmailFooter}
-          />
-
-          <Text style={{ fontSize: "14px", color: "#344054" }}>
-            This is an automatic email sent by IOIO Lab to{" "}
-            <span style={{ color: emailPrimaryColor }}>
-              {invite.inviteeEmail}
-            </span>
-            .
-          </Text>
-        </div>
-      </Container>
-    </Html>
-  );
+export function renderInvitationEmail({ invite, token, extraMessage }: Props) {
+  const author = resolveUserDisplayName(invite.inviter);
+  const communication = extraMessage
+    ? staffNoteCommunication(author, extraMessage)
+    : { kind: "automatic" as const };
+  return {
+    communication,
+    ...renderEmailMessage({
+      origin: SERVER_URL,
+      subject: `Invitation to join ${invite.organization.name}`,
+      body: `${author} invites you to join the ${invite.organization.name} workspace. Accept the invitation to set up your account.`,
+      footer: invite.organization.customEmailFooter,
+      action: {
+        label: "Accept the invite",
+        url: `${SERVER_URL}/accept-invite/${encodeURIComponent(
+          invite.id
+        )}?token=${encodeURIComponent(token)}`,
+      },
+      communication,
+    }),
+  };
 }
 
-/*
- *The HTML content of an email will be accessed by a server file to send email,
-  we cannot import a TSX component in a server file so we are exporting TSX converted to HTML string using render function by react-email.
- */
-export const invitationTemplateString = ({
-  token,
-  invite,
-  extraMessage,
-}: Props) =>
-  render(
-    <InvitationEmailTemplate
-      token={token}
-      invite={invite}
-      extraMessage={extraMessage}
-    />
-  );
+export const invitationTemplateString = (props: Props) =>
+  renderInvitationEmail(props).html;

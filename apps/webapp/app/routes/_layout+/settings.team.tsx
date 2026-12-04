@@ -26,7 +26,7 @@ export const loader = async ({ request, context }: LoaderFunctionArgs) => {
   const authSession = context.getSession();
   const { userId } = authSession;
   try {
-    const { currentOrganization } = await requirePermission({
+    const { currentOrganization, role } = await requirePermission({
       userId,
       request,
       entity: PermissionEntity.teamMember,
@@ -79,6 +79,7 @@ export const loader = async ({ request, context }: LoaderFunctionArgs) => {
     return payload({
       isPersonalOrg,
       orgName: currentOrganization.name,
+      canManageStudents: role === "ADMIN" || role === "OWNER",
       upgradeCtaTo: upgradeCta.to,
       upgradeCtaLabel: upgradeCta.label,
       upgradeBannerCollapsed: !!userPrefsCookie.teamUpgradeBannerCollapsed,
@@ -92,6 +93,7 @@ export const loader = async ({ request, context }: LoaderFunctionArgs) => {
 export default function TeamSettings() {
   const {
     isPersonalOrg,
+    canManageStudents,
     orgName,
     upgradeCtaTo,
     upgradeCtaLabel,
@@ -103,6 +105,12 @@ export default function TeamSettings() {
       ? [
           { to: "users", content: "Users" },
           { to: "invites", content: "Invites" },
+          ...(canManageStudents
+            ? [
+                { to: "communication", content: "Student email" },
+                { to: "inactivity", content: "Inactivity" },
+              ]
+            : []),
         ]
       : []),
     { to: "nrm", content: "Non-registered members" },

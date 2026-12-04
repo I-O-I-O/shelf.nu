@@ -1,3 +1,33 @@
+import { ioioBrand } from "../config/ioio-brand";
+
+export type EmailCommunication =
+  | { kind: "automatic" }
+  | {
+      kind: "automatic-with-note";
+      note: { author: string; body: string };
+      replies?: boolean;
+    }
+  | { kind: "personal" };
+
+export function communicationFooter(communication: EmailCommunication) {
+  switch (communication.kind) {
+    case "personal":
+      return "This message was sent personally by a member of IOIO Lab Staff. You may reply directly to this email.";
+    case "automatic-with-note":
+      return communication.replies
+        ? "This notification was automatically generated and includes a personal message from IOIO Lab Staff. You may reply to the monitored laboratory mailbox."
+        : "This notification was automatically generated and includes a personal message from IOIO Lab Staff. Please do not reply directly to this notification.";
+    case "automatic":
+      return "This is an automatically generated email from IOIO Lab. Please do not reply to this message.";
+  }
+}
+
+export function removePlaceholderContact(value: string) {
+  return value
+    .replace(/^[ \t]*Contact:[ \t]*support@example\.invalid[ \t]*$/gimu, "")
+    .replace(/support@example\.invalid/giu, "");
+}
+
 const entities: Record<string, string> = {
   "&": "&amp;",
   "<": "&lt;",
@@ -34,9 +64,9 @@ function formatMessageText(value: string) {
       const url = index % 2 ? httpUrl(part) : null;
       const label = escapeEmailHtml(part).replace(/\r?\n/gu, "<br>");
       return url
-        ? `<a href="${escapeEmailHtml(
-            url
-          )}" style="color:#9f1239;word-break:break-word">${label}</a>`
+        ? `<a href="${escapeEmailHtml(url)}" style="color:${
+            ioioBrand[800]
+          };word-break:break-word">${label}</a>`
         : label;
     })
     .join("");
@@ -48,7 +78,7 @@ export function renderEmailMessage({
   body,
   origin,
   footer,
-  contact,
+  communication = { kind: "automatic" },
   action,
   details,
 }: {
@@ -56,7 +86,7 @@ export function renderEmailMessage({
   body: string;
   origin: string;
   footer?: string | null;
-  contact?: string | null;
+  communication?: EmailCommunication;
   action?: { url: string; label: string };
   details?: readonly string[];
 }) {
@@ -65,7 +95,13 @@ export function renderEmailMessage({
   const actionUrl = action && httpUrl(action.url);
   const message = body.trim();
   const context = details?.filter(Boolean).join("\n") ?? "";
-  const signature = [footer?.trim(), contact ? `Contact: ${contact}` : ""]
+  const notice = communicationFooter(communication);
+  const note =
+    communication.kind === "automatic-with-note" ? communication.note : null;
+  const signature = [
+    footer ? removePlaceholderContact(footer).trim() : "",
+    notice,
+  ]
     .filter(Boolean)
     .join("\n");
   const paragraphs = message
@@ -78,6 +114,7 @@ export function renderEmailMessage({
   const text = [
     message,
     context,
+    note ? `Message from ${note.author} (IOIO Lab Staff):\n${note.body}` : "",
     actionUrl ? `${action?.label}: ${actionUrl}` : "",
     signature,
   ]
@@ -90,7 +127,9 @@ export function renderEmailMessage({
 <body style="margin:0;padding:0;background:#f8f7f6;color:#242124;font:16px/1.55 Arial,Helvetica,sans-serif">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:20px 12px">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fff;border:1px solid #e8e3e3">
-<tr><td style="padding:20px 24px;background:#9f1239;color:#fff;font-size:20px;font-weight:bold">${
+<tr><td style="padding:20px 24px;background:${
+    ioioBrand.DEFAULT
+  };color:#fff;font-size:20px;font-weight:bold">${
     logo
       ? `<img src="${escapeEmailHtml(
           logo
@@ -100,6 +139,17 @@ export function renderEmailMessage({
 <tr><td style="padding:24px;overflow-wrap:anywhere;word-break:break-word"><h1 style="font-size:23px;line-height:1.28;margin:0 0 20px">${escapeEmailHtml(
     cleanSubject
   )}</h1>${paragraphs}
+${
+  note
+    ? `<div style="background:${
+        ioioBrand[50]
+      };padding:14px;margin-bottom:16px"><strong>Message from ${escapeEmailHtml(
+        note.author
+      )} (IOIO Lab Staff)</strong><p style="margin-bottom:0">${formatMessageText(
+        note.body
+      )}</p></div>`
+    : ""
+}
 ${
   context
     ? `<p style="margin:0 0 20px;padding:12px;background:#f8f7f6">${formatMessageText(
@@ -111,7 +161,9 @@ ${
   actionUrl
     ? `<p style="margin:0 0 10px"><a href="${escapeEmailHtml(
         actionUrl
-      )}" style="display:inline-block;background:#9f1239;color:#fff;padding:11px 16px;border-radius:4px;text-decoration:none;font-weight:bold">${escapeEmailHtml(
+      )}" style="display:inline-block;background:${
+        ioioBrand.DEFAULT
+      };color:#fff;padding:11px 16px;border-radius:4px;text-decoration:none;font-weight:bold">${escapeEmailHtml(
         action?.label ?? ""
       )}</a></p>`
     : ""
@@ -120,5 +172,42 @@ ${
     signature ? `<br>${formatMessageText(signature)}` : ""
   }</td></tr></table>
 </td></tr></table></body></html>`;
-  return { subject: cleanSubject, text, html };
+  return {
+    subject: removePlaceholderContact(cleanSubject),
+    text: removePlaceholderContact(text),
+    html: removePlaceholderContact(html),
+  };
+}
+
+/** Apply the shared communication notice to a prepared legacy body as well. */
+export function finalizeEmailMessage({
+  subject,
+  text,
+  html,
+  origin,
+  communication = { kind: "automatic" },
+}: {
+  subject: string;
+  text: string;
+  html?: string;
+  origin: string;
+  communication?: EmailCommunication;
+}) {
+  if (!html)
+    return renderEmailMessage({ subject, body: text, origin, communication });
+  const notice = communicationFooter(communication);
+  return {
+    subject: removePlaceholderContact(cleanEmailSubject(subject)),
+    text: removePlaceholderContact(
+      text.includes(notice) ? text : `${text.trim()}\n\n${notice}`
+    ),
+    html: removePlaceholderContact(
+      html.includes(notice)
+        ? html
+        : html.replace(
+            /(<\/body>|<\/html>|$)/iu,
+            `<p style="margin:16px;color:#555;font-size:13px">${notice}</p>$1`
+          )
+    ),
+  };
 }

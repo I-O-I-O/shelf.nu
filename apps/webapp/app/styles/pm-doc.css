@@ -61,7 +61,7 @@
 }
 
 .pm-doc a:hover {
-  color: #ef6820;
+  color: theme("colors.primary.700");
 }
 
 .pm-doc hr {

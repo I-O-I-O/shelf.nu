@@ -57,3 +57,12 @@ export function redactEmailPayloadForLog(
     }),
   };
 }
+
+// SMTP failures can involve passwords, auth links, or private staff messages.
+// Log delivery metadata only at operational call sites.
+export function emailDeliveryMetadata(payload: EmailPayloadType) {
+  return {
+    communication: payload.communication?.kind ?? "automatic",
+    hasHtml: Boolean(payload.html),
+  };
+}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
+  Image,
   TextInput,
   TouchableOpacity,
   KeyboardAvoidingView,
@@ -26,8 +27,6 @@ import {
   subscribeToServerChange,
 } from "@/lib/server";
 import ConnectServerSheet from "@/components/connect-server-sheet";
-import ShelfIcon from "@/components/brand/shelf-icon";
-import ShelfWordmark from "@/components/brand/shelf-wordmark";
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
@@ -256,9 +255,22 @@ export default function LoginScreen() {
         >
           {/* ── Brand Section ─────────────────────────────────────── */}
           <View style={styles.brand}>
-            <ShelfIcon size={72} />
+            <Image
+              accessibilityLabel="IOIO Lab logo"
+              source={require("../../assets/images/ioio-app-icon.png")}
+              style={{ width: 72, height: 72, borderRadius: 16 }}
+            />
             <View style={styles.wordmarkWrap}>
-              <ShelfWordmark width={100} color={colors.foreground} />
+              <Text
+                accessibilityLabel="IOIO Lab"
+                style={{
+                  color: colors.foreground,
+                  fontSize: 24,
+                  fontWeight: "700",
+                }}
+              >
+                IOIO Lab
+              </Text>
             </View>
             {/* Only for a non-cloud server: on Shelf Cloud the chip would be
                 noise on every user's login screen. It is also the only place a

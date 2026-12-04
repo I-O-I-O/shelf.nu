@@ -1,10 +1,10 @@
 {
   "expo": {
-    "name": "Shelf",
+    "name": "IOIO Lab",
     "slug": "shelf-companion",
     "version": "1.5.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/ioio-app-icon.png",
     "scheme": "shelf",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -13,15 +13,15 @@
       "bundleIdentifier": "com.shelf.companion",
       "associatedDomains": ["applinks:app.shelf.nu"],
       "infoPlist": {
-        "NSCameraUsageDescription": "Shelf needs camera access to scan QR codes and barcodes on your assets.",
-        "NSPhotoLibraryUsageDescription": "Shelf needs photo library access so you can attach photos to assets and audits.",
-        "NSLocationWhenInUseUsageDescription": "Shelf records where assets were scanned so your team can see each item's last known location."
+        "NSCameraUsageDescription": "IOIO Lab needs camera access to scan QR codes and barcodes on your equipment.",
+        "NSPhotoLibraryUsageDescription": "IOIO Lab needs photo library access so you can attach photos to equipment and audits.",
+        "NSLocationWhenInUseUsageDescription": "IOIO Lab records where equipment was scanned so Staff can see each item's last known location."
       }
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#FF7809"
+        "foregroundImage": "./assets/images/ioio-app-icon.png",
+        "backgroundColor": "#E4032E"
       },
       "package": "com.shelf.companion",
       "allowBackup": false,
@@ -73,15 +73,15 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FF7809",
-          "image": "./assets/images/splash-icon.png",
+          "backgroundColor": "#E4032E",
+          "image": "./assets/images/ioio-logo-white.png",
           "imageWidth": 200
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Shelf needs camera access to scan QR codes and barcodes on your assets.",
+          "cameraPermission": "IOIO Lab needs camera access to scan QR codes and barcodes on your equipment.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }

@@ -24,12 +24,13 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts";
+import { ioioBrand } from "~/config/ioio-brand";
 
 import type { ChartSeries } from "~/modules/reports/types";
 
 /** Color palette for multi-series charts */
 const SERIES_COLORS = [
-  "#EF6820", // primary-500 (Shelf orange)
+  ioioBrand.DEFAULT, // primary-500
   "#22c55e", // green-500
   "#3b82f6", // blue-500
   "#a855f7", // purple-500
