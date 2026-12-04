@@ -1,4 +1,7 @@
 /** Add UTC calendar months, clamping to the last day of the target month. */
+export const INACTIVITY_WARNING_MONTHS = 23;
+export const INACTIVITY_REMOVAL_MONTHS = 24;
+
 export function addCalendarMonths(date: Date, months: number) {
   const result = new Date(date);
   const day = result.getUTCDate();
@@ -28,8 +31,8 @@ export function inactivityDates({
       ...activity.flatMap((date) => (date ? [date.getTime()] : []))
     )
   );
-  const threshold = addCalendarMonths(baseline, 12);
-  const warnAt = addCalendarMonths(baseline, 11);
+  const threshold = addCalendarMonths(baseline, INACTIVITY_REMOVAL_MONTHS);
+  const warnAt = addCalendarMonths(baseline, INACTIVITY_WARNING_MONTHS);
   const removeAt = new Date(
     Math.max(
       threshold.getTime(),

@@ -11,14 +11,18 @@ export default function StudentAccountPrivacy() {
         IOIO Lab student account retention
       </h1>
       <p>
-        IOIO Lab may remove student accounts after 12 calendar months without
+        IOIO Lab may remove student accounts after 24 calendar months without
         authenticated activity. Signing in or using the website or companion app
-        while signed in counts as activity.
+        while signed in counts as activity. For accounts without complete
+        historical activity data, the period starts from the latest of account
+        creation, verified activity, and the date reliable activity tracking
+        began.
       </p>
       <p>
-        We email a warning about one month in advance. Sign in and use IOIO Lab
-        before the date in the warning to keep the account. Open loans,
-        reservations, and custody must be resolved first.
+        We email a warning at approximately 23 months of inactivity, at least
+        one month before scheduled removal. Sign in and use IOIO Lab before the
+        date in the warning to keep the account. Open loans, reservations, and
+        custody must be resolved first.
       </p>
       <p>
         Removal releases the email address for future registration. The lab

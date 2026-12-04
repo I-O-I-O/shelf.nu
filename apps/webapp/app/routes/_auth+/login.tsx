@@ -10,6 +10,7 @@ import { z } from "zod";
 import { Form } from "~/components/custom-form";
 
 import Input from "~/components/forms/input";
+import PasswordInput from "~/components/forms/password-input";
 import { IoioAuthPrimaryButton } from "~/components/ioio/auth-primary-button";
 import { Button } from "~/components/shared/button";
 import { useSearchParams } from "~/hooks/search-params";
@@ -315,7 +316,7 @@ export default function IndexLoginForm() {
             error={zo.errors.email()?.message || data?.error.message}
           />
         </div>
-        <Input
+        <PasswordInput
           label="Password"
           placeholder="Enter your password"
           data-test-id="password"

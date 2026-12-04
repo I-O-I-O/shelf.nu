@@ -29,8 +29,10 @@ export default function Inactivity() {
       )}
       {configured && (
         <p>
-          Dates are in UTC. Exclusions and warnings awaiting confirmation
-          prevent automated removal.
+          Warnings become due after 23 calendar months of inactivity. Removal is
+          no earlier than 24 calendar months after the activity baseline and one
+          full month after a successful warning. Dates are in UTC; exclusions
+          and warnings awaiting confirmation prevent automated removal.
         </p>
       )}
       <ul className="space-y-3">

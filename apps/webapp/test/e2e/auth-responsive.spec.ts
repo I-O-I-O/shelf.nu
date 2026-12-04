@@ -42,8 +42,9 @@ for (const viewport of registrationViewports) {
       "new-password"
     );
     await expect(
-      page.getByRole("link", { name: "Read the retention notice" })
+      page.getByRole("link", { name: "Privacy information" })
     ).toBeVisible();
+    await expect(page.getByText(/accounts may be removed/i)).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Log in" })).toBeVisible();
 
     for (const control of [firstPassword, confirmPassword, submit]) {
@@ -137,6 +138,48 @@ test("password visibility controls work with keyboard navigation", async ({
   await hidePassword.focus();
   await page.keyboard.press("Space");
   await expect(password).toHaveAttribute("type", "password");
+});
+
+test("password visibility controls stay compact and do not shift the field", async ({
+  page,
+}) => {
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport);
+    for (const [path, fieldNames] of [
+      ["/join", ["password", "confirmPassword"]],
+      ["/login", ["password"]],
+    ] as const) {
+      await page.goto(path);
+      for (const [fieldIndex, fieldName] of fieldNames.entries()) {
+        const input = page.locator(`[name="${fieldName}"]`);
+        const showButton = page
+          .getByRole("button", { name: /^(Show|Hide) password$/ })
+          .nth(fieldIndex);
+        const initialField = await input.boundingBox();
+        const buttonBox = await showButton.boundingBox();
+        const iconBox = await showButton.locator("svg").boundingBox();
+
+        expect(buttonBox?.width).toBe(40);
+        expect(buttonBox?.height).toBe(40);
+        expect(
+          Math.abs(
+            buttonBox!.y +
+              buttonBox!.height / 2 -
+              (initialField!.y + initialField!.height / 2)
+          )
+        ).toBeLessThanOrEqual(3);
+        expect(iconBox?.width).toBe(18);
+        expect(iconBox?.height).toBe(18);
+
+        await showButton.click();
+        await expect(input).toHaveAttribute("type", "text");
+        expect(await input.boundingBox()).toEqual(initialField);
+      }
+    }
+  }
 });
 
 test("login and password recovery use the scrollable authentication shell", async ({

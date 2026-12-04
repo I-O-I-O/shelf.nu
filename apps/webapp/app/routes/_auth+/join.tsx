@@ -224,19 +224,6 @@ export default function Join() {
             {intentNotice}
           </p>
         ) : null}
-        <p className="mb-5 text-sm text-gray-700">
-          Student accounts may be removed after 12 calendar months without
-          authenticated activity. We email a warning about one month before
-          removal. Sign in and use IOIO Lab to keep your account. Borrowing
-          approval follows a separate schedule.{" "}
-          <a
-            href="/student-account-privacy"
-            className="text-primary-700 underline"
-          >
-            Read the retention notice
-          </a>
-          .
-        </p>
         <Form ref={zo.ref} method="post" className="space-y-6" replace>
           <div className="flex flex-col gap-5 sm:flex-row">
             <Input
@@ -338,6 +325,14 @@ export default function Join() {
             </Button>
           </div>
         </div>
+        <p className="mt-3 text-center text-xs text-gray-500">
+          <a
+            href="/student-account-privacy"
+            className="rounded-sm underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2"
+          >
+            Privacy information
+          </a>
+        </p>
       </div>
     </div>
   );

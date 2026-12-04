@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ioioBrand } from "~/config/ioio-brand";
 import Join from "~/routes/_auth+/join";
 import Login from "~/routes/_auth+/login";
+import StudentAccountPrivacy from "~/routes/_auth+/student-account-privacy";
 
 // why: these tests render only the auth presentation; server services and
 // Prisma are covered by their own action/service tests and are not called.
@@ -63,6 +64,16 @@ function renderJoin() {
   render(<Stub initialEntries={["/join"]} />);
 }
 
+function renderStudentAccountPrivacy() {
+  const Stub = createRoutesStub([
+    {
+      path: "/student-account-privacy",
+      Component: StudentAccountPrivacy,
+    },
+  ]);
+  render(<Stub initialEntries={["/student-account-privacy"]} />);
+}
+
 describe("IOIO authentication presentation", () => {
   it("shows only email and password login with the IOIO primary action and signup link", async () => {
     renderLogin();
@@ -71,6 +82,7 @@ describe("IOIO authentication presentation", () => {
       await screen.findByPlaceholderText("student@example.com")
     ).toBeTruthy();
     expect(screen.getByLabelText("Password")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show password" })).toBeTruthy();
     expect(screen.queryByText(/One Time Password/i)).toBeNull();
     expect(
       screen.queryByRole("button", { name: /Continue with OTP/i })
@@ -108,5 +120,23 @@ describe("IOIO authentication presentation", () => {
       "/"
     );
     expect(screen.getByText(/Already have an account\?/i)).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Privacy information" })
+    ).toHaveAttribute("href", "/student-account-privacy");
+    expect(screen.queryByText(/accounts may be removed/i)).toBeNull();
+  });
+
+  it("keeps the inactivity policy in the privacy information", async () => {
+    renderStudentAccountPrivacy();
+
+    expect(
+      await screen.findByText(
+        /24 calendar months without authenticated activity/i
+      )
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/approximately 23 months of inactivity/i)
+    ).toBeTruthy();
+    expect(screen.getByText(/Annual borrowing approval/i)).toBeTruthy();
   });
 });
