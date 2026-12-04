@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ioioBrand } from "~/config/ioio-brand";
 import Join from "~/routes/_auth+/join";
 import Login from "~/routes/_auth+/login";
 
@@ -63,7 +64,7 @@ function renderJoin() {
 }
 
 describe("IOIO authentication presentation", () => {
-  it("shows only email and password login with a red primary action and visible signup link", async () => {
+  it("shows only email and password login with the IOIO primary action and signup link", async () => {
     renderLogin();
 
     expect(
@@ -76,7 +77,8 @@ describe("IOIO authentication presentation", () => {
     ).toBeNull();
 
     const loginButton = screen.getByRole("button", { name: "Log in" });
-    expect(loginButton).toHaveClass("bg-red-700");
+    expect(loginButton).toHaveClass("bg-primary-600");
+    expect(ioioBrand[600]).toBe("#E4032E");
     expect(screen.getByRole("link", { name: "Sign up" })).toHaveAttribute(
       "href",
       "/join"
@@ -84,7 +86,7 @@ describe("IOIO authentication presentation", () => {
     expect(screen.getByText(/Don.t have an account\?/i)).toBeTruthy();
   });
 
-  it("shows the IOIO signup fields with a red primary action and visible login link", async () => {
+  it("shows the IOIO signup fields with the IOIO primary action and login link", async () => {
     renderJoin();
 
     expect(await screen.findByLabelText("First name")).toBeTruthy();
@@ -100,7 +102,7 @@ describe("IOIO authentication presentation", () => {
     const createAccountButton = screen.getByRole("button", {
       name: "Create account",
     });
-    expect(createAccountButton).toHaveClass("bg-red-700");
+    expect(createAccountButton).toHaveClass("bg-primary-600");
     expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute(
       "href",
       "/"
