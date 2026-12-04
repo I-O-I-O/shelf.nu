@@ -288,25 +288,29 @@ export function Layout({ children }: { children: ReactNode }) {
   );
 }
 
+function createActivityRecorder() {
+  let lastAttempt = 0;
+  return (event: Event) => {
+    if (!event.isTrusted || document.visibilityState !== "visible") return;
+    const now = Date.now();
+    if (now - lastAttempt < 3_600_000) return;
+    lastAttempt = now;
+    void fetch("/api/ioio-activity", { method: "POST", keepalive: true })
+      .then((response) => {
+        if (!response.ok) lastAttempt = 0;
+      })
+      .catch(() => {
+        lastAttempt = 0;
+      });
+  };
+}
+
 function App() {
   useNprogress();
   const { maintenanceMode, signedIn } = useLoaderData<typeof loader>();
   useEffect(() => {
     if (!signedIn || maintenanceMode) return;
-    let lastAttempt = 0;
-    const record = (event: Event) => {
-      if (!event.isTrusted || document.visibilityState !== "visible") return;
-      const now = Date.now();
-      if (now - lastAttempt < 3_600_000) return;
-      lastAttempt = now;
-      void fetch("/api/ioio-activity", { method: "POST", keepalive: true })
-        .then((response) => {
-          if (!response.ok) lastAttempt = 0;
-        })
-        .catch(() => {
-          lastAttempt = 0;
-        });
-    };
+    const record = createActivityRecorder();
     document.addEventListener("pointerdown", record, { passive: true });
     document.addEventListener("keydown", record);
     return () => {
