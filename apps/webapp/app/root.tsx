@@ -15,6 +15,7 @@ import {
   Scripts,
   ScrollRestoration,
   useLoaderData,
+  useMatches,
   useRouteLoaderData,
 } from "react-router";
 import { ErrorContent } from "./components/errors";
@@ -194,6 +195,9 @@ const getCookieEnabledServerSnapshot = () => true;
 
 export function Layout({ children }: { children: ReactNode }) {
   const data = useRouteLoaderData<typeof loader>("root");
+  const isAuthFlow = useMatches().some(
+    (match) => match.id === "routes/_auth+/_auth"
+  );
   const nonce = useNonce();
   const hasCookies = useSyncExternalStore(
     subscribeCookieEnabled,
@@ -202,7 +206,7 @@ export function Layout({ children }: { children: ReactNode }) {
   );
 
   return (
-    <html lang="en" className="overflow-hidden">
+    <html lang="en" className={isAuthFlow ? undefined : "overflow-hidden"}>
       <head>
         <meta charSet="utf-8" />
         <meta

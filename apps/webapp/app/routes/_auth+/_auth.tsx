@@ -16,8 +16,8 @@ export default function App() {
   const { title, subHeading } = data;
 
   return (
-    <main className="min-h-screen bg-white text-gray-950">
-      <div className="mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-6 py-10">
+    <main className="min-h-screen overflow-x-clip bg-white text-gray-950 supports-[height:100dvh]:min-h-dvh">
+      <div className="mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-6 py-10 supports-[height:100dvh]:min-h-dvh">
         <Link
           to="/"
           reloadDocument
