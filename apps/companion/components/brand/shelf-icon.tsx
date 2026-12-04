@@ -7,6 +7,7 @@
  */
 
 import Svg, { Path, Rect, type SvgProps } from "react-native-svg";
+import { ioioBrand } from "../../../webapp/app/config/ioio-brand";
 
 type ShelfIconProps = Omit<SvgProps, "viewBox"> & {
   /** Icon size (width = height). Default 80. */
@@ -21,7 +22,7 @@ const VIEWBOX = "0 0 79.771 79.771";
 
 export default function ShelfIcon({
   size = 80,
-  iconBgColor = "#FF7809",
+  iconBgColor = ioioBrand.DEFAULT,
   iconShelfsColor = "#FFFFFF",
   ...rest
 }: ShelfIconProps) {
@@ -30,7 +31,7 @@ export default function ShelfIcon({
       width={size}
       height={size}
       viewBox={VIEWBOX}
-      accessibilityLabel="Shelf icon"
+      accessibilityLabel="IOIO Lab icon"
       {...rest}
     >
       {/* Orange background */}

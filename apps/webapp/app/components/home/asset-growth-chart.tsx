@@ -1,4 +1,4 @@
-import { AreaChart } from "@tremor/react";
+import { AreaChart, type Color } from "@tremor/react";
 import { ClientOnly } from "remix-utils/client-only";
 import { DashboardEmptyState } from "../dashboard/empty-state";
 import FallbackLoading from "../dashboard/fallback-loading";
@@ -53,7 +53,7 @@ export default function AssetGrowthChart({
                 data={chartData}
                 index="date"
                 categories={["Total assets"]}
-                colors={["orange"]}
+                colors={["primary" as Color]}
                 showAnimation={true}
                 animationDuration={600}
                 curveType="monotone"

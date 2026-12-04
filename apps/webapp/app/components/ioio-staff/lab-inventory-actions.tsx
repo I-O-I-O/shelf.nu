@@ -269,7 +269,7 @@ export function LabInventoryActions({
                 <button
                   type="submit"
                   disabled={busy}
-                  className="min-h-11 rounded-lg bg-red-700 px-3 text-sm font-semibold text-white disabled:opacity-50"
+                  className="min-h-11 rounded-lg bg-primary-600 px-3 text-sm font-semibold text-white disabled:opacity-50"
                 >
                   {busy
                     ? "Saving…"

@@ -254,7 +254,7 @@ export function DashboardCustomizer({
                   <Button
                     type="submit"
                     variant="primary"
-                    className="!border-red-700 !bg-red-700 text-white focus-visible:!ring-red-700 active:!bg-red-800 enabled:hover:!bg-red-800"
+                    className="!border-primary-600 !bg-primary-600 text-white focus-visible:!ring-primary-600 active:!bg-primary-700 enabled:hover:!bg-primary-700"
                     disabled={isSaving}
                   >
                     {isSaving ? "Saving..." : "Done"}

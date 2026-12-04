@@ -486,6 +486,7 @@ async function sendApprovalEmail({
       ...renderWorkspaceEmail({
         key,
         template,
+        staffNote: staffComment,
         footer: await getEmailWorkspaceFooter(organizationId),
         values: {
           displayName: name,

@@ -230,6 +230,7 @@ export default createHonoServer<ServerEnv>({
           "/accept-invite/*path", // *path is a named wildcard matching any path after /accept-invite
           "/forgot-password",
           "/join",
+          "/student-account-privacy",
           "/login",
           "/sso-login",
           "/oauth/callback",

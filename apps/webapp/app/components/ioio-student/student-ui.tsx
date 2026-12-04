@@ -327,7 +327,7 @@ export function InventoryFilterControls({
             >
               Filters
               {activeFilterCount ? (
-                <span className="rounded-full bg-red-700 px-1.5 py-0.5 text-[10px] text-white">
+                <span className="rounded-full bg-primary-600 px-1.5 py-0.5 text-[10px] text-white">
                   {activeFilterCount}
                 </span>
               ) : null}
@@ -395,7 +395,7 @@ export function InventoryFilterControls({
                             }))
                           }
                         />
-                        <span className="inline-flex min-h-9 cursor-pointer items-center rounded-full border border-gray-200 bg-white px-3 text-xs font-bold text-gray-700 transition peer-checked:border-red-700 peer-checked:bg-red-700 peer-checked:text-white peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-red-700 peer-focus-visible:ring-offset-2 hover:border-red-200 hover:text-red-800">
+                        <span className="inline-flex min-h-9 cursor-pointer items-center rounded-full border border-gray-200 bg-white px-3 text-xs font-bold text-gray-700 transition peer-checked:border-primary-600 peer-checked:bg-primary-600 peer-checked:text-white peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-primary-600 peer-focus-visible:ring-offset-2 hover:border-red-200 hover:text-red-800">
                           {option.label}
                         </span>
                       </label>
@@ -430,7 +430,7 @@ export function InventoryFilterControls({
                             }))
                           }
                         />
-                        <span className="inline-flex min-h-9 cursor-pointer items-center rounded-full border border-gray-200 bg-white px-3 text-xs font-bold text-gray-700 transition peer-checked:border-red-700 peer-checked:bg-red-700 peer-checked:text-white peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-red-700 peer-focus-visible:ring-offset-2 hover:border-red-200 hover:text-red-800">
+                        <span className="inline-flex min-h-9 cursor-pointer items-center rounded-full border border-gray-200 bg-white px-3 text-xs font-bold text-gray-700 transition peer-checked:border-primary-600 peer-checked:bg-primary-600 peer-checked:text-white peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-primary-600 peer-focus-visible:ring-offset-2 hover:border-red-200 hover:text-red-800">
                           {formatStudentLabel(area.label)}
                         </span>
                       </label>
@@ -441,7 +441,7 @@ export function InventoryFilterControls({
               <div className="flex flex-wrap gap-2 border-t border-gray-200 pt-4">
                 <button
                   type="submit"
-                  className="min-h-10 flex-1 rounded-lg bg-red-700 px-3 text-sm font-bold text-white hover:bg-red-800"
+                  className="min-h-10 flex-1 rounded-lg bg-primary-600 px-3 text-sm font-bold text-white hover:bg-primary-700"
                 >
                   Apply filters
                 </button>
@@ -476,7 +476,7 @@ export function InventoryFilterControls({
               key={filter.key}
               to={removeFilterHref(filter.key)}
               aria-label={`Remove ${filter.label} filter`}
-              className="inline-flex min-h-9 max-w-full items-center gap-2 rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-semibold text-red-900 hover:border-red-400 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2"
+              className="inline-flex min-h-9 max-w-full items-center gap-2 rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-semibold text-red-900 hover:border-red-400 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2"
             >
               <span className="max-w-[min(18rem,calc(100vw-7rem))] truncate">
                 {filter.label}
@@ -488,7 +488,7 @@ export function InventoryFilterControls({
           ))}
           <Link
             to={basePath}
-            className="inline-flex min-h-9 items-center px-2 text-xs font-bold text-gray-700 underline-offset-2 hover:text-red-800 hover:underline focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2"
+            className="inline-flex min-h-9 items-center px-2 text-xs font-bold text-gray-700 underline-offset-2 hover:text-red-800 hover:underline focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2"
           >
             Clear all
           </Link>
@@ -549,7 +549,7 @@ export function AssetCard({
         <div className="min-h-10">
           <Link
             to={`/ioio/browse/${asset.id}`}
-            className="line-clamp-2 font-bold leading-5 text-gray-950 underline-offset-4 hover:text-red-800 hover:underline focus:outline-none focus:ring-2 focus:ring-red-700"
+            className="line-clamp-2 font-bold leading-5 text-gray-950 underline-offset-4 hover:text-red-800 hover:underline focus:outline-none focus:ring-2 focus:ring-primary-600"
           >
             {formatStudentTitle(asset.title, asset.type)}
           </Link>
@@ -572,7 +572,7 @@ export function AssetCard({
             </p>
             <Link
               to={`/ioio/browse/${asset.id}`}
-              className="mt-3 inline-flex min-h-10 items-center self-start text-sm font-bold text-red-800 underline-offset-4 hover:underline focus:outline-none focus:ring-2 focus:ring-red-700"
+              className="mt-3 inline-flex min-h-10 items-center self-start text-sm font-bold text-red-800 underline-offset-4 hover:underline focus:outline-none focus:ring-2 focus:ring-primary-600"
             >
               View in Inventory
             </Link>
@@ -669,7 +669,7 @@ export function StudentCheckoutButton({
     return (
       <Link
         to="/ioio/settings/access-approval"
-        className={`max-w-full rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-center text-xs font-bold text-red-800 hover:border-red-400 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2 ${
+        className={`max-w-full rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-center text-xs font-bold text-red-800 hover:border-red-400 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2 ${
           compact ? "whitespace-normal" : "shrink-0"
         }`}
       >
@@ -692,11 +692,11 @@ export function StudentCheckoutButton({
           setJustAdded(true);
         }
       }}
-      className={`min-h-10 max-w-full rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2 ${
+      className={`min-h-10 max-w-full rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2 ${
         inCheckout
-          ? "border-red-700 bg-red-700 text-white hover:bg-red-800"
+          ? "border-primary-600 bg-primary-600 text-white hover:bg-primary-700"
           : primary
-          ? "border-red-700 bg-red-700 text-white hover:border-red-800 hover:bg-red-800"
+          ? "border-primary-600 bg-primary-600 text-white hover:border-primary-700 hover:bg-primary-700"
           : "border-red-200 bg-red-50 text-red-800 hover:border-red-400 hover:bg-red-100"
       } ${
         compact ? "shrink-0 whitespace-normal px-2.5 text-left" : "shrink-0"
@@ -753,7 +753,7 @@ export function LocationTree({ locations }: { locations: StudentLocation[] }) {
             <div className="min-w-0">
               <Link
                 to={`/ioio/browse?location=${location.id}`}
-                className="font-bold text-gray-950 underline-offset-4 hover:text-red-800 hover:underline focus:outline-none focus:ring-2 focus:ring-red-700"
+                className="font-bold text-gray-950 underline-offset-4 hover:text-red-800 hover:underline focus:outline-none focus:ring-2 focus:ring-primary-600"
               >
                 {formatStudentLabel(location.name)}
               </Link>

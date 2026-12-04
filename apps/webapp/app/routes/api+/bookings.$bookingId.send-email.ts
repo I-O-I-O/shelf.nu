@@ -2,6 +2,7 @@ import type { ActionFunctionArgs } from "react-router";
 import { data } from "react-router";
 import { z } from "zod";
 import { db } from "~/database/db.server";
+import { monitoredReplyAddress } from "~/emails/email.worker.server";
 import { sendEmail } from "~/emails/mail.server";
 import { SMTP_HOST } from "~/utils/env";
 import { makeShelfError, ShelfError } from "~/utils/error";
@@ -75,18 +76,24 @@ export async function action({ context, request, params }: ActionFunctionArgs) {
         status: 400,
       });
     }
-    if (!SMTP_HOST) {
+    if (!SMTP_HOST || !monitoredReplyAddress()) {
       throw new ShelfError({
         cause: null,
         title: "Email is not configured",
-        message: "Configure email in Settings > Email before sending messages.",
+        message:
+          "Confirm the monitored laboratory reply mailbox before sending.",
         label: "Booking",
         shouldBeCaptured: false,
         status: 503,
       });
     }
 
-    sendEmail({ to: recipient, subject: parsed.subject, text: parsed.message });
+    sendEmail({
+      to: recipient,
+      subject: parsed.subject,
+      text: parsed.message,
+      communication: { kind: "personal" },
+    });
     return data({ ok: true as const });
   } catch (cause) {
     const reason = makeShelfError(cause, { userId });

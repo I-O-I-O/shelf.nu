@@ -80,8 +80,11 @@ vi.mock("~/emails/mail.server", () => ({ sendEmail: mockSendEmail }));
 // why: rendering an email template is unrelated to whether Supabase generated
 // and Shelf sent the recovery credentials correctly.
 vi.mock("~/emails/password-reset", () => ({
-  passwordResetTextEmail: vi.fn(({ resetUrl, otp }) => `${resetUrl} ${otp}`),
-  passwordResetHtmlEmail: vi.fn().mockResolvedValue("<html>reset</html>"),
+  renderPasswordResetEmail: vi.fn(({ resetUrl, otp }) => ({
+    subject: "Reset your IOIO Lab password",
+    text: `${resetUrl} ${otp}`,
+    html: "<html>reset</html>",
+  })),
 }));
 
 const EMAIL = "jane@acme.com";

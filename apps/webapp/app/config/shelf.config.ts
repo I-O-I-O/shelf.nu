@@ -9,7 +9,7 @@ import {
   SHOW_HOW_DID_YOU_FIND_US,
 } from "~/utils/env";
 import { Config } from "./types";
-import { IOIO_FAVICON_PATH } from "./ioio-brand";
+import { IOIO_FAVICON_PATH, ioioBrand } from "./ioio-brand";
 
 export const config: Config = {
   sendOnboardingEmail: SEND_ONBOARDING_EMAIL || false,
@@ -26,7 +26,7 @@ export const config: Config = {
     symbol: "/static/images/shelf-symbol.png",
   },
   faviconPath: IOIO_FAVICON_PATH,
-  emailPrimaryColor: "#EF6820",
+  emailPrimaryColor: ioioBrand.DEFAULT,
   showHowDidYouFindUs: SHOW_HOW_DID_YOU_FIND_US || false,
   collectBusinessIntel:
     COLLECT_BUSINESS_INTEL || SHOW_HOW_DID_YOU_FIND_US || false,

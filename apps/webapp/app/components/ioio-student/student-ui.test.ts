@@ -601,7 +601,7 @@ describe("student inventory cards", () => {
       expect(availability.parentElement?.className).toContain(
         "justify-between"
       );
-      expect(borrowAction.className).toContain("bg-red-700");
+      expect(borrowAction.className).toContain("bg-primary-600");
       expect(borrowAction.className).not.toContain("bg-red-50");
     }
   );

@@ -1,7 +1,12 @@
 import type { EmailTemplate } from "@prisma/client";
 import { db } from "~/database/db.server";
-import { cleanEmailSubject, renderEmailMessage } from "~/emails/message";
-import { SERVER_URL, SUPPORT_EMAIL } from "~/utils/env";
+import {
+  cleanEmailSubject,
+  renderEmailMessage,
+  type EmailCommunication,
+} from "~/emails/message";
+import { staffNoteCommunication } from "~/emails/reply-policy.server";
+import { SERVER_URL } from "~/utils/env";
 import { ShelfError } from "~/utils/error";
 import { Logger } from "~/utils/logger";
 import {
@@ -157,6 +162,8 @@ export function renderWorkspaceEmail({
   details,
   bookingUrl,
   hideAction,
+  noteAuthor,
+  staffNote,
 }: {
   template?: Pick<EmailTemplate, "subject" | "body"> | null;
   key: string;
@@ -165,10 +172,24 @@ export function renderWorkspaceEmail({
   details?: readonly string[];
   bookingUrl?: string;
   hideAction?: boolean;
+  noteAuthor?: string;
+  staffNote?: string | null;
 }) {
   const definition = getEmailTemplateDefinition(key);
   if (!definition) throw new Error(`Unknown workspace email: ${key}`);
-  const { subject, body } = renderEmailTemplate(template ?? definition, values);
+  const comment =
+    staffNote?.trim() ||
+    (typeof values.staffComment === "string" &&
+    definition.variables.includes("staffComment")
+      ? values.staffComment.trim().replace(/^Staff note:\s*/iu, "")
+      : "");
+  const communication: EmailCommunication = comment
+    ? staffNoteCommunication(noteAuthor || "Laboratory team", comment)
+    : { kind: "automatic" };
+  const { subject, body } = renderEmailTemplate(template ?? definition, {
+    ...values,
+    staffComment: "",
+  });
   const action = hideAction
     ? undefined
     : key === "annual_access_staff_request"
@@ -185,15 +206,18 @@ export function renderWorkspaceEmail({
       definition.category === "Extensions"
     ? { label: "Open My Loans", url: `${SERVER_URL}/ioio/loans` }
     : undefined;
-  return renderEmailMessage({
-    subject,
-    body,
-    origin: SERVER_URL,
-    contact: SUPPORT_EMAIL,
-    footer,
-    details,
-    action,
-  });
+  return {
+    communication,
+    ...renderEmailMessage({
+      communication,
+      subject,
+      body,
+      origin: SERVER_URL,
+      footer,
+      details,
+      action,
+    }),
+  };
 }
 
 function hasValidVariables(

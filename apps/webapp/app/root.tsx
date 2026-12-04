@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type { User } from "@prisma/client";
 import nProgressStyles from "nprogress/nprogress.css?url";
 import type {
@@ -108,6 +108,7 @@ export const loader = async ({ request, context }: LoaderFunctionArgs) => {
   // browser hints govern (today's behavior). `shouldRevalidate` (below)
   // snapshots this once per full navigation, and additionally re-runs right
   // after the user saves new format prefs so the snapshot never goes stale.
+  let signedIn = false;
   let formatPrefs: ResolvedFormatPrefs;
   try {
     const { userId } = context.getSession();
@@ -120,6 +121,7 @@ export const loader = async ({ request, context }: LoaderFunctionArgs) => {
         timeZone: true,
       },
     });
+    signedIn = Boolean(userPrefs);
     formatPrefs = resolveFormatPrefs(userPrefs, hints);
 
     // Lazy backfill: pre-existing users have null pref columns. Snapshot the
@@ -146,6 +148,7 @@ export const loader = async ({ request, context }: LoaderFunctionArgs) => {
   }
 
   return payload({
+    signedIn,
     env: getBrowserEnv(),
     maintenanceMode: MAINTENANCE_MODE && !admin,
     requestInfo: {
@@ -283,7 +286,30 @@ export function Layout({ children }: { children: ReactNode }) {
 
 function App() {
   useNprogress();
-  const { maintenanceMode } = useLoaderData<typeof loader>();
+  const { maintenanceMode, signedIn } = useLoaderData<typeof loader>();
+  useEffect(() => {
+    if (!signedIn || maintenanceMode) return;
+    let lastAttempt = 0;
+    const record = (event: Event) => {
+      if (!event.isTrusted || document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - lastAttempt < 3_600_000) return;
+      lastAttempt = now;
+      void fetch("/api/ioio-activity", { method: "POST", keepalive: true })
+        .then((response) => {
+          if (!response.ok) lastAttempt = 0;
+        })
+        .catch(() => {
+          lastAttempt = 0;
+        });
+    };
+    document.addEventListener("pointerdown", record, { passive: true });
+    document.addEventListener("keydown", record);
+    return () => {
+      document.removeEventListener("pointerdown", record);
+      document.removeEventListener("keydown", record);
+    };
+  }, [signedIn, maintenanceMode]);
 
   return maintenanceMode ? (
     <BlockInteractions

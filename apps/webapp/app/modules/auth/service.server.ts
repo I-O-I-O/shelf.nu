@@ -7,10 +7,7 @@ import type { AuthSession } from "@server/session";
 import { config } from "~/config/shelf.config";
 import { db } from "~/database/db.server";
 import { sendEmail } from "~/emails/mail.server";
-import {
-  passwordResetHtmlEmail,
-  passwordResetTextEmail,
-} from "~/emails/password-reset";
+import { renderPasswordResetEmail } from "~/emails/password-reset";
 import {
   getSupabaseAdmin,
   getSupabaseAuthClient,
@@ -593,12 +590,7 @@ export async function sendResetPasswordLink(email: string) {
 
     sendEmail({
       to: email,
-      subject: "Reset your IOIO Lab password",
-      text: passwordResetTextEmail({
-        resetUrl: resetUrl.toString(),
-        otp: data.properties.email_otp,
-      }),
-      html: await passwordResetHtmlEmail({
+      ...renderPasswordResetEmail({
         resetUrl: resetUrl.toString(),
         otp: data.properties.email_otp,
       }),
@@ -926,6 +918,7 @@ export async function validateSession(token: string, userId: string) {
       WHERE token = ${token} 
       AND user_id::text = ${userId}
       AND revoked = false
+      AND NOT EXISTS (SELECT 1 FROM public."User" WHERE id = ${userId} AND "deletedAt" IS NOT NULL)
       LIMIT 1 
     `;
     // const t1 = performance.now();

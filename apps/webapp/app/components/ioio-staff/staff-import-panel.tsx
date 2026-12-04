@@ -406,7 +406,7 @@ export function StaffImportPanel({
         className="mt-4 flex flex-wrap items-center gap-3"
       >
         <input type="hidden" name="intent" value="analyze-file" />
-        <label className="inline-flex cursor-pointer items-center rounded-xl bg-red-700 px-4 py-2.5 text-sm font-bold text-white transition focus-within:ring-2 focus-within:ring-red-700 focus-within:ring-offset-2 hover:bg-red-800">
+        <label className="inline-flex cursor-pointer items-center rounded-xl bg-primary-600 px-4 py-2.5 text-sm font-bold text-white transition focus-within:ring-2 focus-within:ring-primary-600 focus-within:ring-offset-2 hover:bg-primary-700">
           Choose PDF file
           <input
             ref={fileInputRef}
@@ -470,7 +470,7 @@ export function StaffImportPanel({
                       ? "implemented history"
                       : "draft"
                   }`}
-                  className="flex min-h-14 w-full min-w-0 items-center gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2 text-left transition hover:border-red-200 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
+                  className="flex min-h-14 w-full min-w-0 items-center gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2 text-left transition hover:border-red-200 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
                 >
                   <span className="min-w-0 flex-1">
                     <span

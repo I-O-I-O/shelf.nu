@@ -6,6 +6,7 @@ import {
   Container,
   Heading,
 } from "@react-email/components";
+import { ioioBrand } from "~/config/ioio-brand";
 import {
   BOOKING_EMAIL_ASSETS_DISPLAY_LIMIT,
   type ReservationEmailAsset,
@@ -203,7 +204,7 @@ export function BookingUpdatesEmailTemplate({
                 and {assets.length - BOOKING_EMAIL_ASSETS_DISPLAY_LIMIT} more —{" "}
                 <a
                   href={`${SERVER_URL}/bookings/${booking.id}?orgId=${booking.organizationId}`}
-                  style={{ color: "#EF6820" }}
+                  style={{ color: ioioBrand.DEFAULT }}
                 >
                   View full booking
                 </a>

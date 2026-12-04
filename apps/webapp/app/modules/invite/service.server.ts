@@ -23,7 +23,7 @@ import { InviteStatuses, OrganizationRoles } from "@prisma/client";
 import jwt from "jsonwebtoken";
 import type { AppLoadContext, LoaderFunctionArgs } from "react-router";
 import { db } from "~/database/db.server";
-import { invitationTemplateString } from "~/emails/invite-template";
+import { renderInvitationEmail } from "~/emails/invite-template";
 import { sendEmail } from "~/emails/mail.server";
 import { INVITE_EXPIRY_TTL_DAYS } from "~/utils/constants";
 import { updateCookieWithPerPage } from "~/utils/cookies.server";
@@ -42,7 +42,6 @@ import { checkDomainSSOStatus, doesSSOUserExist } from "~/utils/sso.server";
 import {
   caseInsensitiveEmailFilter,
   generateRandomCode,
-  inviteEmailText,
   normalizeInviteEmail,
   splitName,
 } from "./helpers";
@@ -454,9 +453,7 @@ export async function createInvite(
 
     sendEmail({
       to: inviteeEmail,
-      subject: `✉️ You have been invited to ${invite.organization.name}`,
-      text: inviteEmailText({ invite, token, extraMessage: sanitizedMessage }),
-      html: await invitationTemplateString({
+      ...renderInvitationEmail({
         invite,
         token,
         extraMessage: sanitizedMessage,
@@ -845,7 +842,7 @@ export async function bulkInviteUsers({
       throw new ShelfError({
         cause: null,
         message: messageResult.error || "Invalid invitation message",
-        additionalData: { extraMessage },
+        additionalData: { hasExtraMessage: Boolean(extraMessage) },
         label,
       });
     }
@@ -1073,26 +1070,18 @@ export async function bulkInviteUsers({
           batchIndex * INVITE_EMAIL_BATCH_DELAY_MS +
           positionInBatch * INVITE_EMAIL_SPACING_MS;
 
-        setTimeout(async () => {
+        setTimeout(() => {
           const token = jwt.sign({ id: invite.id }, INVITE_TOKEN_SECRET, {
             expiresIn: `${INVITE_EXPIRY_TTL_DAYS}d`,
           });
 
-          const html = await invitationTemplateString({
-            invite,
-            token,
-            extraMessage: extraInviteMessage,
-          });
-
           sendEmail({
             to: invite.inviteeEmail,
-            subject: `✉️ You have been invited to ${invite.organization.name}`,
-            text: inviteEmailText({
+            ...renderInvitationEmail({
               invite,
               token,
               extraMessage: extraInviteMessage,
             }),
-            html,
           });
         }, delay);
       });

@@ -3,7 +3,7 @@ import type {
   LoaderFunctionArgs,
   MetaFunction,
 } from "react-router";
-import { data, Outlet, useLoaderData } from "react-router";
+import { data, Link, Outlet, useLoaderData } from "react-router";
 import { z } from "zod";
 import { ErrorContent } from "~/components/errors";
 import Header from "~/components/layout/header";
@@ -200,6 +200,17 @@ export default function UserPage() {
         </AbsolutePositionedHeaderActions>
       </When>
 
+      {roleEnum === "SELF_SERVICE" &&
+        roles?.some((role) => role === "ADMIN" || role === "OWNER") && (
+          <Link
+            className="mb-3 inline-block text-primary-700 underline"
+            to={`/settings/team/communication?student=${encodeURIComponent(
+              user.id
+            )}`}
+          >
+            Email student
+          </Link>
+        )}
       <HorizontalTabs items={TABS} className="mb-0" />
 
       <Outlet />

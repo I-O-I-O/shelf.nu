@@ -14,7 +14,7 @@ export function IoioAuthPrimaryButton({
       variant="primary"
       width={width}
       className={tw(
-        "min-h-11 rounded-xl border-red-700 bg-red-700 text-center text-white focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2 enabled:hover:border-red-800 enabled:hover:bg-red-800 disabled:border-red-300 disabled:bg-red-300",
+        "min-h-11 rounded-xl border-primary-600 bg-primary-600 text-center text-white focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2 enabled:hover:border-primary-700 enabled:hover:bg-primary-700 disabled:border-red-300 disabled:bg-red-300",
         className
       )}
     />

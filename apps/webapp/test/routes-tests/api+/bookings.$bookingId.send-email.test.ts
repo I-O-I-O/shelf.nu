@@ -29,6 +29,11 @@ vi.mock("~/utils/env", async (importOriginal) => {
   };
 });
 
+// why: the monitored mailbox is verified outside automated tests.
+vi.mock("~/emails/email.worker.server", () => ({
+  monitoredReplyAddress: () => "ioiolab@proton.me",
+}));
+
 import { action } from "~/routes/api+/bookings.$bookingId.send-email";
 
 function makeRequest(
@@ -82,6 +87,7 @@ describe("IOIO staff loan email action", () => {
       to: "student@example.org",
       subject: "Loan message",
       text: "Please return the equipment by Friday.",
+      communication: { kind: "personal" },
     });
   });
 

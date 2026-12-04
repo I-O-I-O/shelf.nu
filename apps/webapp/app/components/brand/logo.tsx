@@ -1,4 +1,5 @@
 import type { SVGProps } from "react";
+import { ioioBrand } from "~/config/ioio-brand";
 
 type Props = SVGProps<SVGSVGElement> & {
   /** Color of the typography */
@@ -12,7 +13,7 @@ type Props = SVGProps<SVGSVGElement> & {
 
 const ShelfLogo = ({
   typeColor = "#070732",
-  iconBgColor = "#ff7809",
+  iconBgColor = ioioBrand.DEFAULT,
   iconShelfsColor = "#fff",
   ...rest
 }: Props) => (

@@ -311,7 +311,7 @@ export default function IndexLoginForm() {
             type="email"
             autoComplete="username"
             disabled={disabled}
-            inputClassName="w-full rounded-xl shadow-none focus:border-red-600 focus:ring-2 focus:ring-red-600"
+            inputClassName="w-full rounded-xl shadow-none focus:border-primary-600 focus:ring-2 focus:ring-primary-600"
             error={zo.errors.email()?.message || data?.error.message}
           />
         </div>
@@ -323,7 +323,7 @@ export default function IndexLoginForm() {
           type="password"
           autoComplete="current-password"
           disabled={disabled}
-          inputClassName="w-full rounded-xl shadow-none focus:border-red-600 focus:ring-2 focus:ring-red-600"
+          inputClassName="w-full rounded-xl shadow-none focus:border-primary-600 focus:ring-2 focus:ring-primary-600"
           error={zo.errors.password()?.message || data?.error.message}
         />
         <input type="hidden" name={zo.fields.redirectTo()} value={redirectTo} />
@@ -338,7 +338,7 @@ export default function IndexLoginForm() {
       <div className="mt-5 flex flex-col items-center gap-2 text-center text-sm text-gray-500">
         <Button
           variant="link"
-          className="text-red-700 hover:text-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2"
+          className="text-primary-700 hover:text-primary-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2"
           to={{
             pathname: "/forgot-password",
             search: searchParams.toString(),
@@ -350,7 +350,7 @@ export default function IndexLoginForm() {
           Don&apos;t have an account?{" "}
           <Button
             variant="link"
-            className="font-semibold text-red-700 hover:text-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2"
+            className="font-semibold text-primary-700 hover:text-primary-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2"
             to={{
               pathname: "/join",
               search: searchParams.toString(),
