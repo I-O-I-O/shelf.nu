@@ -86,7 +86,7 @@ const pending = { userId: "student", baseline, removalState: "auth-pending" };
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-12-04T12:00:00Z"));
+  vi.setSystemTime(new Date("2027-02-04T12:00:00Z"));
   vi.resetAllMocks();
   vi.stubEnv("IOIO_INACTIVITY_OBSERVED_FROM", "2025-02-01");
   vi.stubEnv("IOIO_INACTIVITY_ORGANIZATION_ID", "lab");

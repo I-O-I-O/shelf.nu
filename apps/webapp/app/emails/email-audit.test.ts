@@ -308,6 +308,10 @@ it("renders and inventories every workspace template and representative fixed me
       origin,
     }).html
   );
+  const inactivityWarning = renderInactivityWarning(
+    new Date("2030-01-31T12:00:00Z"),
+    origin
+  );
   fixed(
     "Inactivity warning",
     "Account lifecycle",
@@ -315,7 +319,10 @@ it("renders and inventories every workspace template and representative fixed me
     "Eligible student",
     "Requires explicit lifecycle activation.",
     "Scheduled removal date",
-    renderInactivityWarning(new Date("2030-01-31T12:00:00Z"), origin).html
+    inactivityWarning.html
+  );
+  expect(inactivityWarning.text).toContain(
+    "24-calendar-month inactivity policy"
   );
   for (const [title, trigger, recipients, conditions, variables, body] of [
     [
