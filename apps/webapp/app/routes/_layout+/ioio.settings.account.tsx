@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import type { Prisma } from "@prisma/client";
-import { isAuthApiError } from "@supabase/supabase-js";
 import type {
   ActionFunctionArgs,
   LoaderFunctionArgs,
@@ -23,6 +22,11 @@ import {
 } from "~/emails/change-user-email-address";
 import { sendEmail } from "~/emails/mail.server";
 import { getSupabaseAdmin } from "~/integrations/supabase/client";
+import {
+  clearPendingEmailChange,
+  setPendingEmailChange,
+  verifyPendingEmailChange,
+} from "~/modules/auth/email-change.server";
 import { createPasswordChangeSchema } from "~/modules/auth/password-change-schema";
 import {
   changeAccountPassword,
@@ -86,7 +90,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
 
     if (parsed.intent === "change-email") {
       const verification = await signInWithEmail(email, parsed.currentPassword);
-      if (!verification || "requiresEmailVerification" in verification) {
+      if (verification?.userId !== userId) {
         return data({
           error: {
             message: "Your current password could not be verified.",
@@ -132,46 +136,33 @@ export async function action({ context, request }: ActionFunctionArgs) {
         });
       }
       const otp = linkData.properties.email_otp;
+      const pendingCookie = await setPendingEmailChange(
+        { userId, newEmail: parsed.newEmail, otp },
+        linkData.user?.id
+      );
       sendEmail({
         to: parsed.newEmail,
         subject: "Verify your new IOIO Lab email address",
         text: changeEmailAddressTextEmail({ otp, user }),
         html: await changeEmailAddressHtmlEmail(otp, user),
       });
-      return data({
-        awaitingEmailVerification: true as const,
-        newEmail: parsed.newEmail,
-        message: `A verification code was sent to ${parsed.newEmail}.`,
-      });
+      return data(
+        {
+          awaitingEmailVerification: true as const,
+          newEmail: parsed.newEmail,
+          message: `A verification code was sent to ${parsed.newEmail}.`,
+        },
+        { headers: { "Set-Cookie": pendingCookie } }
+      );
     }
 
     if (parsed.intent === "verify-email") {
       await assertEmailChangeAllowed({ userId, email });
-      const { error: verifyError } = await getSupabaseAdmin().auth.verifyOtp({
-        email: parsed.newEmail,
-        token: parsed.otp,
-        type: "email_change",
+      await verifyPendingEmailChange(request, {
+        userId,
+        newEmail: parsed.newEmail,
+        otp: parsed.otp,
       });
-      if (verifyError) {
-        if (isAuthApiError(verifyError) && verifyError.code === "otp_expired") {
-          return data(
-            {
-              error: {
-                message: "Invalid or expired verification code",
-                label: "Auth",
-              },
-            },
-            { status: 400 }
-          );
-        }
-
-        throw new ShelfError({
-          cause: verifyError,
-          message: "Failed to verify email change code.",
-          additionalData: { userId, newEmail: parsed.newEmail },
-          label: "Auth",
-        });
-      }
       await updateUserEmail({
         userId,
         currentEmail: email,
@@ -183,11 +174,14 @@ export async function action({ context, request }: ActionFunctionArgs) {
         newSession.accessToken,
         "others"
       );
-      return data({
-        ok: true as const,
-        kind: "email" as const,
-        message: `Your email address is now ${parsed.newEmail}.`,
-      });
+      return data(
+        {
+          ok: true as const,
+          kind: "email" as const,
+          message: `Your email address is now ${parsed.newEmail}.`,
+        },
+        { headers: { "Set-Cookie": await clearPendingEmailChange() } }
+      );
     }
 
     if (parsed.intent === "requestPasswordReset") {

@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   updateUserEmail: vi.fn(),
   generateLink: vi.fn(),
   verifyOtp: vi.fn(),
+  getAuthUser: vi.fn(),
   signOut: vi.fn(),
   sendEmail: vi.fn(),
   assertEmailChangeAllowed: vi.fn(),
@@ -43,6 +44,7 @@ vi.mock("~/integrations/supabase/client", () => ({
     auth: {
       admin: {
         generateLink: mocks.generateLink,
+        getUserById: mocks.getAuthUser,
         signOut: mocks.signOut,
       },
       verifyOtp: mocks.verifyOtp,
@@ -70,18 +72,30 @@ const authSession = {
   refreshToken: "refresh-token",
 };
 
-function callAction(fields: Record<string, string>) {
+function callAction(
+  fields: Record<string, string>,
+  {
+    cookie,
+    session = authSession,
+    setSession = vi.fn(),
+  }: {
+    cookie?: string;
+    session?: typeof authSession;
+    setSession?: ReturnType<typeof vi.fn>;
+  } = {}
+) {
   const form = new URLSearchParams(fields);
   return action({
     request: new Request("http://localhost/ioio/settings/account", {
       method: "POST",
       body: form,
+      headers: cookie ? { Cookie: cookie } : undefined,
     }),
     params: {},
     context: {
-      getSession: () => authSession,
+      getSession: () => session,
       destroySession: mocks.destroySession,
-      setSession: vi.fn(),
+      setSession,
     },
   } as never);
 }
@@ -95,7 +109,7 @@ describe("IOIO account password actions", () => {
     mocks.changeAccountPassword.mockResolvedValue(undefined);
     mocks.sendResetPasswordLink.mockResolvedValue(undefined);
     mocks.signInWithEmail.mockResolvedValue({
-      user: { id: authSession.userId },
+      userId: authSession.userId,
     });
     mocks.refreshAccessToken.mockResolvedValue({
       accessToken: "refreshed-access-token",
@@ -108,10 +122,16 @@ describe("IOIO account password actions", () => {
       displayName: null,
     });
     mocks.generateLink.mockResolvedValue({
-      data: { properties: { email_otp: "123456" } },
+      data: {
+        user: { id: authSession.userId },
+        properties: { email_otp: "123456" },
+      },
       error: null,
     });
-    mocks.verifyOtp.mockResolvedValue({ error: null });
+    mocks.verifyOtp.mockResolvedValue({
+      data: { user: { id: authSession.userId } },
+      error: null,
+    });
   });
 
   it("requires current, new, and confirmation passwords before calling Auth", async () => {
@@ -223,24 +243,123 @@ describe("IOIO account password actions", () => {
     expect(mocks.updateUserEmail).not.toHaveBeenCalled();
   });
 
-  it("updates the email only after the new address OTP is verified", async () => {
-    const setSession = vi.fn();
-    const result = (await action({
-      request: new Request("http://localhost/ioio/settings/account", {
-        method: "POST",
-        body: new URLSearchParams({
-          intent: "verify-email",
-          newEmail: "new@example.com",
-          otp: "123456",
-        }),
-      }),
-      params: {},
-      context: {
-        getSession: () => authSession,
-        destroySession: mocks.destroySession,
-        setSession,
+  async function initiate(newEmail = "new@example.com") {
+    const result = await callAction({
+      intent: "change-email",
+      currentPassword: "current-password",
+      newEmail,
+    });
+    if (result instanceof Response || !result.init) {
+      throw new Error("Email change was not initiated");
+    }
+    const header = new Headers(result.init.headers).get("Set-Cookie");
+    if (!header) throw new Error("Missing pending email change cookie");
+    return { cookie: header.split(";")[0], header };
+  }
+
+  it.each([
+    { newEmail: "other@example.com", otp: "123456" },
+    { newEmail: "new@example.com", otp: "654321" },
+  ])(
+    "rejects a different pending address or code before contacting Auth",
+    async ({ newEmail, otp }) => {
+      const { cookie } = await initiate();
+      const result = await callAction(
+        { intent: "verify-email", newEmail, otp },
+        { cookie }
+      );
+      expect(result).toMatchObject({ init: { status: 400 } });
+      expect(mocks.verifyOtp).not.toHaveBeenCalled();
+      expect(mocks.updateUserEmail).not.toHaveBeenCalled();
+    }
+  );
+
+  it("rejects another account's pending change even when its cookie and code are supplied", async () => {
+    const { cookie } = await initiate();
+    const result = await callAction(
+      { intent: "verify-email", newEmail: "new@example.com", otp: "123456" },
+      { cookie, session: { ...authSession, userId: "other-account" } }
+    );
+    expect(result).toMatchObject({ init: { status: 400 } });
+    expect(mocks.verifyOtp).not.toHaveBeenCalled();
+    expect(mocks.updateUserEmail).not.toHaveBeenCalled();
+  });
+
+  it("rejects verification without a pending challenge", async () => {
+    const result = await callAction({
+      intent: "verify-email",
+      newEmail: "new@example.com",
+      otp: "123456",
+    });
+    expect(result).toMatchObject({ init: { status: 400 } });
+    expect(mocks.verifyOtp).not.toHaveBeenCalled();
+  });
+
+  it("does not update Shelf when Auth returns a different account", async () => {
+    const { cookie } = await initiate();
+    mocks.verifyOtp.mockResolvedValueOnce({
+      data: { user: { id: "other-account" } },
+      error: null,
+    });
+    const result = await callAction(
+      { intent: "verify-email", newEmail: "new@example.com", otp: "123456" },
+      { cookie }
+    );
+    expect(result).toMatchObject({ init: { status: 400 } });
+    expect(mocks.updateUserEmail).not.toHaveBeenCalled();
+  });
+
+  it("accepts a verified code without a session only for the matching provider account and address", async () => {
+    const { cookie } = await initiate();
+    mocks.verifyOtp.mockResolvedValueOnce({
+      data: { user: {} },
+      error: null,
+    });
+    mocks.getAuthUser.mockResolvedValueOnce({
+      data: { user: { id: authSession.userId, new_email: "new@example.com" } },
+      error: null,
+    });
+
+    const result = await callAction(
+      { intent: "verify-email", newEmail: "new@example.com", otp: "123456" },
+      { cookie }
+    );
+
+    expect(mocks.getAuthUser).toHaveBeenCalledWith(authSession.userId);
+    expect(result).toMatchObject({ data: { ok: true } });
+  });
+
+  it("rejects a sessionless verification when the provider pending address differs", async () => {
+    const { cookie } = await initiate();
+    mocks.verifyOtp.mockResolvedValueOnce({
+      data: { user: {} },
+      error: null,
+    });
+    mocks.getAuthUser.mockResolvedValueOnce({
+      data: {
+        user: { id: authSession.userId, new_email: "other@example.com" },
       },
-    } as never)) as { data: { ok: boolean; message: string } };
+      error: null,
+    });
+
+    const result = await callAction(
+      { intent: "verify-email", newEmail: "new@example.com", otp: "123456" },
+      { cookie }
+    );
+
+    expect(result).toMatchObject({ init: { status: 400 } });
+    expect(mocks.updateUserEmail).not.toHaveBeenCalled();
+  });
+
+  it("updates the email only after the new address OTP is verified", async () => {
+    const { cookie, header } = await initiate();
+    expect(header).toContain("HttpOnly");
+    expect(header).not.toContain("123456");
+    const setSession = vi.fn();
+    const result = await callAction(
+      { intent: "verify-email", newEmail: "new@example.com", otp: "123456" },
+      { cookie, setSession }
+    );
 
     expect(mocks.verifyOtp).toHaveBeenCalledWith({
       email: "new@example.com",
@@ -260,6 +379,11 @@ describe("IOIO account password actions", () => {
       "refreshed-access-token",
       "others"
     );
-    expect(result.data).toMatchObject({ ok: true });
+    expect(result).toMatchObject({ data: { ok: true } });
+    if (!(result instanceof Response)) {
+      expect(new Headers(result.init?.headers).get("Set-Cookie")).toContain(
+        "Max-Age=0"
+      );
+    }
   });
 });
