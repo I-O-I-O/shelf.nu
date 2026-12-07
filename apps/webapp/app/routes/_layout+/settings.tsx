@@ -41,10 +41,8 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
     }
 
     const title = "Settings";
-    const subHeading = "Manage your preferences here.";
     const header = {
       title,
-      subHeading,
     };
 
     return payload({
@@ -73,6 +71,7 @@ export function getIoioSettingsTabs(isPersonal: boolean) {
         { to: "emails", content: "Emails" },
         { to: "card-access", content: "IOIO Lab Access" },
         { to: "backup", content: "Backup" },
+        { to: "profile", content: "Profile" },
       ];
 }
 
@@ -84,11 +83,11 @@ export default function SettingsPage() {
   const currentRoute: RouteHandleWithName = matches[matches.length - 1];
   return (
     <>
-      <Header hidePageDescription />
+      <Header />
       {!["$userId.assets", "$userId.bookings", "$userId.notes"].includes(
         currentRoute?.handle?.name
       ) ? (
-        <HorizontalTabs items={items} />
+        <HorizontalTabs items={items} className="flex-wrap overflow-visible" />
       ) : null}
       <Outlet />
     </>

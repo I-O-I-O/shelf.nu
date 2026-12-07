@@ -18,6 +18,7 @@ import {
   useRouteLoaderData,
 } from "react-router";
 import { Form } from "~/components/custom-form";
+import { AccountName } from "~/components/ioio-shared/account-name";
 import {
   MobileBottomNavigation,
   MobileIoioHeader,
@@ -28,6 +29,7 @@ import { IoioPageContainer } from "~/components/ioio-shared/page-container";
 import { getAnnualAccessNoticeEventKey } from "~/modules/ioio-student/annual-access";
 import { getMyLoansPath } from "~/modules/ioio-student/my-loans-navigation";
 import type { loader as layoutLoader } from "~/routes/_layout+/_layout";
+import { resolveUserDisplayName } from "~/utils/user";
 import {
   StudentCheckoutProvider,
   useStudentCheckout,
@@ -339,19 +341,22 @@ function StudentAccountControls({
   onNavigate?: () => void;
   compact?: boolean;
 }) {
+  const layoutData = useRouteLoaderData<typeof layoutLoader>(
+    "routes/_layout+/_layout"
+  );
+  const accountName = resolveUserDisplayName(layoutData?.user) || "Account";
   return (
     <section
-      aria-label="Student account"
+      aria-label="Account"
       className={
         compact
           ? "mt-2 border-t border-gray-100 pt-2"
-          : "mt-6 border-t border-gray-100 pt-4"
+          : "mt-3 border-t border-gray-100 pt-3"
       }
     >
-      <p className="px-3 text-[0.68rem] font-bold uppercase tracking-[0.14em] text-gray-400">
-        Signed in
+      <p className="break-words px-3 text-sm font-semibold text-gray-700">
+        {accountName}
       </p>
-      <p className="px-3 pt-1 text-sm font-semibold text-gray-700">Student</p>
       <Form
         method="post"
         action="/logout"
@@ -360,7 +365,7 @@ function StudentAccountControls({
       >
         <button
           type="submit"
-          className={`w-full rounded-xl border border-gray-200 px-3 py-2 text-left text-sm font-semibold text-gray-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2 ${
+          className={`w-full rounded-xl border border-gray-200 px-3 py-2 text-left text-sm font-semibold text-gray-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2 ${
             compact ? "min-h-11" : ""
           }`}
           aria-label="Log out of IOIO Lab Shelf"
@@ -384,7 +389,13 @@ function AnnualAccessBanner() {
 
   const pending = approval.status === "PENDING";
   const expired = approval.status === "EXPIRED";
-  if (location.pathname === "/ioio" && pending) return null;
+  if (
+    (location.pathname === "/ioio" && pending) ||
+    location.pathname === "/ioio/settings" ||
+    location.pathname.startsWith("/ioio/settings/")
+  ) {
+    return null;
+  }
   return (
     <section
       aria-labelledby="annual-access-title"
@@ -580,6 +591,9 @@ export default function StudentShell() {
 
 function StudentShellContent() {
   const { pathname } = useLocation();
+  const layoutData = useRouteLoaderData<typeof layoutLoader>(
+    "routes/_layout+/_layout"
+  );
   const isCatalog = pathname.replace(/\/+$/u, "") === "/ioio";
   return (
     <div className="min-h-screen w-full min-w-0 max-w-full overflow-x-clip bg-white text-gray-950">
@@ -603,6 +617,7 @@ function StudentShellContent() {
       <div className="md:pl-56">
         <MobileIoioHeader
           homeHref="/ioio"
+          accountName={resolveUserDisplayName(layoutData?.user)}
           notifications={<StudentNotificationBell mobile />}
           basket={<StudentBorrowListIndicator />}
         />
@@ -613,6 +628,7 @@ function StudentShellContent() {
           }`}
         >
           <div className="mb-3 hidden justify-end gap-2 md:flex">
+            <AccountName name={resolveUserDisplayName(layoutData?.user)} />
             <StudentNotificationBell />
             <StudentBorrowListIndicator />
           </div>

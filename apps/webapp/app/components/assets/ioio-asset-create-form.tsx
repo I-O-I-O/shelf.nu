@@ -230,7 +230,6 @@ type Props = Partial<
     | "valuation"
     | "type"
     | "quantity"
-    | "minQuantity"
     | "consumptionType"
     | "unitOfMeasure"
     | "availableToBook"
@@ -335,7 +334,6 @@ export const IoioAssetCreateForm = ({
   description,
   type: assetType,
   quantity,
-  minQuantity,
   consumptionType,
   unitOfMeasure,
   availableToBook = true,
@@ -1849,7 +1847,6 @@ export const IoioAssetCreateForm = ({
               values={{
                 type: selectedAssetType,
                 unitOfMeasure: unitOfMeasure ?? null,
-                minQuantity: minQuantity ?? null,
                 requiresBorrowApproval: requiresBorrowApproval ?? false,
                 requiresStaffPreparation: staffPreparationEnabled,
                 requiresReturnPhoto: requiresReturnPhoto ?? false,

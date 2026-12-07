@@ -33,7 +33,12 @@ function renderStaffShell({
     isIoioStaff: true,
     isIoioTA: false,
     labStatus: null,
-    user: { id: userId },
+    user: {
+      id: userId,
+      displayName: null,
+      firstName: "Morgan",
+      lastName: "Staff",
+    },
     currentOrganizationId: organizationId,
   };
   const router = createMemoryRouter(
@@ -414,6 +419,13 @@ describe("StaffShell account controls", () => {
 
     const header = screen.getByTestId("ioio-mobile-header");
     expect(header).not.toHaveClass("border-b");
+    expect(within(header).getByText("Morgan Staff")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Account role:/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Account settings" })).toBeNull();
+    expect(screen.getAllByRole("link", { name: "Settings" })).toHaveLength(1);
+    expect(screen.getAllByText("Morgan Staff")).toHaveLength(3);
+    expect(screen.queryByText("Signed in")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("region", { name: "Account" })).toHaveLength(1);
     expect(
       within(header).getByRole("button", {
         name: "Open lab status notifications",
@@ -454,7 +466,7 @@ describe("StaffShell account controls", () => {
     const user = userEvent.setup();
     renderStaffShell();
 
-    await screen.findByRole("region", { name: "Staff account" });
+    await screen.findByRole("region", { name: "Account" });
     expect(screen.queryByText("Workspace")).toBeNull();
     expect(
       screen.queryByRole("button", { name: /current workspace/i })

@@ -208,15 +208,16 @@ describe("IOIO account surface routing", () => {
     expect(isIoioStaffRoute("/ioio/settings")).toBe(false);
   });
 
-  it("opens only personal borrowing and email preference routes to Staff", () => {
+  it("opens personal borrowing and account settings routes to Staff", () => {
     expect(isIoioPersonalBorrowerRoute("/ioio/checkout")).toBe(true);
     expect(isIoioPersonalBorrowerRoute("/ioio/loans")).toBe(true);
     expect(isIoioPersonalBorrowerRoute("/ioio/return")).toBe(true);
     expect(
       isIoioPersonalBorrowerRoute("/ioio/settings/email-preferences")
     ).toBe(true);
+    expect(isIoioPersonalBorrowerRoute("/ioio/settings")).toBe(true);
+    expect(isIoioPersonalBorrowerRoute("/ioio/settings/account")).toBe(true);
     expect(isIoioPersonalBorrowerRoute("/ioio/browse")).toBe(false);
-    expect(isIoioPersonalBorrowerRoute("/ioio/settings")).toBe(false);
     expect(isIoioPersonalBorrowerRoute("/ioio/loans/extra")).toBe(false);
   });
 

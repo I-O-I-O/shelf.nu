@@ -361,15 +361,17 @@ export default function OtpPage() {
             </IoioAuthPrimaryButton>
           </Form>
 
-          <button
-            className="mt-6 w-full text-center text-sm font-semibold"
-            onClick={handleResendOtp}
-          >
-            Didn&apos;t receive the email?{" "}
-            <span className="text-primary-500">
-              {fetcherDisabled ? "Sending..." : "Resend it"}
-            </span>
-          </button>
+          <p className="mt-6 w-full text-center text-sm font-semibold">
+            Didn&apos;t receive the email? Check your spam folder or{" "}
+            <button
+              type="button"
+              className="text-primary-500"
+              onClick={handleResendOtp}
+            >
+              {fetcherDisabled ? "Sending..." : "resend it"}
+            </button>
+            .
+          </p>
         </div>
       </div>
     </>

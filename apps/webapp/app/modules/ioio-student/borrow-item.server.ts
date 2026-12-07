@@ -2071,6 +2071,28 @@ export async function borrowItem(
       organizationId: auth.organizationId,
       role: auth.role,
     });
+    const availabilityResult = bookingId
+      ? null
+      : await resolveAvailableQuantity({
+          asset,
+          organizationId: auth.organizationId,
+          from: parsedFrom,
+          to: parsedTo,
+          candidateAssetIds:
+            asset.type === AssetType.INDIVIDUAL
+              ? selectedPhysicalAssetIds
+              : undefined,
+          allowStaffReservationOverlap: hasStaffReservationAcknowledgement(
+            operation.description
+          ),
+        });
+    if (
+      availabilityResult &&
+      parsedQuantity > availabilityResult.availableQuantity
+    ) {
+      throw borrowError("The requested quantity is no longer available.", 409);
+    }
+    const ignoreBookingIds = availabilityResult?.ignoreBookingIds ?? [];
 
     // Do not put an ADMIN/OWNER borrower into the approval queue for their own
     // borrow. The normal student approval path remains unchanged.
@@ -2094,32 +2116,10 @@ export async function borrowItem(
       };
     }
 
-    let ignoreBookingIds: string[] = [];
     const marker = `IOIO_BORROW_OPERATION:${operation.id}`;
     const requiresStaffPreparation =
       asset.requiresStaffPreparation && operation.source !== "IOIO_HAVE_ITEM";
     if (!bookingId) {
-      const availabilityResult = await resolveAvailableQuantity({
-        asset,
-        organizationId: auth.organizationId,
-        from: parsedFrom,
-        to: parsedTo,
-        candidateAssetIds:
-          asset.type === AssetType.INDIVIDUAL
-            ? selectedPhysicalAssetIds
-            : undefined,
-        allowStaffReservationOverlap: hasStaffReservationAcknowledgement(
-          operation.description
-        ),
-      });
-      const { availableQuantity } = availabilityResult;
-      ignoreBookingIds = availabilityResult.ignoreBookingIds;
-      if (parsedQuantity > availableQuantity) {
-        throw borrowError(
-          "The requested quantity is no longer available.",
-          409
-        );
-      }
       if (
         asset.type === AssetType.INDIVIDUAL &&
         (parsedQuantity !== selectedPhysicalAssetIds.length ||

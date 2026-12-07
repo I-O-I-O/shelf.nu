@@ -18,6 +18,7 @@ export default function HorizontalTabs({
       {items.map((item, index) => (
         <NavLink
           to={item.to}
+          end={item.end}
           key={item.content}
           className={({ isActive }) =>
             `${

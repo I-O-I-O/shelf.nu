@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { ChevronRight, MoreHorizontal, X } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router";
+import { AccountName } from "~/components/ioio-shared/account-name";
 import {
   Sheet,
   SheetClose,
@@ -25,10 +26,12 @@ export function MobileIoioHeader({
   homeHref,
   notifications,
   basket,
+  accountName,
 }: {
   homeHref: string;
   notifications: ReactNode;
   basket: ReactNode;
+  accountName?: string;
 }) {
   return (
     <header
@@ -48,6 +51,7 @@ export function MobileIoioHeader({
           />
         </Link>
         <div className="flex shrink-0 items-center gap-2">
+          <AccountName name={accountName} />
           {notifications}
           {basket}
         </div>

@@ -155,7 +155,7 @@ describe("IOIO asset creation form", () => {
     ).toBeVisible();
     for (const control of [period, extension, preparation, returns])
       expect(control).not.toBeVisible();
-    expect(screen.getByLabelText("Min quantity")).toBeVisible();
+    expect(screen.queryByLabelText("Min quantity")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Description")).toBeVisible();
     expect(submittedSettings()).toEqual(before);
     fireEvent.click(toggle);

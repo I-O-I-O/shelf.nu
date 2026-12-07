@@ -4,8 +4,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   changeAccountPassword: vi.fn(),
   sendResetPasswordLink: vi.fn(),
-  requireStudentAccountSettings: vi.fn(),
+  requireIoioPersonalAccountSettings: vi.fn(),
   destroySession: vi.fn(),
+  signInWithEmail: vi.fn(),
+  refreshAccessToken: vi.fn(),
+  getUserByID: vi.fn(),
+  updateUserEmail: vi.fn(),
+  generateLink: vi.fn(),
+  verifyOtp: vi.fn(),
+  signOut: vi.fn(),
+  sendEmail: vi.fn(),
+  assertEmailChangeAllowed: vi.fn(),
 }));
 
 // why: the action's auth service calls Supabase and sends email; these spies
@@ -13,32 +22,40 @@ const mocks = vi.hoisted(() => ({
 vi.mock("~/modules/auth/service.server", () => ({
   changeAccountPassword: mocks.changeAccountPassword,
   sendResetPasswordLink: mocks.sendResetPasswordLink,
-  refreshAccessToken: vi.fn(),
-  signInWithEmail: vi.fn(),
+  refreshAccessToken: mocks.refreshAccessToken,
+  signInWithEmail: mocks.signInWithEmail,
 }));
 
 // why: the route authorization depends on the IOIO organization membership;
 // the route action behavior is tested after that boundary resolves.
 vi.mock("~/modules/ioio-student/route.server", () => ({
-  requireStudentAccountSettings: mocks.requireStudentAccountSettings,
+  requireIoioPersonalAccountSettings: mocks.requireIoioPersonalAccountSettings,
 }));
 
 // why: account email and email-change integrations are unrelated to password
 // actions tested here.
 vi.mock("~/modules/user/service.server", () => ({
-  getUserByID: vi.fn(),
-  updateUserEmail: vi.fn(),
+  getUserByID: mocks.getUserByID,
+  updateUserEmail: mocks.updateUserEmail,
 }));
 vi.mock("~/integrations/supabase/client", () => ({
-  getSupabaseAdmin: vi.fn(),
+  getSupabaseAdmin: () => ({
+    auth: {
+      admin: {
+        generateLink: mocks.generateLink,
+        signOut: mocks.signOut,
+      },
+      verifyOtp: mocks.verifyOtp,
+    },
+  }),
 }));
-vi.mock("~/emails/mail.server", () => ({ sendEmail: vi.fn() }));
+vi.mock("~/emails/mail.server", () => ({ sendEmail: mocks.sendEmail }));
 vi.mock("~/emails/change-user-email-address", () => ({
   changeEmailAddressHtmlEmail: vi.fn(),
   changeEmailAddressTextEmail: vi.fn(),
 }));
 vi.mock("~/modules/auth/sso-enforcement.server", () => ({
-  assertEmailChangeAllowed: vi.fn(),
+  assertEmailChangeAllowed: mocks.assertEmailChangeAllowed,
 }));
 vi.mock("~/components/user/password-change-form", () => ({
   default: () => null,
@@ -64,6 +81,7 @@ function callAction(fields: Record<string, string>) {
     context: {
       getSession: () => authSession,
       destroySession: mocks.destroySession,
+      setSession: vi.fn(),
     },
   } as never);
 }
@@ -71,11 +89,29 @@ function callAction(fields: Record<string, string>) {
 describe("IOIO account password actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.requireStudentAccountSettings.mockResolvedValue({
+    mocks.requireIoioPersonalAccountSettings.mockResolvedValue({
       userId: authSession.userId,
     });
     mocks.changeAccountPassword.mockResolvedValue(undefined);
     mocks.sendResetPasswordLink.mockResolvedValue(undefined);
+    mocks.signInWithEmail.mockResolvedValue({
+      user: { id: authSession.userId },
+    });
+    mocks.refreshAccessToken.mockResolvedValue({
+      accessToken: "refreshed-access-token",
+      refreshToken: "refreshed-refresh-token",
+    });
+    mocks.getUserByID.mockResolvedValue({
+      email: authSession.email,
+      firstName: "Test",
+      lastName: "Student",
+      displayName: null,
+    });
+    mocks.generateLink.mockResolvedValue({
+      data: { properties: { email_otp: "123456" } },
+      error: null,
+    });
+    mocks.verifyOtp.mockResolvedValue({ error: null });
   });
 
   it("requires current, new, and confirmation passwords before calling Auth", async () => {
@@ -159,5 +195,71 @@ describe("IOIO account password actions", () => {
     });
     expect(mocks.destroySession).toHaveBeenCalledOnce();
     expect(result.headers.get("Location")).toBe("/login?password_changed=true");
+  });
+
+  it("sends an email change code to the new address after checking the current password", async () => {
+    const result = (await callAction({
+      intent: "change-email",
+      currentPassword: "current-password",
+      newEmail: "new@example.com",
+    })) as { data: { awaitingEmailVerification: boolean; message: string } };
+
+    expect(mocks.signInWithEmail).toHaveBeenCalledWith(
+      authSession.email,
+      "current-password"
+    );
+    expect(mocks.generateLink).toHaveBeenCalledWith({
+      type: "email_change_new",
+      email: authSession.email,
+      newEmail: "new@example.com",
+    });
+    expect(mocks.sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "new@example.com" })
+    );
+    expect(result.data).toMatchObject({
+      awaitingEmailVerification: true,
+      message: "A verification code was sent to new@example.com.",
+    });
+    expect(mocks.updateUserEmail).not.toHaveBeenCalled();
+  });
+
+  it("updates the email only after the new address OTP is verified", async () => {
+    const setSession = vi.fn();
+    const result = (await action({
+      request: new Request("http://localhost/ioio/settings/account", {
+        method: "POST",
+        body: new URLSearchParams({
+          intent: "verify-email",
+          newEmail: "new@example.com",
+          otp: "123456",
+        }),
+      }),
+      params: {},
+      context: {
+        getSession: () => authSession,
+        destroySession: mocks.destroySession,
+        setSession,
+      },
+    } as never)) as { data: { ok: boolean; message: string } };
+
+    expect(mocks.verifyOtp).toHaveBeenCalledWith({
+      email: "new@example.com",
+      token: "123456",
+      type: "email_change",
+    });
+    expect(mocks.updateUserEmail).toHaveBeenCalledWith({
+      userId: "student-1",
+      currentEmail: authSession.email,
+      newEmail: "new@example.com",
+    });
+    expect(setSession).toHaveBeenCalledWith({
+      accessToken: "refreshed-access-token",
+      refreshToken: "refreshed-refresh-token",
+    });
+    expect(mocks.signOut).toHaveBeenCalledWith(
+      "refreshed-access-token",
+      "others"
+    );
+    expect(result.data).toMatchObject({ ok: true });
   });
 });

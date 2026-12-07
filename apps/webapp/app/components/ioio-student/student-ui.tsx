@@ -518,7 +518,7 @@ export function AssetCard({
     ? "Not available to borrow"
     : asset.status === "IN_CUSTODY" || asset.status === "CHECKED_OUT"
     ? "Currently on loan"
-    : "None ready to borrow";
+    : "Unavailable to borrow";
   const totalQuantity = asset.quantity ?? (asset.type === "INDIVIDUAL" ? 1 : 0);
   const locationSummary = asset.locations.length
     ? asset.locations
@@ -559,7 +559,9 @@ export function AssetCard({
             <p className="mt-2 text-sm font-semibold text-gray-800">
               {totalQuantity} {totalQuantity === 1 ? "unit" : "units"} ·{" "}
               {asset.availableToBook
-                ? `${asset.availableQuantity ?? 0} available`
+                ? availableNow
+                  ? `${asset.availableQuantity ?? 0} available`
+                  : "Unavailable to borrow"
                 : "Lab use only"}
             </p>
             {asset.category?.name ? (

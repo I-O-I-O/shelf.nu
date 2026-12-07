@@ -43,6 +43,14 @@ export async function action({ context, request }: ActionFunctionArgs) {
 export const meta: MetaFunction = () => [{ title: "IOIO access approval" }];
 
 export default function AnnualAccessApprovalPage() {
+  return <AnnualAccessApproval />;
+}
+
+export function AnnualAccessApproval({
+  inSettings = false,
+}: {
+  inSettings?: boolean;
+}) {
   const approval = useLoaderData<typeof loader>();
   const actionResult = useActionData<typeof action>();
   const actionError =
@@ -53,14 +61,18 @@ export default function AnnualAccessApprovalPage() {
     approval.status === "PENDING" || approval.status === "APPROVED";
 
   return (
-    <section className="max-w-2xl space-y-5">
+    <section className={inSettings ? "space-y-5" : "max-w-2xl space-y-5"}>
       <div>
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-red-700">
-          Student access
-        </p>
-        <h1 className="mt-2 text-3xl font-black tracking-tight text-gray-950">
-          IOIO borrowing approval
-        </h1>
+        {!inSettings ? (
+          <>
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-red-700">
+              Student access
+            </p>
+            <h1 className="mt-2 text-3xl font-black tracking-tight text-gray-950">
+              IOIO borrowing approval
+            </h1>
+          </>
+        ) : null}
         <p className="mt-2 text-sm text-gray-600">
           Browsing remains available when approval is pending or expired. Only
           new borrowing is paused until approval is current.
