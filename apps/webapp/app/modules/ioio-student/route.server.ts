@@ -75,22 +75,18 @@ export type IoioAuthSnapshot = Pick<
   "userId" | "organizationId" | "role"
 >;
 
-/** Settings that change a student's own account must never be available from
- * the Staff shell or through an ambiguous role fallback. */
+/** Personal account settings are limited to the authenticated IOIO borrower. */
+export async function requireIoioPersonalAccountSettings({
+  context,
+  request,
+}: Pick<LoaderFunctionArgs, "context" | "request">) {
+  return requireIoioBorrowerAccess({ context, request });
+}
+
+/** Approval and notification settings remain limited to Student accounts. */
 export async function requireStudentAccountSettings({
   context,
   request,
 }: Pick<LoaderFunctionArgs, "context" | "request">) {
-  const auth = await requireStudentRead({ context, request });
-  if (auth.role !== OrganizationRoles.SELF_SERVICE) {
-    throw new ShelfError({
-      cause: null,
-      title: "Student settings required",
-      message: "These settings are only available to Student accounts.",
-      status: 403,
-      label: "Permission",
-      shouldBeCaptured: false,
-    });
-  }
-  return auth;
+  return requireStudentRead({ context, request });
 }

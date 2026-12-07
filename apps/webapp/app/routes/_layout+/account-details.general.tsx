@@ -34,6 +34,11 @@ import {
 
 import { sendEmail } from "~/emails/mail.server";
 import { getSupabaseAdmin } from "~/integrations/supabase/client";
+import {
+  clearPendingEmailChange,
+  setPendingEmailChange,
+  verifyPendingEmailChange,
+} from "~/modules/auth/email-change.server";
 import { createPasswordChangeSchema } from "~/modules/auth/password-change-schema";
 import {
   changeAccountPassword,
@@ -402,6 +407,10 @@ export async function action({ context, request }: ActionFunctionArgs) {
           });
         }
 
+        const pendingCookie = await setPendingEmailChange(
+          { userId, newEmail, otp: linkData.properties.email_otp },
+          linkData.user?.id
+        );
         // Send email with OTP using our email service
         sendEmail({
           to: newEmail,
@@ -423,10 +432,8 @@ export async function action({ context, request }: ActionFunctionArgs) {
           senderId: userId,
         });
 
-        return payload({
-          awaitingOtp: true,
-          newEmail, // We'll need this to show which email we're waiting for verification
-          success: true,
+        return data(payload({ awaitingOtp: true, newEmail, success: true }), {
+          headers: { "Set-Cookie": pendingCookie },
         });
       }
       case "verifyEmailChange": {
@@ -444,21 +451,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
           select: { id: true } satisfies Prisma.UserSelect,
         });
 
-        // Attempt to verify the OTP
-        const { error: verifyError } = await getSupabaseAdmin().auth.verifyOtp({
-          email: newEmail,
-          token: otp,
-          type: "email_change",
-        });
-
-        if (verifyError) {
-          throw new ShelfError({
-            cause: verifyError,
-            message: "Invalid or expired verification code",
-            additionalData: { userId },
-            label: "Auth",
-          });
-        }
+        await verifyPendingEmailChange(request, { userId, newEmail, otp });
 
         /** Update the user's email */
         await updateUserEmail({ userId, currentEmail: email, newEmail });
@@ -480,11 +473,10 @@ export async function action({ context, request }: ActionFunctionArgs) {
           senderId: userId,
         });
 
-        return payload({
-          success: true,
-          awaitingOtp: false,
-          emailChanged: true,
-        });
+        return data(
+          payload({ success: true, awaitingOtp: false, emailChanged: true }),
+          { headers: { "Set-Cookie": await clearPendingEmailChange() } }
+        );
       }
       default: {
         checkExhaustiveSwitch(intent);

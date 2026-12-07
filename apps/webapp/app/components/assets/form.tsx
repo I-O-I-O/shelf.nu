@@ -152,21 +152,6 @@ export const NewAssetFormSchema = z.object({
         .positive("Quantity is required and must be at least 1")
         .optional()
     ),
-  // Zero is a real threshold, not a missing one: it means "alert when nothing is
-  // left". `low-stock.server.ts` documents that semantics and tests
-  // `minQuantity != null` rather than truthiness, and the CSV importer accepts
-  // any non-negative whole number, so the bound here is non-negative while
-  // "no threshold" is carried by the null a blank input becomes.
-  minQuantity: optionalNumberFromString({
-    blank: null,
-    fieldName: "Min quantity",
-  }).pipe(
-    z
-      .number({ invalid_type_error: "Min quantity must be a number" })
-      .int("Min quantity must be a whole number")
-      .nonnegative("Min quantity cannot be negative")
-      .nullable()
-  ),
   // IOIO advanced options are rendered by IoioAssetCreateForm, while this
   // schema is the route action's parser. Keep the field optional so older or
   // non-IOIO forms retain their existing behavior, but accept the selected
@@ -235,7 +220,6 @@ type Props = Partial<
     | "valuation"
     | "type"
     | "quantity"
-    | "minQuantity"
     | "consumptionType"
     | "unitOfMeasure"
     | "preferredBarcodeId"
@@ -283,7 +267,6 @@ export const AssetForm = ({
   valuation,
   type: assetType,
   quantity,
-  minQuantity,
   consumptionType,
   unitOfMeasure,
   qrId,
@@ -906,28 +889,6 @@ export const AssetForm = ({
                 className="w-full"
                 placeholder="e.g., pcs, boxes, liters"
                 defaultValue={unitOfMeasure ?? ""}
-              />
-            </FormRow>
-
-            <FormRow
-              rowLabel="Min quantity"
-              className="border-b-0 pb-[10px]"
-              subHeading="Low-stock alert threshold. You will be notified when available quantity falls to or below this number."
-            >
-              <Input
-                type="number"
-                label="Min quantity"
-                hideLabel
-                name="minQuantity"
-                disabled={disabled}
-                // Zero is a real threshold here: "alert me when nothing is
-                // left". The schema accepts it, so the browser must too, or
-                // constraint validation rejects the value before submit and the
-                // bound in the schema is unreachable.
-                min={0}
-                step={1}
-                className="w-full"
-                defaultValue={minQuantity ?? ""}
               />
             </FormRow>
 

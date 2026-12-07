@@ -656,7 +656,6 @@ export async function action({ context, request, params }: ActionFunctionArgs) {
             id: unit.id,
             ...(unitTitle ? { title: unitTitle } : {}),
             availableToBook: parsedData.availableToBook,
-            minQuantity: parsedData.minQuantity,
             requiresBorrowApproval: parsedData.requiresBorrowApproval,
             requiresStaffPreparation: parsedData.requiresStaffPreparation,
             requiresReturnPhoto: parsedData.requiresReturnPhoto,
@@ -723,7 +722,6 @@ export async function action({ context, request, params }: ActionFunctionArgs) {
       addAnother,
       redirectTo,
       quantity,
-      minQuantity,
       consumptionType,
       unitOfMeasure,
       availableToBook,
@@ -803,7 +801,6 @@ export async function action({ context, request, params }: ActionFunctionArgs) {
       organizationId,
       request,
       quantity,
-      minQuantity,
       consumptionType,
       unitOfMeasure,
       availableToBook,
@@ -919,7 +916,6 @@ export default function AssetEditPage() {
         valuation={asset.valuation}
         type={asset.type}
         quantity={asset.quantity}
-        minQuantity={asset.minQuantity}
         consumptionType={asset.consumptionType}
         unitOfMeasure={asset.unitOfMeasure}
         availableToBook={

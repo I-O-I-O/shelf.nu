@@ -29,12 +29,11 @@ describe("NewAssetFormSchema", () => {
     }
   });
 
-  it("parses a valid QUANTITY_TRACKED asset with all quantity fields", () => {
+  it("parses a valid QUANTITY_TRACKED asset", () => {
     const result = NewAssetFormSchema.safeParse({
       ...baseValidData,
       type: "QUANTITY_TRACKED",
       quantity: "100",
-      minQuantity: "10",
       consumptionType: "ONE_WAY",
       unitOfMeasure: "pcs",
     });
@@ -43,7 +42,6 @@ describe("NewAssetFormSchema", () => {
     if (result.success) {
       expect(result.data.type).toBe("QUANTITY_TRACKED");
       expect(result.data.quantity).toBe(100);
-      expect(result.data.minQuantity).toBe(10);
       expect(result.data.consumptionType).toBe("ONE_WAY");
       expect(result.data.unitOfMeasure).toBe("pcs");
     }
@@ -67,70 +65,6 @@ describe("NewAssetFormSchema", () => {
       ...baseValidData,
       type: "QUANTITY_TRACKED",
       quantity: "0",
-    });
-
-    expect(result.success).toBe(false);
-  });
-
-  /**
-   * `minQuantity = 0` is the out-of-stock threshold: alert when nothing is
-   * left. `low-stock.server.ts` states that semantics explicitly and tests
-   * `minQuantity != null`, never truthiness, and the CSV importer accepts any
-   * non-negative whole number, so the form is the only place that can refuse
-   * it, and refusing it makes a supported configuration unreachable from the UI.
-   */
-  it("accepts minQuantity of 0 as the out-of-stock threshold", () => {
-    const result = NewAssetFormSchema.safeParse({
-      ...baseValidData,
-      type: "QUANTITY_TRACKED",
-      quantity: "10",
-      minQuantity: "0",
-    });
-
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.minQuantity).toBe(0);
-    }
-  });
-
-  it("still maps an empty minQuantity to null rather than 0", () => {
-    // Empty and zero are different answers: no threshold vs. a threshold of
-    // zero. The transform has to keep them apart.
-    const result = NewAssetFormSchema.safeParse({
-      ...baseValidData,
-      type: "QUANTITY_TRACKED",
-      quantity: "10",
-      minQuantity: "",
-    });
-
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.minQuantity).toBeNull();
-    }
-  });
-
-  it("treats a whitespace-only minQuantity as no threshold, not zero", () => {
-    // `+"   "` is 0, so a blank-looking input would otherwise be saved as a real
-    // out-of-stock threshold that the operator never chose.
-    const result = NewAssetFormSchema.safeParse({
-      ...baseValidData,
-      type: "QUANTITY_TRACKED",
-      quantity: "10",
-      minQuantity: "   ",
-    });
-
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.minQuantity).toBeNull();
-    }
-  });
-
-  it("rejects negative minQuantity", () => {
-    const result = NewAssetFormSchema.safeParse({
-      ...baseValidData,
-      type: "QUANTITY_TRACKED",
-      quantity: "10",
-      minQuantity: "-1",
     });
 
     expect(result.success).toBe(false);
@@ -161,7 +95,7 @@ describe("NewAssetFormSchema", () => {
       ...baseValidData,
       type: "QUANTITY_TRACKED",
       quantity: "50",
-      // consumptionType, minQuantity, unitOfMeasure all optional at schema level
+      // consumptionType and unitOfMeasure are optional at schema level
       // (server-side validation enforces consumptionType for QUANTITY_TRACKED)
     });
 
@@ -341,22 +275,6 @@ describe("NewAssetFormSchema - named messages for unreadable numbers", () => {
     description: "A description",
     category: "cat-123",
   };
-
-  it("names min quantity", () => {
-    const result = NewAssetFormSchema.safeParse({
-      ...baseValidData,
-      type: "QUANTITY_TRACKED",
-      quantity: "10",
-      minQuantity: "abc",
-    });
-
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0].message).toBe(
-        "Min quantity must be a number"
-      );
-    }
-  });
 
   it("names count", () => {
     const result = NewAssetBulkFormSchema.safeParse({

@@ -306,7 +306,6 @@ export async function action({ context, request }: LoaderFunctionArgs) {
       addAnother,
       type,
       quantity,
-      minQuantity,
       consumptionType,
       unitOfMeasure,
       requiresBorrowApproval,
@@ -555,8 +554,6 @@ export async function action({ context, request }: LoaderFunctionArgs) {
       barcodes,
       type,
       quantity: type === AssetType.QUANTITY_TRACKED ? quantity : undefined,
-      minQuantity:
-        type === AssetType.QUANTITY_TRACKED ? minQuantity : undefined,
       consumptionType:
         type === AssetType.QUANTITY_TRACKED ? consumptionType : undefined,
       unitOfMeasure:

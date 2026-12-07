@@ -608,6 +608,24 @@ describe("student inventory cards", () => {
 });
 
 describe("student card alignment", () => {
+  it("keeps zero-stock assistant inventory visible and marked unavailable", () => {
+    const asset = checkoutAsset({ availableQuantity: 0 });
+    const router = createMemoryRouter([
+      {
+        path: "/",
+        element: createElement(
+          StudentCheckoutProvider,
+          null,
+          createElement(AssetCard, { asset, variant: "assistant" })
+        ),
+      },
+    ]);
+    const { container } = render(createElement(RouterProvider, { router }));
+
+    expect(container.querySelector("article")).toBeTruthy();
+    expect(container.textContent).toContain("Unavailable to borrow");
+  });
+
   it("shares stretched rows and reserved footers across borrowability and title lengths", () => {
     const assets = [
       checkoutAsset({
@@ -628,6 +646,11 @@ describe("student card alignment", () => {
         availableQuantity: 0,
         status: "CHECKED_OUT",
       }),
+      checkoutAsset({
+        id: "out-of-stock",
+        title: "Soldering iron tips",
+        availableQuantity: 0,
+      }),
     ];
     const router = createMemoryRouter([
       {
@@ -647,7 +670,7 @@ describe("student card alignment", () => {
     ]);
     const { container } = render(createElement(RouterProvider, { router }));
     const cards = Array.from(container.querySelectorAll("article"));
-    expect(cards).toHaveLength(3);
+    expect(cards).toHaveLength(4);
     expect(new Set(cards.map((card) => card.className)).size).toBe(1);
     for (const card of cards) {
       expect(card).toHaveClass("h-full", "flex-col", "self-stretch");
@@ -670,5 +693,7 @@ describe("student card alignment", () => {
     expect(cards[2].querySelector(".mt-auto")?.textContent).toContain(
       "On loan"
     );
+    expect(cards[3].textContent).toContain("Unavailable to borrow");
+    expect(cards[3].querySelector("button")).toBeNull();
   });
 });

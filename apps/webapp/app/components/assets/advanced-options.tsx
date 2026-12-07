@@ -62,7 +62,6 @@ export type AssetAdvancedSettings = Pick<
   Asset,
   | "type"
   | "unitOfMeasure"
-  | "minQuantity"
   | "requiresBorrowApproval"
   | "requiresStaffPreparation"
   | "requiresReturnPhoto"
@@ -107,23 +106,6 @@ export function AssetAdvancedFields({
               />
             </FormRow>
           ) : null}
-          <FormRow
-            rowLabel="Min quantity"
-            subHeading="Low-stock alert threshold. Defaults to 1."
-            className="border-b-0 py-4"
-          >
-            <Input
-              type="number"
-              label="Min quantity"
-              hideLabel
-              name={`${fieldPrefix}minQuantity`}
-              disabled={disabled}
-              min={1}
-              step={1}
-              className="w-full"
-              defaultValue={values.minQuantity ?? 1}
-            />
-          </FormRow>
         </>
       ) : null}
       {/* Keep values mounted and submitted while borrowing is disabled. */}

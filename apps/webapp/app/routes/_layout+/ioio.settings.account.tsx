@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import type { Prisma } from "@prisma/client";
-import { isAuthApiError } from "@supabase/supabase-js";
 import type {
   ActionFunctionArgs,
   LoaderFunctionArgs,
@@ -16,7 +15,6 @@ import {
 } from "react-router";
 import { z } from "zod";
 import Input from "~/components/forms/input";
-import { Card } from "~/components/shared/card";
 import PasswordChangeForm from "~/components/user/password-change-form";
 import {
   changeEmailAddressHtmlEmail,
@@ -24,6 +22,11 @@ import {
 } from "~/emails/change-user-email-address";
 import { sendEmail } from "~/emails/mail.server";
 import { getSupabaseAdmin } from "~/integrations/supabase/client";
+import {
+  clearPendingEmailChange,
+  setPendingEmailChange,
+  verifyPendingEmailChange,
+} from "~/modules/auth/email-change.server";
 import { createPasswordChangeSchema } from "~/modules/auth/password-change-schema";
 import {
   changeAccountPassword,
@@ -32,7 +35,7 @@ import {
   sendResetPasswordLink,
 } from "~/modules/auth/service.server";
 import { assertEmailChangeAllowed } from "~/modules/auth/sso-enforcement.server";
-import { requireStudentAccountSettings } from "~/modules/ioio-student/route.server";
+import { requireIoioPersonalAccountSettings } from "~/modules/ioio-student/route.server";
 import { getUserByID, updateUserEmail } from "~/modules/user/service.server";
 import { makeShelfError, ShelfError } from "~/utils/error";
 import { error, parseData, payload } from "~/utils/http.server";
@@ -62,7 +65,7 @@ const accountActionSchema = z.union([
 ]);
 
 export async function loader({ context, request }: LoaderFunctionArgs) {
-  const auth = await requireStudentAccountSettings({ context, request });
+  const auth = await requireIoioPersonalAccountSettings({ context, request });
   const user = await getUserByID(auth.userId, {
     select: { email: true, sso: true },
   } satisfies { select: Prisma.UserSelect });
@@ -73,7 +76,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
   const authSession = context.getSession();
   const { userId, email, accessToken } = authSession;
   try {
-    await requireStudentAccountSettings({ context, request });
+    await requireIoioPersonalAccountSettings({ context, request });
     const parsed = parseData(await request.formData(), accountActionSchema, {
       shouldBeCaptured: false,
       additionalData: { userId },
@@ -87,7 +90,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
 
     if (parsed.intent === "change-email") {
       const verification = await signInWithEmail(email, parsed.currentPassword);
-      if (!verification || "requiresEmailVerification" in verification) {
+      if (verification?.userId !== userId) {
         return data({
           error: {
             message: "Your current password could not be verified.",
@@ -133,46 +136,33 @@ export async function action({ context, request }: ActionFunctionArgs) {
         });
       }
       const otp = linkData.properties.email_otp;
+      const pendingCookie = await setPendingEmailChange(
+        { userId, newEmail: parsed.newEmail, otp },
+        linkData.user?.id
+      );
       sendEmail({
         to: parsed.newEmail,
         subject: "Verify your new IOIO Lab email address",
         text: changeEmailAddressTextEmail({ otp, user }),
         html: await changeEmailAddressHtmlEmail(otp, user),
       });
-      return data({
-        awaitingEmailVerification: true as const,
-        newEmail: parsed.newEmail,
-        message: `A verification code was sent to ${parsed.newEmail}.`,
-      });
+      return data(
+        {
+          awaitingEmailVerification: true as const,
+          newEmail: parsed.newEmail,
+          message: `A verification code was sent to ${parsed.newEmail}.`,
+        },
+        { headers: { "Set-Cookie": pendingCookie } }
+      );
     }
 
     if (parsed.intent === "verify-email") {
       await assertEmailChangeAllowed({ userId, email });
-      const { error: verifyError } = await getSupabaseAdmin().auth.verifyOtp({
-        email: parsed.newEmail,
-        token: parsed.otp,
-        type: "email_change",
+      await verifyPendingEmailChange(request, {
+        userId,
+        newEmail: parsed.newEmail,
+        otp: parsed.otp,
       });
-      if (verifyError) {
-        if (isAuthApiError(verifyError) && verifyError.code === "otp_expired") {
-          return data(
-            {
-              error: {
-                message: "Invalid or expired verification code",
-                label: "Auth",
-              },
-            },
-            { status: 400 }
-          );
-        }
-
-        throw new ShelfError({
-          cause: verifyError,
-          message: "Failed to verify email change code.",
-          additionalData: { userId, newEmail: parsed.newEmail },
-          label: "Auth",
-        });
-      }
       await updateUserEmail({
         userId,
         currentEmail: email,
@@ -184,11 +174,14 @@ export async function action({ context, request }: ActionFunctionArgs) {
         newSession.accessToken,
         "others"
       );
-      return data({
-        ok: true as const,
-        kind: "email" as const,
-        message: `Your email address is now ${parsed.newEmail}.`,
-      });
+      return data(
+        {
+          ok: true as const,
+          kind: "email" as const,
+          message: `Your email address is now ${parsed.newEmail}.`,
+        },
+        { headers: { "Set-Cookie": await clearPendingEmailChange() } }
+      );
     }
 
     if (parsed.intent === "requestPasswordReset") {
@@ -212,10 +205,14 @@ export async function action({ context, request }: ActionFunctionArgs) {
 }
 
 export const meta: MetaFunction = () => [
-  { title: "Email & password settings" },
+  { title: "Personal account settings" },
 ];
 
-export default function StudentAccountSettings() {
+export default function AccountSettings() {
+  return <AccountForms />;
+}
+
+export function AccountForms({ inProfile = false }: { inProfile?: boolean }) {
   const { email, sso } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
@@ -239,7 +236,7 @@ export default function StudentAccountSettings() {
 
   return (
     <div className="max-w-3xl space-y-5">
-      {errorMessage ? (
+      {!inProfile && errorMessage ? (
         <p
           role="alert"
           className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-800"
@@ -247,7 +244,7 @@ export default function StudentAccountSettings() {
           {errorMessage}
         </p>
       ) : null}
-      {successMessage ? (
+      {!inProfile && successMessage ? (
         <p
           role="status"
           className="rounded-xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-800"
@@ -256,16 +253,14 @@ export default function StudentAccountSettings() {
         </p>
       ) : null}
 
-      <Card className="my-0 rounded-2xl p-5 shadow-sm">
-        <div>
-          <h2 className="text-xl font-black text-gray-950">
-            Email &amp; password
-          </h2>
-          <p className="mt-1 text-sm text-gray-600">
-            Manage your sign-in email and password.
-          </p>
-        </div>
-        <dl className="mt-5">
+      <section
+        id="email"
+        className={inProfile ? "border-t border-gray-200 pt-5" : undefined}
+      >
+        {inProfile ? (
+          <h2 className="mb-4 text-base font-bold text-gray-950">Email</h2>
+        ) : null}
+        <dl>
           <dt className="text-xs font-bold uppercase tracking-wide text-gray-500">
             Email
           </dt>
@@ -350,16 +345,21 @@ export default function StudentAccountSettings() {
                 </button>
               </Form>
             )}
-
-            <section className="mt-6 border-t border-gray-100 pt-5">
-              <h3 className="mb-4 text-sm font-black text-gray-950">
-                Change password
-              </h3>
-              <PasswordChangeForm />
-            </section>
           </>
         )}
-      </Card>
+      </section>
+      <section id="password" className="border-t border-gray-200 pt-5">
+        <h2 className="mb-4 text-base font-bold text-gray-950">
+          {inProfile ? "Password" : "Change password"}
+        </h2>
+        {sso ? (
+          <p className="text-sm text-gray-600">
+            Your sign-in provider manages your password.
+          </p>
+        ) : (
+          <PasswordChangeForm />
+        )}
+      </section>
     </div>
   );
 }

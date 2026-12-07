@@ -1485,6 +1485,56 @@ describe("IOIO borrow_item", () => {
     expect(createBookingMock).not.toHaveBeenCalled();
   });
 
+  it("rechecks stock before placing an approval-required request in the queue", async () => {
+    dbMock.asset.findFirst.mockResolvedValue({
+      ...asset,
+      requiresBorrowApproval: true,
+    });
+    dbMock.ioioWriteOperation.findUnique.mockResolvedValue({
+      id: "op-a",
+      userId: auth.userId,
+      organizationId: auth.organizationId,
+      operationType: "BORROW_ITEM",
+      status: "PREPARED",
+      source: "IOIO_ASSISTANT",
+      assetId: asset.id,
+      kitId: null,
+      quantity: 1,
+      selectedAssetIds: null,
+      from: new Date(from),
+      to: new Date(to),
+      bookingId: null,
+      createdAt: new Date(),
+      failureCode: null,
+      description: null,
+    });
+    getIoioAvailabilityMock.mockResolvedValue({
+      totalActive: 1,
+      availableCount: 0,
+      availableUnitIds: [],
+      availableUnitIdsWithoutStaffReservations: [],
+      conflicts: [],
+      staffReservedCount: 1,
+      staffReservationBookingIds: [],
+      availableWithoutStaffReservations: 0,
+    });
+
+    await expect(
+      borrowItem(
+        { confirmationToken: "stale-approval-proposal", quantity: 1 },
+        { context, request }
+      )
+    ).rejects.toMatchObject({
+      message: "The requested quantity is no longer available.",
+      status: 409,
+    });
+    expect(dbMock.ioioWriteOperation.updateMany).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { status: "PENDING_APPROVAL", completedAt: null },
+      })
+    );
+  });
+
   it("returns the existing booking for a duplicate confirmation", async () => {
     dbMock.ioioWriteOperation.findUnique.mockResolvedValue({
       id: "op-a",

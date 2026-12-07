@@ -22,6 +22,7 @@ import {
   useLocation,
   useRouteLoaderData,
 } from "react-router";
+import { AccountName } from "~/components/ioio-shared/account-name";
 import {
   MobileBottomNavigation,
   MobileIoioHeader,
@@ -39,6 +40,7 @@ import {
 } from "~/modules/ioio-staff/navigation-preferences";
 import { getMyLoansPath } from "~/modules/ioio-student/my-loans-navigation";
 import type { loader as layoutLoader } from "~/routes/_layout+/_layout";
+import { resolveUserDisplayName } from "~/utils/user";
 
 export const STAFF_NAVIGATION = [
   { to: "/home", label: "Dashboard", Icon: Home, end: true, group: "Home" },
@@ -364,19 +366,22 @@ function StaffAccountControls({
   onNavigate?: () => void;
   compact?: boolean;
 }) {
+  const layoutData = useRouteLoaderData<typeof layoutLoader>(
+    "routes/_layout+/_layout"
+  );
+  const accountName = resolveUserDisplayName(layoutData?.user) || "Account";
   return (
     <section
-      aria-label="Staff account"
+      aria-label="Account"
       className={
         compact
           ? "mt-2 border-t border-gray-100 pt-2"
           : "mt-3 border-t border-gray-100 pt-3"
       }
     >
-      <p className="px-3 text-[0.68rem] font-bold uppercase tracking-[0.14em] text-gray-400">
-        Signed in
+      <p className="break-words px-3 text-sm font-semibold text-gray-700">
+        {accountName}
       </p>
-      <p className="px-3 pt-1 text-sm font-semibold text-gray-700">Staff</p>
       <Form
         method="post"
         action="/logout"
@@ -386,7 +391,7 @@ function StaffAccountControls({
         <button
           type="submit"
           aria-label="Log out of IOIO Lab Shelf"
-          className={`w-full rounded-lg border border-gray-200 px-3 py-1.5 text-left text-sm font-semibold text-gray-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2 ${
+          className={`w-full rounded-xl border border-gray-200 px-3 py-2 text-left text-sm font-semibold text-gray-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2 ${
             compact ? "min-h-11" : ""
           }`}
         >
@@ -511,6 +516,7 @@ export default function StaffShell() {
         <div className="md:pl-60">
           <MobileIoioHeader
             homeHref="/home"
+            accountName={resolveUserDisplayName(layoutData?.user)}
             notifications={
               <StaffLabStatusBell
                 mobile
@@ -527,6 +533,7 @@ export default function StaffShell() {
 
           <header className="sticky top-0 z-20 hidden bg-white md:block">
             <div className="flex items-center justify-end gap-3 p-4">
+              <AccountName name={resolveUserDisplayName(layoutData?.user)} />
               <StaffLabStatusBell
                 status={labStatus}
                 readStateKey={

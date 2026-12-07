@@ -64,7 +64,13 @@ vi.mock("react-router", () => ({
   useLocation: () => ({ pathname: "/ioio" }),
   useNavigate: () => () => undefined,
   useMatches: () => [],
-  useRouteLoaderData: () => undefined,
+  useRouteLoaderData: () => ({
+    user: {
+      displayName: null,
+      firstName: "Taylor",
+      lastName: "Student",
+    },
+  }),
 }));
 
 import type { StudentAsset } from "~/modules/ioio-student/service.server";
@@ -107,6 +113,15 @@ describe("StudentShell account controls", () => {
     expect(screen.getByText("Student desk")).toBeInTheDocument();
     const mobileHeader = screen.getByTestId("ioio-mobile-header");
     expect(mobileHeader).not.toHaveClass("border-b");
+    expect(
+      within(mobileHeader).getByText("Taylor Student")
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Account role:/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Account settings" })).toBeNull();
+    expect(screen.getAllByRole("link", { name: "Settings" })).toHaveLength(1);
+    expect(screen.getAllByText("Taylor Student")).toHaveLength(3);
+    expect(screen.queryByText("Signed in")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("region", { name: "Account" })).toHaveLength(1);
     expect(
       within(mobileHeader).getByRole("button", { name: "Open notifications" })
     ).toBeInTheDocument();
@@ -170,9 +185,7 @@ describe("StudentShell account controls", () => {
 
     render(<StudentShell />);
 
-    expect(
-      screen.getAllByRole("region", { name: "Student account" })
-    ).toHaveLength(1);
+    expect(screen.getAllByRole("region", { name: "Account" })).toHaveLength(1);
     expect(screen.queryByText("Workspace")).toBeNull();
     expect(
       screen.queryByRole("button", { name: /current workspace/i })
@@ -189,11 +202,9 @@ describe("StudentShell account controls", () => {
 
     const moreSheet = screen.getByRole("dialog", { name: "More" });
     expect(
-      within(moreSheet).getByRole("region", { name: "Student account" })
+      within(moreSheet).getByRole("region", { name: "Account" })
     ).toBeInTheDocument();
-    expect(
-      screen.getAllByRole("region", { name: "Student account" })
-    ).toHaveLength(1);
+    expect(screen.getAllByRole("region", { name: "Account" })).toHaveLength(1);
     expect(screen.queryByText("Workspace")).toBeNull();
     expect(
       screen.queryByRole("button", { name: /current workspace/i })

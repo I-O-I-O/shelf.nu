@@ -22,6 +22,7 @@ describe("IOIO staff Settings shell", () => {
       "Emails",
       "IOIO Lab Access",
       "Backup",
+      "Profile",
     ]);
   });
 
