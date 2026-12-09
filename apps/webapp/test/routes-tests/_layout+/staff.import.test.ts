@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createActionArgs, createLoaderArgs } from "@mocks/remix";
+import { ShelfError } from "~/utils/error";
 
 const mocks = vi.hoisted(() => ({
   requireIoioStaffAccess: vi.fn(),
@@ -12,12 +13,20 @@ const mocks = vi.hoisted(() => ({
   skipStaffInventoryImportRow: vi.fn(),
   prepareStaffInventoryImport: vi.fn(),
   processStaffImportImageUpload: vi.fn(),
+  previewStaffImportUndo: vi.fn(),
+  undoStaffImport: vi.fn(),
 }));
 
 // why: the route's authorization and proposal loader delegate to database-backed
 // services; these route tests verify the staff gate and route wiring.
 vi.mock("~/modules/ioio-staff/access.server", () => ({
   requireIoioStaffAccess: mocks.requireIoioStaffAccess,
+}));
+// why: the undo service separately tests ledger and dependency checks and
+// writes. Here the boundary under test is the authenticated route dispatch.
+vi.mock("~/modules/ioio-staff/import-undo.server", () => ({
+  previewStaffImportUndo: mocks.previewStaffImportUndo,
+  undoStaffImport: mocks.undoStaffImport,
 }));
 // why: image decoding is covered in the bounded image processor's unit tests;
 // this route test verifies the staff-only upload intent and response wiring.
@@ -59,6 +68,19 @@ describe("staff inventory import route", () => {
     });
     mocks.getStaffInventoryImportProposal.mockResolvedValue({
       operationId: "operation-1",
+      proposalHash: "original-draft-hash",
+      rows: [
+        {
+          title: "Arduino Nano",
+          productUrl: "https://docs.arduino.cc/hardware/nano/",
+          productImageProposal: {
+            status: "IMAGE_FOUND",
+            imageId: "legacy-review-image",
+          },
+          existingAssetModelImageUrl: "https://inventory.example/model.webp",
+          acceptSuggestedImage: true,
+        },
+      ],
       ignoredRowNumbers: [45],
       appliedRowNumbers: Array.from({ length: 44 }, (_, index) => index + 1),
       reviewClosed: true,
@@ -88,8 +110,23 @@ describe("staff inventory import route", () => {
     expect(result).toMatchObject({
       error: null,
       kind: "import-row-skipped",
-      proposal: { ignoredRowNumbers: [45], reviewClosed: true },
+      proposal: {
+        ignoredRowNumbers: [45],
+        reviewClosed: true,
+        proposalHash: "original-draft-hash",
+        rows: [
+          {
+            title: "Arduino Nano",
+            productUrl: "https://docs.arduino.cc/hardware/nano/",
+          },
+        ],
+      },
     });
+    expect(JSON.stringify(result)).not.toContain("legacy-review-image");
+    expect(JSON.stringify(result)).not.toContain(
+      "inventory.example/model.webp"
+    );
+    expect(JSON.stringify(result)).not.toContain("acceptSuggestedImage");
   });
 
   it("requires staff access and renders the new-import state", async () => {
@@ -400,19 +437,9 @@ describe("staff inventory import route", () => {
     expect(result).toMatchObject({ error: null, kind: "import-draft-saved" });
   });
 
-  it("processes staff image uploads into review-only proposal data", async () => {
-    const imageProposal = {
-      status: "IMAGE_FOUND",
-      mimeType: "image/webp",
-      dataBase64: "cHJvY2Vzc2Vk",
-      source: "MANUAL_UPLOAD",
-      sourceName: "Manual upload",
-      autoAccepted: true,
-    };
-    mocks.processStaffImportImageUpload.mockResolvedValue(imageProposal);
+  it("rejects the retired image upload action without processing an image", async () => {
     const form = new FormData();
     form.set("intent", "process-import-image");
-    form.set("rowNumber", "3");
     form.set(
       "file",
       new File(["source"], "product.png", { type: "image/png" })
@@ -427,16 +454,13 @@ describe("staff inventory import route", () => {
       })
     );
 
-    expect(mocks.processStaffImportImageUpload).toHaveBeenCalledWith(
-      Buffer.from("source"),
-      "image/png"
-    );
     expect(result).toMatchObject({
-      error: null,
-      kind: "import-image-processed",
-      rowNumber: 3,
-      proposal: imageProposal,
+      init: { status: 400 },
+      data: {
+        error: { message: "This import action is no longer available." },
+      },
     });
+    expect(mocks.processStaffImportImageUpload).not.toHaveBeenCalled();
     expect(mocks.applyStaffInventoryImport).not.toHaveBeenCalled();
   });
 
@@ -491,6 +515,62 @@ describe("staff inventory import route", () => {
       result: resultData,
     });
   });
+
+  it("passes the verified plan token to the completed import reversal", async () => {
+    const confirmation = "a".repeat(64);
+    mocks.undoStaffImport.mockResolvedValue({ alreadyReverted: true });
+    const result = await action(
+      createActionArgs({
+        request: new Request("http://localhost/staff/import", {
+          method: "POST",
+          body: new URLSearchParams({
+            intent: "undo-import",
+            operationId: "operation-1",
+            confirmation,
+          }),
+        }),
+      })
+    );
+    expect(result).toMatchObject({
+      error: null,
+      kind: "import-undo-result",
+      preview: { alreadyReverted: true },
+    });
+    expect(mocks.undoStaffImport).toHaveBeenCalledWith(
+      expect.objectContaining({ operationId: "operation-1", confirmation })
+    );
+    expect(mocks.applyStaffInventoryImport).not.toHaveBeenCalled();
+  });
+
+  it.each(["preview-undo-import", "undo-import"])(
+    "blocks a student before dispatching %s",
+    async (intent) => {
+      mocks.requireIoioStaffAccess.mockRejectedValueOnce(
+        new ShelfError({
+          cause: null,
+          message: "Available to staff only.",
+          label: "Permission",
+          status: 403,
+          shouldBeCaptured: false,
+        })
+      );
+      const result = await action(
+        createActionArgs({
+          request: new Request("http://localhost/staff/import", {
+            method: "POST",
+            body: new URLSearchParams({
+              intent,
+              operationId: "operation-1",
+              confirmation: "a".repeat(64),
+            }),
+          }),
+        })
+      );
+      expect(result).toMatchObject({ init: { status: 403 } });
+      expect(mocks.previewStaffImportUndo).not.toHaveBeenCalled();
+      expect(mocks.undoStaffImport).not.toHaveBeenCalled();
+    }
+  );
 
   it.each(["revert-row", "revert-selected"])(
     "rejects retired destructive import intent %s without calling a mutation service",

@@ -37,6 +37,10 @@ export type ImportProductImageSource =
   | "DISTRIBUTOR"
   | "OTHER_PRODUCT_PAGE"
   | "OPENVERSE"
+  | "WIKIMEDIA_COMMONS"
+  | "MANUFACTURER_DOCUMENTATION"
+  | "MANUFACTURER_ILLUSTRATION"
+  | "CLAUDE_CATALOGUE"
   | "MANUAL_UPLOAD";
 
 export type ImportProductDescriptionSource =
@@ -306,9 +310,14 @@ function isUsableDescription(value: string | null | undefined) {
   return sentences.slice(0, 3).join("").trim();
 }
 
-function matchExistingModel(
+type ImportAssetModelDetails = Pick<
+  ExistingImportAssetModel,
+  "id" | "name" | "description" | "importIdentityKey"
+>;
+
+function matchExistingModel<TModel extends ImportAssetModelDetails>(
   row: ImportProductEnrichmentRow,
-  models: ExistingImportAssetModel[],
+  models: TModel[],
   identityKey?: string
 ) {
   if (identityKey) {
@@ -764,12 +773,15 @@ function parseProductPage(
     )
       images.push(content);
   }
+  let hasProductGroup = false;
   const products: Array<{
     name?: string;
     manufacturer?: string;
     mpn?: string;
     sku?: string;
     image?: string;
+    declaredManufacturer?: string;
+    hasVariants?: boolean;
   }> = [];
   for (const scriptMatch of html.matchAll(
     /<script\b([^>]*)>([\s\S]*?)<\/script>/gi
@@ -786,6 +798,10 @@ function parseProductPage(
         const types = Array.isArray(item["@type"])
           ? item["@type"]
           : [item["@type"]];
+        hasProductGroup ||= types.some(
+          (type) =>
+            typeof type === "string" && type.toLowerCase() === "productgroup"
+        );
         if (
           types.some(
             (type) =>
@@ -815,6 +831,8 @@ function parseProductPage(
             mpn: typeof item.mpn === "string" ? item.mpn : undefined,
             sku: typeof item.sku === "string" ? item.sku : undefined,
             image,
+            declaredManufacturer: brand ? decodeProductHtml(brand) : undefined,
+            hasVariants: Boolean(item.hasVariant),
           });
         }
         if (item["@graph"]) visit(item["@graph"]);
@@ -861,6 +879,8 @@ function parseProductPage(
       .join(" "),
     pageTitle,
     structured,
+    products,
+    hasProductGroup,
     imageUrls: [...new Set(candidates)]
       .slice(0, 10)
       .map((image) => {
@@ -1120,9 +1140,17 @@ async function getOpenverseCandidates(row: ImportProductEnrichmentRow) {
     );
 }
 
-async function validateAndNormalizeImage(
+export async function validateAndNormalizeImage(
   candidate: ImageCandidate,
-  attempt?: ImportImageAttempt
+  attempt?: ImportImageAttempt,
+  allowedOrigins?: readonly string[],
+  download?: {
+    headers?: ConstructorParameters<typeof Headers>[0];
+    timeoutMs?: number;
+    onError?: (error: unknown) => void;
+    onPhase?: (phase: "downloading" | "validating") => Promise<void>;
+    signal?: AbortSignal;
+  }
 ) {
   if (
     /(?:^|[/_.-])(?:logo|banner|favicon|sprite|icon)(?:[/_.-]|$)/i.test(
@@ -1145,14 +1173,19 @@ async function validateAndNormalizeImage(
     return { status: "IMAGE_AMBIGUOUS" as const };
   }
 
+  await download?.onPhase?.("downloading");
   let fetched: Awaited<ReturnType<typeof safeFetch>>;
   try {
     if (attempt) attempt.imageDownloadAttempted = true;
     fetched = await safeFetch(candidate.url, {
       maxBytes: IMPORT_IMAGE_SOURCE_MAX_BYTES,
-      timeoutMs: IMAGE_LOOKUP_TIMEOUT_MS,
+      ...(download?.headers ? { headers: download.headers } : {}),
+      timeoutMs: download?.timeoutMs ?? IMAGE_LOOKUP_TIMEOUT_MS,
+      allowedOrigins,
+      ...(download?.signal ? { signal: download.signal } : {}),
     });
   } catch (error) {
+    download?.onError?.(error);
     if (attempt)
       attempt.failureReason =
         getFailureStatus(error) === "IMAGE_TOO_LARGE"
@@ -1160,6 +1193,7 @@ async function validateAndNormalizeImage(
           : "IMAGE_DOWNLOAD_FAILED";
     return { status: getFailureStatus(error) };
   }
+  await download?.onPhase?.("validating");
   if (attempt) attempt.downloadBytes = fetched.buffer.byteLength;
   if (fetched.buffer.byteLength > IMPORT_IMAGE_SOURCE_MAX_BYTES) {
     if (attempt) attempt.failureReason = "IMAGE_TOO_LARGE";
@@ -1250,10 +1284,47 @@ async function validateAndNormalizeImage(
   }
 }
 
-async function lookupProductPageImage(
+/** Require a page to describe one product before binding its declared image to that SKU. */
+export async function readSingleCatalogueProduct(
+  pageUrl: string,
+  row: ImportProductEnrichmentRow,
+  allowedOrigins: readonly string[],
+  signal?: AbortSignal
+) {
+  const page = await safeFetch(pageUrl, {
+    allowedOrigins,
+    includeFinalUrl: true,
+    ...(signal ? { signal } : {}),
+    maxBytes: PRODUCT_PAGE_MAX_BYTES,
+    timeoutMs: IMAGE_LOOKUP_TIMEOUT_MS,
+  });
+  const mimeType = page.contentType.split(";")[0]?.trim().toLowerCase();
+  if (mimeType !== "text/html" && mimeType !== "application/xhtml+xml")
+    return null;
+  const finalUrl = page.finalUrl ?? pageUrl;
+  const parsed = parseProductPage(page.buffer.toString("utf8"), finalUrl, row);
+  const [product] = parsed.products;
+  if (
+    parsed.hasProductGroup ||
+    parsed.products.length !== 1 ||
+    product?.hasVariants
+  )
+    return null;
+  return { ...product, finalUrl };
+}
+
+export async function lookupProductPageImage(
   row: ImportProductEnrichmentRow,
   searchCandidate?: ProductSearchPageCandidate,
-  attempt?: ImportImageAttempt
+  attempt?: ImportImageAttempt,
+  options?: {
+    allowedOrigins: readonly string[];
+    signal?: AbortSignal;
+    onPhase?: (phase: "downloading" | "validating") => Promise<void>;
+    matchesProduct: (
+      product: NonNullable<ReturnType<typeof parseProductPage>["structured"]>
+    ) => boolean;
+  }
 ) {
   const pageUrl = searchCandidate?.productPageUrl ?? row.productUrl;
   if (!pageUrl || !isAllowedProductHost(pageUrl)) return null;
@@ -1261,6 +1332,8 @@ async function lookupProductPageImage(
     const response = await safeFetch(pageUrl, {
       maxBytes: PRODUCT_PAGE_MAX_BYTES,
       timeoutMs: IMAGE_LOOKUP_TIMEOUT_MS,
+      allowedOrigins: options?.allowedOrigins,
+      ...(options?.signal ? { signal: options.signal } : {}),
     });
     const contentType = response.contentType
       .split(";")[0]
@@ -1272,6 +1345,7 @@ async function lookupProductPageImage(
     ) {
       return null;
     }
+    await options?.onPhase?.("validating");
     const html = response.buffer.toString("utf8");
     const productPage = parseProductPage(html, pageUrl, row);
     if (productPage.identityConflict) {
@@ -1279,6 +1353,13 @@ async function lookupProductPageImage(
         attempt.failureReason = "IDENTITY_MISMATCH";
         attempt.identityMismatchFound = true;
       }
+      return null;
+    }
+    if (
+      options &&
+      (!productPage.structured?.image ||
+        !options.matchesProduct(productPage.structured))
+    ) {
       return null;
     }
     const structuredIdentity = productPage.structured
@@ -1297,7 +1378,10 @@ async function lookupProductPageImage(
       return null;
     }
     if (attempt) attempt.selectedProductPage = safeDisplayUrl(pageUrl);
-    const candidateUrl = productPage.imageUrls.find(isAllowedProductHost);
+    const candidateUrl =
+      options && productPage.structured?.image
+        ? new URL(productPage.structured.image, pageUrl).href
+        : productPage.imageUrls.find(isAllowedProductHost);
     if (!candidateUrl) {
       if (attempt) attempt.failureReason = "NO_PRODUCT_IMAGE_METADATA";
       return null;
@@ -1332,7 +1416,9 @@ async function lookupProductPageImage(
         sourceDomain: new URL(pageUrl).hostname.toLowerCase(),
         identityEvidence,
       },
-      attempt
+      attempt,
+      options?.allowedOrigins,
+      options ? { onPhase: options.onPhase, signal: options.signal } : undefined
     );
   } catch {
     if (attempt) attempt.failureReason = "IMAGE_DOWNLOAD_FAILED";
@@ -1497,6 +1583,102 @@ async function lookupProductImage(
   };
 }
 
+function importProductDescription(
+  row: ImportProductEnrichmentRow,
+  existingModel?: ImportAssetModelDetails | null
+) {
+  const sourceDescription = isUsableDescription(row.sourceDescription);
+  const normalizedTitle = normalizeProductEvidence(row.title);
+  const vagueTitle = new Set([
+    "electronics",
+    "electronic component",
+    "component",
+    "parts",
+    "hardware",
+    "cable",
+    "adapter",
+    "sensor",
+  ]).has(normalizedTitle);
+  const identityIsClear = Boolean(
+    (row.manufacturer && row.manufacturerPartNumber) ||
+      (normalizedTitle.split(" ").filter(Boolean).length >= 2 && !vagueTitle)
+  );
+  const generatedDescription =
+    identityIsClear &&
+    row.enrichmentConfidence !== undefined &&
+    row.enrichmentConfidence >= 0.75
+      ? isUsableDescription(row.assetModelDescription)
+      : null;
+  const existingDescription = existingModel?.description?.trim()
+    ? existingModel.description.trim()
+    : null;
+  const assetModelDescription =
+    existingDescription ?? sourceDescription ?? generatedDescription;
+  const assetModelDescriptionSource: ImportProductDescriptionSource =
+    existingDescription
+      ? "SHELF_EXISTING"
+      : sourceDescription
+      ? "SOURCE"
+      : generatedDescription
+      ? "GENERATED"
+      : "NONE";
+  return { assetModelDescription, assetModelDescriptionSource };
+}
+
+function documentProductReferences(
+  row: ImportProductEnrichmentRow & {
+    sourceEvidence?: readonly { text: string }[];
+  }
+) {
+  const sources = [
+    row.sourceDescription,
+    row.title,
+    ...(row.sourceEvidence ?? []).map(({ text }) => text),
+  ];
+  const urls = sources
+    .flatMap((source) => source?.match(/https?:\/\/[^\s<>"')\]]+/gi) ?? [])
+    .map((url) => url.replace(/[.,;:!?]+$/, ""))
+    .filter((url) => {
+      if (url.length > 2_000 || !isAllowedProductHost(url)) return false;
+      const parsed = new URL(url);
+      return !parsed.username && !parsed.password;
+    });
+  const image = (url: string) =>
+    /\.(?:jpe?g|png|webp)$/i.test(new URL(url).pathname);
+  return {
+    productUrl: urls.find((url) => !image(url)),
+    productImageUrl: urls.find(image),
+  };
+}
+
+/** Resolve local product details and retain document references without fetching them. */
+export function enrichImportProductDetails<
+  TRow extends ImportProductEnrichmentRow & {
+    sourceEvidence?: readonly { text: string }[];
+  },
+>(
+  rows: TRow[],
+  existingModels: ImportAssetModelDetails[],
+  getIdentityKey: (row: TRow) => string
+) {
+  return rows.map((row) => {
+    const existing = matchExistingModel(
+      row,
+      existingModels,
+      getIdentityKey(row)
+    );
+    const { productUrl, productImageUrl } = documentProductReferences(row);
+    return {
+      ...row,
+      existingAssetModelId: existing?.id ?? null,
+      existingAssetModelDescription: existing?.description ?? null,
+      ...importProductDescription(row, existing),
+      ...(productUrl && !row.productUrl ? { productUrl } : {}),
+      ...(productImageUrl && !row.productImageUrl ? { productImageUrl } : {}),
+    };
+  });
+}
+
 export async function enrichImportProductRows<
   TRow extends ImportProductEnrichmentRow,
 >(
@@ -1596,41 +1778,8 @@ export async function enrichImportProductRows<
 
   for (const [index, row] of rows.entries()) {
     const existingModel = existingModelByRow[index];
-    const sourceDescription = isUsableDescription(row.sourceDescription);
-    const normalizedTitle = normalizeProductEvidence(row.title);
-    const vagueTitle = new Set([
-      "electronics",
-      "electronic component",
-      "component",
-      "parts",
-      "hardware",
-      "cable",
-      "adapter",
-      "sensor",
-    ]).has(normalizedTitle);
-    const identityIsClear = Boolean(
-      (row.manufacturer && row.manufacturerPartNumber) ||
-        (normalizedTitle.split(" ").filter(Boolean).length >= 2 && !vagueTitle)
-    );
-    const generatedDescription =
-      identityIsClear &&
-      row.enrichmentConfidence !== undefined &&
-      row.enrichmentConfidence >= 0.75
-        ? isUsableDescription(row.assetModelDescription)
-        : null;
-    const existingDescription = existingModel?.description?.trim()
-      ? existingModel.description.trim()
-      : null;
-    const assetModelDescription =
-      existingDescription ?? sourceDescription ?? generatedDescription;
-    const assetModelDescriptionSource: ImportProductDescriptionSource =
-      existingDescription
-        ? "SHELF_EXISTING"
-        : sourceDescription
-        ? "SOURCE"
-        : generatedDescription
-        ? "GENERATED"
-        : "NONE";
+    const { assetModelDescription, assetModelDescriptionSource } =
+      importProductDescription(row, existingModel);
     diagnostics.descriptionSource[assetModelDescriptionSource] += 1;
     if (assetModelDescriptionSource === "GENERATED") {
       diagnostics.descriptionGenerated += 1;

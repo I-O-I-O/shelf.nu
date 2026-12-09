@@ -110,6 +110,7 @@ export async function updateImportAsset(
     "organizationId",
     "userId",
     "request",
+    "expectedUpdatedAt",
     "quantity",
     "categoryId",
   ]);

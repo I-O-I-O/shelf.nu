@@ -9,6 +9,10 @@ import { StaffImportPanel } from "~/components/ioio-staff/staff-import-panel";
 import Header from "~/components/layout/header";
 import { requireIoioStaffAccess } from "~/modules/ioio-staff/access.server";
 import {
+  previewStaffImportUndo,
+  undoStaffImport,
+} from "~/modules/ioio-staff/import-undo.server";
+import {
   applyStaffInventoryImport,
   cancelStaffInventoryImport,
   skipStaffInventoryImportRow,
@@ -17,10 +21,7 @@ import {
   prepareStaffInventoryImport,
   saveStaffInventoryImportDraft,
 } from "~/modules/ioio-staff/inventory-import.server";
-import {
-  IMPORT_IMAGE_SOURCE_MAX_BYTES,
-  processStaffImportImageUpload,
-} from "~/modules/ioio-staff/product-enrichment.server";
+import type { StaffImportProposal } from "~/modules/ioio-staff/inventory-import.server";
 import { appendToMetaTitle } from "~/utils/append-to-meta-title";
 import { makeShelfError, ShelfError } from "~/utils/error";
 import { error, payload } from "~/utils/http.server";
@@ -38,10 +39,28 @@ const ImportIntentSchema = z.enum([
   "cancel-import",
   "skip-row",
   "save-draft",
-  "process-import-image",
   "revert-row",
   "revert-selected",
+  "preview-undo-import",
+  "undo-import",
 ]);
+
+// Earlier drafts retain their original proposal hashes in the ledger. Strip
+// obsolete image data only when sending those drafts to the review interface.
+function reviewProposal(proposal: StaffImportProposal) {
+  return {
+    ...proposal,
+    rows: proposal.rows.map(
+      ({
+        productImageProposal: _image,
+        existingAssetModelImageUrl: _modelImage,
+        existingAssetModelThumbnailUrl: _modelThumbnail,
+        acceptSuggestedImage: _approvedImage,
+        ...row
+      }) => row
+    ),
+  };
+}
 
 export async function loader({ context, request }: LoaderFunctionArgs) {
   const { userId } = await requireIoioStaffAccess({
@@ -91,7 +110,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
   }
   return payload({
     header: { title: "Import inventory" },
-    importProposal,
+    importProposal: importProposal ? reviewProposal(importProposal) : null,
     importNotice,
     canCreateCategory,
     savedDrafts: allSavedDrafts.filter(
@@ -105,46 +124,17 @@ export async function action({ context, request }: ActionFunctionArgs) {
   try {
     ({ userId } = await requireIoioStaffAccess({ context, request }));
     const formData = await request.formData();
-    const intent = ImportIntentSchema.parse(formData.get("intent"));
-
-    if (intent === "process-import-image") {
-      const file = formData.get("file");
-      const rowNumber = Number(formData.get("rowNumber"));
-      if (
-        !(file instanceof File) ||
-        file.size > IMPORT_IMAGE_SOURCE_MAX_BYTES ||
-        !Number.isSafeInteger(rowNumber) ||
-        rowNumber < 1
-      ) {
-        throw new ShelfError({
-          cause: null,
-          message: "Choose a valid product image.",
-          label: "Assets",
-          status: 400,
-          shouldBeCaptured: false,
-        });
-      }
-      let proposal: Awaited<ReturnType<typeof processStaffImportImageUpload>>;
-      try {
-        proposal = await processStaffImportImageUpload(
-          Buffer.from(await file.arrayBuffer()),
-          file.type
-        );
-      } catch {
-        throw new ShelfError({
-          cause: null,
-          message: "Choose a readable JPEG, PNG, or WebP image up to 8 MB.",
-          label: "Assets",
-          status: 400,
-          shouldBeCaptured: false,
-        });
-      }
-      return payload({
-        kind: "import-image-processed" as const,
-        rowNumber,
-        proposal,
+    const parsedIntent = ImportIntentSchema.safeParse(formData.get("intent"));
+    if (!parsedIntent.success) {
+      throw new ShelfError({
+        cause: parsedIntent.error,
+        message: "This import action is no longer available.",
+        label: "Assets",
+        status: 400,
+        shouldBeCaptured: false,
       });
     }
+    const intent = parsedIntent.data;
 
     if (intent === "analyze-file") {
       const file = formData.get("file");
@@ -164,7 +154,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
       });
       return payload({
         kind: "import-proposal" as const,
-        proposal: prepared.proposal,
+        proposal: reviewProposal(prepared.proposal),
       });
     }
 
@@ -181,6 +171,31 @@ export async function action({ context, request }: ActionFunctionArgs) {
         label: "Assets",
         status: 403,
         shouldBeCaptured: false,
+      });
+    }
+    if (intent === "preview-undo-import") {
+      return payload({
+        kind: "import-undo-preview" as const,
+        preview: await previewStaffImportUndo({
+          context,
+          request,
+          operationId,
+        }),
+      });
+    }
+    if (intent === "undo-import") {
+      const confirmation = z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .parse(formData.get("confirmation"));
+      return payload({
+        kind: "import-undo-result" as const,
+        preview: await undoStaffImport({
+          context,
+          request,
+          operationId,
+          confirmation,
+        }),
       });
     }
     if (intent === "save-draft") {
@@ -228,7 +243,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
       });
       return payload({
         kind: "import-row-skipped" as const,
-        proposal,
+        proposal: reviewProposal(proposal),
         rowNumber,
       });
     }
@@ -303,7 +318,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
       });
       return payload({
         kind: "import-partial" as const,
-        proposal,
+        proposal: reviewProposal(proposal),
         result,
       });
     }
@@ -312,7 +327,11 @@ export async function action({ context, request }: ActionFunctionArgs) {
       request,
       operationId,
     });
-    return payload({ kind: "import-complete" as const, proposal, result });
+    return payload({
+      kind: "import-complete" as const,
+      proposal: reviewProposal(proposal),
+      result,
+    });
   } catch (cause) {
     const reason = userId
       ? makeShelfError(cause, { userId })

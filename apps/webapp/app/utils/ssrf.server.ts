@@ -157,7 +157,12 @@ export interface SafeFetchOptions {
    * Optional outbound headers. Credential headers are removed if a redirect
    * changes origin so provider credentials cannot reach a result/image host.
    */
-  headers?: HeadersInit;
+  headers?: ConstructorParameters<typeof Headers>[0];
+  /** Optional origin allowlist applied to the initial URL and every redirect. */
+  allowedOrigins?: readonly string[];
+  /** Return the validated final URL for callers that resolve document-relative links. */
+  includeFinalUrl?: boolean;
+  signal?: AbortSignal;
 }
 
 /** Successful result of {@link safeFetch}. */
@@ -166,6 +171,7 @@ export interface SafeFetchResult {
   buffer: Buffer;
   /** The response `content-type` header, or empty string if absent. */
   contentType: string;
+  finalUrl?: string;
 }
 
 /**
@@ -250,6 +256,9 @@ export async function safeFetch(
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const signal = options.signal
+    ? AbortSignal.any([options.signal, controller.signal])
+    : controller.signal;
 
   try {
     let target = assertSafeUrl(url);
@@ -268,10 +277,17 @@ export async function safeFetch(
         });
       }
 
+      if (
+        options.allowedOrigins &&
+        !options.allowedOrigins.includes(target.origin)
+      ) {
+        throw new BlockedAddressError(target.hostname);
+      }
+
       let response: Response;
       try {
         response = await fetch(target, {
-          signal: controller.signal,
+          signal,
           redirect: "manual",
           headers: requestHeaders ? new Headers(requestHeaders) : undefined,
           // Route through the SSRF-guarded dispatcher. `dispatcher` is the
@@ -320,10 +336,17 @@ export async function safeFetch(
       }
 
       if (!response.ok) {
+        const retryAfter =
+          response.status === 429 ? response.headers.get("retry-after") : null;
+        await response.body?.cancel().catch(() => {});
         throw new ShelfError({
           cause: null,
           message: `HTTP ${response.status}: ${response.statusText}`,
-          additionalData: { url, status: response.status },
+          additionalData: {
+            url,
+            status: response.status,
+            ...(retryAfter ? { retryAfter } : {}),
+          },
           label,
           shouldBeCaptured: false,
         });
@@ -333,13 +356,12 @@ export async function safeFetch(
       // Read the body while the timeout is still armed, passing the same signal
       // so a stalled/slow (trickle-fed) body is aborted too — not just an
       // oversized one.
-      const buffer = await readBodyWithLimit(
-        response,
-        maxBytes,
-        url,
-        controller.signal
-      );
-      return { buffer, contentType };
+      const buffer = await readBodyWithLimit(response, maxBytes, url, signal);
+      return {
+        buffer,
+        contentType,
+        ...(options.includeFinalUrl ? { finalUrl: target.href } : {}),
+      };
     }
   } finally {
     clearTimeout(timeout);

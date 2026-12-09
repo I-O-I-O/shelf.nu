@@ -19,8 +19,8 @@ import { FakeCheckbox } from "~/components/forms/fake-checkbox";
 import Input from "~/components/forms/input";
 import { PartialCheckboxIcon } from "~/components/icons/library";
 import { ImportLocationPicker } from "~/components/ioio-staff/import-location-picker";
+import { UndoImport } from "~/components/ioio-staff/undo-import";
 import { Button } from "~/components/shared/button";
-import { importProductImagePreview } from "~/modules/ioio-staff/import-product-image";
 import {
   validateImportRowForApply,
   type ImportReviewIssue,
@@ -30,7 +30,6 @@ import type {
   StaffImportProposalRow,
   StaffImportResult,
 } from "~/modules/ioio-staff/inventory-import.server";
-import type { ImportProductImageProposal } from "~/modules/ioio-staff/product-enrichment.server";
 
 type StaffImportActionResponse =
   | {
@@ -80,12 +79,6 @@ type StaffImportActionResponse =
     }
   | { error: null; kind: "import-result"; result: StaffImportResult }
   | { error: null; kind: "import-draft-saved"; operationId: string }
-  | {
-      error: null;
-      kind: "import-image-processed";
-      rowNumber: number;
-      proposal: ImportProductImageProposal;
-    }
   | { error: null; kind: "import-in-progress"; operationId: string }
   | {
       error: null;
@@ -111,7 +104,7 @@ const IMPORT_REVIEW_SECTION_CLASS =
 const IMPORT_REVIEW_SECTION_HEADER_CLASS =
   "flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-3";
 const IMPORT_REVIEW_TABLE_CLASS =
-  "import-review-table w-full min-w-[920px] table-fixed text-left text-sm";
+  "import-review-table w-full min-w-[840px] table-fixed text-left text-sm";
 const IMPORT_REVIEW_TABLE_HEAD_CLASS =
   "border-b border-gray-200 bg-gray-50 text-xs uppercase tracking-wide text-gray-500";
 const IMPORT_REVIEW_TABLE_BODY_CLASS = "divide-y divide-gray-100";
@@ -136,8 +129,6 @@ type ReviewDecision = {
   unitOfMeasure: string | null;
   consumptionType: "ONE_WAY" | "TWO_WAY" | null;
   assetModelDescription: string | null;
-  acceptSuggestedImage: boolean;
-  manualImage?: ImportProductImageProposal | null;
 };
 
 function serializeReviewDecision(
@@ -162,8 +153,6 @@ function serializeReviewDecision(
     unitOfMeasure: decision?.unitOfMeasure,
     consumptionType: decision?.consumptionType,
     assetModelDescription: decision?.assetModelDescription,
-    acceptSuggestedImage: decision?.acceptSuggestedImage,
-    manualImage: decision?.manualImage,
   };
 }
 
@@ -186,29 +175,6 @@ function descriptionSourceLabel(source: string | undefined) {
       return "No description provided";
     default:
       return "Manual";
-  }
-}
-
-function imageFailureMessage(reason: string | undefined) {
-  switch (reason) {
-    case "SEARCH_PROVIDER_NOT_CONFIGURED":
-      return "Image search is unavailable right now.";
-    case "SEARCH_FAILED":
-      return "We couldn't search for a product image.";
-    case "SEARCH_NO_RESULTS":
-    case "NO_TRUSTED_PRODUCT_MATCH":
-    case "NO_PRODUCT_IMAGE_METADATA":
-    case "IDENTITY_MISMATCH":
-      return "No matching product image was found.";
-    case "IMAGE_DOWNLOAD_FAILED":
-    case "IMAGE_PROCESSING_FAILED":
-    case "PROPOSAL_IMAGE_PERSIST_FAILED":
-    case "APPLY_IMAGE_UPLOAD_FAILED":
-      return "The product image could not be loaded.";
-    case "IMAGE_TOO_LARGE":
-      return "The product image is too large.";
-    default:
-      return null;
   }
 }
 
@@ -458,7 +424,10 @@ export function StaffImportPanel({
           </h3>
           <ul className="mt-2 space-y-2">
             {savedDrafts.map((draft) => (
-              <li key={draft.operationId} className="min-w-0">
+              <li
+                key={draft.operationId}
+                className="flex min-w-0 flex-wrap items-center gap-2"
+              >
                 <Link
                   to={`${actionPath}?importOperation=${encodeURIComponent(
                     draft.operationId
@@ -466,11 +435,14 @@ export function StaffImportPanel({
                   aria-label={`Open saved import ${draft.filename}, ${
                     draft.rowCount
                   } ${draft.rowCount === 1 ? "row" : "rows"}, ${
-                    draft.status === "SUCCEEDED" || draft.status === "PARTIAL"
+                    draft.status === "REVERTED"
+                      ? "reverted"
+                      : draft.status === "SUCCEEDED" ||
+                        draft.status === "PARTIAL"
                       ? "implemented history"
                       : "draft"
                   }`}
-                  className="flex min-h-14 w-full min-w-0 items-center gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2 text-left transition hover:border-red-200 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+                  className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2 text-left transition hover:border-red-200 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
                 >
                   <span className="min-w-0 flex-1">
                     <span
@@ -482,8 +454,10 @@ export function StaffImportPanel({
                     <span className="mt-1 block text-xs font-medium text-gray-600">
                       {draft.rowCount} {draft.rowCount === 1 ? "row" : "rows"}
                       {" · "}
-                      {draft.status === "SUCCEEDED" ||
-                      draft.status === "PARTIAL"
+                      {draft.status === "REVERTED"
+                        ? "Reverted"
+                        : draft.status === "SUCCEEDED" ||
+                          draft.status === "PARTIAL"
                         ? "Implemented history"
                         : "Draft"}
                     </span>
@@ -493,6 +467,13 @@ export function StaffImportPanel({
                     className="size-4 shrink-0 text-gray-400"
                   />
                 </Link>
+                {draft.status === "SUCCEEDED" || draft.status === "PARTIAL" ? (
+                  <UndoImport
+                    operationId={draft.operationId}
+                    filename={draft.filename}
+                    actionPath={actionPath}
+                  />
+                ) : null}
               </li>
             ))}
           </ul>
@@ -537,7 +518,6 @@ function StaffImportProposalView({
     state: draftState,
     submit: submitDraft,
   } = draftFetcher;
-  const imageFetcher = useFetcher<StaffImportActionResponse>();
   const response = fetcher.data;
   const unverifiedApply =
     response?.error === null &&
@@ -627,9 +607,6 @@ function StaffImportProposalView({
             )?.value as "ONE_WAY" | "TWO_WAY" | undefined) ??
             (defaultTrackingType === "QUANTITY_TRACKED" ? "TWO_WAY" : null),
           assetModelDescription: row.assetModelDescription ?? null,
-          acceptSuggestedImage:
-            row.productImageProposal?.status === "IMAGE_FOUND" &&
-            row.productImageProposal.autoAccepted === true,
         } satisfies ReviewDecision;
         return [
           row.rowNumber,
@@ -875,34 +852,6 @@ function StaffImportProposalView({
     });
   };
 
-  const uploadProductImage = (rowNumber: number, file?: File) => {
-    if (!file) return;
-    const formData = new FormData();
-    formData.set("intent", "process-import-image");
-    formData.set("rowNumber", String(rowNumber));
-    formData.set("file", file);
-    void imageFetcher.submit(formData, {
-      method: "post",
-      action: actionPath,
-      encType: "multipart/form-data",
-    });
-  };
-
-  useEffect(() => {
-    const result = imageFetcher.data;
-    if (!result || result.error || result.kind !== "import-image-processed") {
-      return;
-    }
-    setReviewDecisions((current) => ({
-      ...current,
-      [result.rowNumber]: {
-        ...current[result.rowNumber],
-        manualImage: result.proposal,
-        acceptSuggestedImage: true,
-      },
-    }));
-  }, [imageFetcher.data]);
-
   useEffect(() => {
     if (!fetcher.data) return;
     if (unverifiedApply) {
@@ -1010,7 +959,9 @@ function StaffImportProposalView({
             </p>
           ) : null}
           <p className="mt-1 text-xs text-gray-500">
-            {proposal.reviewExpired
+            {proposal.reversal
+              ? "Import reverted. Upload a corrected document to start a new review."
+              : proposal.reviewExpired
               ? "History · Review expired. Upload the document again to start a new review."
               : reviewClosed
               ? "Review closed. Applied rows appear below."
@@ -1018,40 +969,42 @@ function StaffImportProposalView({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <fetcher.Form method="post" action={actionPath}>
-            <input type="hidden" name="intent" value="apply-import" />
-            <input
-              type="hidden"
-              name="operationId"
-              value={proposal.operationId}
-            />
-            <input
-              type="hidden"
-              name="proposalHash"
-              value={proposal.proposalHash}
-            />
-            <input
-              type="hidden"
-              name="allowSameFileReimport"
-              value={allowSameFileReimport ? "true" : "false"}
-            />
-            <Button
-              type="submit"
-              variant="primary"
-              size="md"
-              disabled={
-                !canApply || duplicateBlocksApply || fetcher.state !== "idle"
-              }
-              className="whitespace-nowrap"
-            >
-              Apply approved changes
-            </Button>
-            <input
-              type="hidden"
-              name="reviewDecisions"
-              value={serializedReviewDecisions}
-            />
-          </fetcher.Form>
+          {!proposal.reversal ? (
+            <fetcher.Form method="post" action={actionPath}>
+              <input type="hidden" name="intent" value="apply-import" />
+              <input
+                type="hidden"
+                name="operationId"
+                value={proposal.operationId}
+              />
+              <input
+                type="hidden"
+                name="proposalHash"
+                value={proposal.proposalHash}
+              />
+              <input
+                type="hidden"
+                name="allowSameFileReimport"
+                value={allowSameFileReimport ? "true" : "false"}
+              />
+              <Button
+                type="submit"
+                variant="primary"
+                size="md"
+                disabled={
+                  !canApply || duplicateBlocksApply || fetcher.state !== "idle"
+                }
+                className="whitespace-nowrap"
+              >
+                Apply approved changes
+              </Button>
+              <input
+                type="hidden"
+                name="reviewDecisions"
+                value={serializedReviewDecisions}
+              />
+            </fetcher.Form>
+          ) : null}
           {!reviewClosed ? (
             <fetcher.Form
               method="post"
@@ -1275,7 +1228,6 @@ function StaffImportProposalView({
                 <th className="w-[120px] p-2 pr-4">Qty</th>
                 <th className="w-[148px] p-2">Category</th>
                 <th className="w-[188px] p-2">Location</th>
-                <th className="w-20 p-2">Image</th>
                 <th className="w-28 p-2">Status</th>
                 <th className="w-[148px] p-2">Actions</th>
               </tr>
@@ -1414,10 +1366,6 @@ function StaffImportProposalView({
                   ? "Enter a whole number from 1 to 1,000,000."
                   : undefined;
                 const quantityStateId = `review-quantity-state-${row.rowNumber}`;
-                const proposedImage =
-                  decision?.manualImage === null
-                    ? null
-                    : decision?.manualImage ?? row.productImageProposal;
                 const descriptionSource =
                   (decision?.assetModelDescription ?? null) !==
                   (row.assetModelDescription ?? null)
@@ -1490,28 +1438,6 @@ function StaffImportProposalView({
                                 </span>{" "}
                                 {row.assetModelDescription}
                               </p>
-                            ) : null}
-                            {row.productImageProposal?.status ===
-                              "IMAGE_FOUND" &&
-                            importProductImagePreview(
-                              row.productImageProposal
-                            ) ? (
-                              <img
-                                src={importProductImagePreview(
-                                  row.productImageProposal
-                                )}
-                                alt={`Suggested product for ${row.title}`}
-                                className="size-16 rounded border border-gray-200 bg-white object-contain"
-                              />
-                            ) : row.existingAssetModelImageUrl ? (
-                              <img
-                                src={
-                                  row.existingAssetModelThumbnailUrl ??
-                                  row.existingAssetModelImageUrl
-                                }
-                                alt={`Shelf model for ${row.title}`}
-                                className="size-16 rounded border border-gray-200 bg-white object-contain"
-                              />
                             ) : null}
                             {row.unitDescription ? (
                               <p>
@@ -1927,31 +1853,6 @@ function StaffImportProposalView({
                           />
                         )}
                       </td>
-                      <td data-label="Image" className="p-2 align-top">
-                        {proposedImage?.status === "IMAGE_FOUND" &&
-                        importProductImagePreview(proposedImage) ? (
-                          <img
-                            src={importProductImagePreview(proposedImage)}
-                            alt={`Proposed: ${row.title}`}
-                            className="size-12 rounded border border-gray-200 bg-white object-contain"
-                          />
-                        ) : row.existingAssetModelThumbnailUrl ||
-                          row.existingAssetModelImageUrl ? (
-                          <img
-                            src={
-                              row.existingAssetModelThumbnailUrl ??
-                              row.existingAssetModelImageUrl ??
-                              ""
-                            }
-                            alt={`Shelf model: ${row.title}`}
-                            className="size-12 rounded border border-gray-200 bg-white object-contain"
-                          />
-                        ) : (
-                          <span className="text-xs text-gray-500">
-                            No reliable image found
-                          </span>
-                        )}
-                      </td>
                       <td data-label="Status" className="p-2 align-top">
                         <span
                           className={`inline-flex rounded-full px-2 py-1 text-xs font-bold ${statusClassName}`}
@@ -2050,7 +1951,7 @@ function StaffImportProposalView({
                     </tr>
                     {editRowNumber === row.rowNumber ? (
                       <tr className="border-b border-gray-100 bg-white">
-                        <td colSpan={8} className="p-2">
+                        <td colSpan={7} className="p-2">
                           <div
                             id={`import-row-editor-${row.rowNumber}`}
                             role="group"
@@ -2303,175 +2204,6 @@ function StaffImportProposalView({
                                 </label>
                               ) : null}
 
-                              <div className="min-w-0 max-w-xl lg:col-span-2">
-                                <p className={`${EDIT_FORM_LABEL_CLASS} mb-2`}>
-                                  Image
-                                </p>
-                                <div className="grid min-w-0 grid-cols-1 items-start gap-3 sm:grid-cols-[80px_minmax(0,1fr)]">
-                                  <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-[4px] border border-gray-300 bg-white">
-                                    {row.existingAssetModelImageUrl ? (
-                                      <img
-                                        src={
-                                          row.existingAssetModelThumbnailUrl ??
-                                          row.existingAssetModelImageUrl
-                                        }
-                                        alt={`Existing Shelf model for ${row.title}`}
-                                        className="size-full object-contain"
-                                      />
-                                    ) : proposedImage?.status ===
-                                        "IMAGE_FOUND" &&
-                                      importProductImagePreview(
-                                        proposedImage
-                                      ) ? (
-                                      <img
-                                        src={importProductImagePreview(
-                                          proposedImage
-                                        )}
-                                        alt={`Proposed: ${row.title}`}
-                                        className="size-full object-contain"
-                                      />
-                                    ) : (
-                                      <span className="px-2 text-center text-xs text-gray-500">
-                                        No image
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="min-w-0 space-y-2">
-                                    {row.existingAssetModelImageUrl ? (
-                                      <p className="text-sm text-gray-600">
-                                        Using the image from this existing Shelf
-                                        model.
-                                      </p>
-                                    ) : proposedImage?.status ===
-                                        "IMAGE_FOUND" &&
-                                      importProductImagePreview(
-                                        proposedImage
-                                      ) ? (
-                                      <>
-                                        <p className="text-sm text-gray-700">
-                                          {proposedImage.source ===
-                                          "MANUAL_UPLOAD"
-                                            ? "Selected image"
-                                            : "Product image found"}
-                                        </p>
-                                        <p className="break-words text-xs text-gray-500">
-                                          {proposedImage.sourceName ??
-                                            "Product image"}
-                                          {proposedImage.source
-                                            ? ` · ${actionLabel(
-                                                proposedImage.source
-                                              )}`
-                                            : ""}
-                                          {proposedImage.license
-                                            ? ` · ${proposedImage.license}`
-                                            : ""}
-                                          {proposedImage.sourceUrl &&
-                                          /^https?:\/\//i.test(
-                                            proposedImage.sourceUrl
-                                          ) ? (
-                                            <>
-                                              {" · "}
-                                              <a
-                                                href={proposedImage.sourceUrl}
-                                                target="_blank"
-                                                rel="noreferrer"
-                                                className="underline"
-                                              >
-                                                source
-                                              </a>
-                                            </>
-                                          ) : null}
-                                        </p>
-                                        <label className="flex items-start gap-2 text-xs text-gray-600">
-                                          <input
-                                            type="checkbox"
-                                            checked={
-                                              reviewDecisions[row.rowNumber]
-                                                ?.acceptSuggestedImage ?? false
-                                            }
-                                            onChange={(event) =>
-                                              updateDecision(row.rowNumber, {
-                                                acceptSuggestedImage:
-                                                  event.target.checked,
-                                              })
-                                            }
-                                          />
-                                          <span>
-                                            Use this image for the Shelf product
-                                          </span>
-                                        </label>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            updateDecision(row.rowNumber, {
-                                              manualImage: null,
-                                              acceptSuggestedImage: false,
-                                            })
-                                          }
-                                          className="text-xs font-medium text-gray-600 underline"
-                                        >
-                                          Remove image
-                                        </button>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <p className="text-sm text-gray-700">
-                                          No reliable image found.
-                                        </p>
-                                        {imageFailureMessage(
-                                          proposedImage?.failureReason
-                                        ) ? (
-                                          <p className="text-xs text-gray-500">
-                                            {imageFailureMessage(
-                                              proposedImage?.failureReason
-                                            )}
-                                          </p>
-                                        ) : null}
-                                        {decision?.manualImage === null ? (
-                                          <p className="text-xs text-gray-500">
-                                            No image selected.
-                                          </p>
-                                        ) : null}
-                                      </>
-                                    )}
-                                    {!row.existingAssetModelImageUrl ? (
-                                      <label className="block text-sm text-gray-700">
-                                        {proposedImage?.status === "IMAGE_FOUND"
-                                          ? "Replace image"
-                                          : "Upload image"}
-                                        <input
-                                          type="file"
-                                          accept="image/jpeg,image/png,image/webp"
-                                          disabled={
-                                            imageFetcher.state !== "idle"
-                                          }
-                                          onChange={(event) => {
-                                            uploadProductImage(
-                                              row.rowNumber,
-                                              event.currentTarget.files?.[0]
-                                            );
-                                            event.currentTarget.value = "";
-                                          }}
-                                          className="mt-1 block w-full text-xs text-gray-700 file:mr-3 file:rounded-[4px] file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:text-xs file:font-medium file:text-gray-700 hover:file:bg-gray-200"
-                                        />
-                                      </label>
-                                    ) : null}
-                                    {imageFetcher.data?.error ? (
-                                      <p
-                                        role="alert"
-                                        className="text-sm text-red-700"
-                                      >
-                                        {imageFetcher.data.error.message}
-                                      </p>
-                                    ) : imageFetcher.state !== "idle" ? (
-                                      <p className="text-xs text-gray-500">
-                                        Processing image…
-                                      </p>
-                                    ) : null}
-                                  </div>
-                                </div>
-                              </div>
-
                               <div className="min-w-0 lg:col-span-2">
                                 <Input
                                   label="Description"
@@ -2552,11 +2284,27 @@ function StaffImportProposalView({
             id="implemented-import-rows"
             title="Implemented"
             count={implementedRows.length}
+            actions={
+              !proposal.reversal && reviewClosed ? (
+                <UndoImport
+                  operationId={proposal.operationId}
+                  filename={proposal.source.filename}
+                  actionPath={actionPath}
+                />
+              ) : null
+            }
           />
-          <p className="px-3 pb-3 text-xs text-gray-500">
-            Manage implemented inventory through Shelf. Import review cannot
-            delete or revert assets.
-          </p>
+          {proposal.reversal ? (
+            <p className="px-3 pb-3 text-sm text-gray-700" role="status">
+              Reverted
+              {proposal.reversal.staffName
+                ? ` by ${proposal.reversal.staffName}`
+                : ""}{" "}
+              <time dateTime={proposal.reversal.at}>
+                {new Date(proposal.reversal.at).toLocaleString()}
+              </time>
+            </p>
+          ) : null}
           <div className="overflow-x-auto">
             <table
               className={`${IMPORT_REVIEW_TABLE_CLASS} import-review-table-implemented`}
@@ -2568,7 +2316,6 @@ function StaffImportProposalView({
                   <th className="w-16 p-2">Qty</th>
                   <th className="w-[148px] p-2">Category</th>
                   <th className="w-[188px] p-2">Location</th>
-                  <th className="w-20 p-2">Image</th>
                   <th className="w-28 p-2">Status</th>
                   <th className="w-[88px] p-2">
                     <span className="sr-only">No row action</span>
@@ -2591,11 +2338,6 @@ function StaffImportProposalView({
                           (option) => option.id === decision.categoryId
                         )?.name
                       : null;
-                  const imageSource =
-                    row.productImageProposal?.status === "IMAGE_FOUND"
-                      ? importProductImagePreview(row.productImageProposal)
-                      : row.existingAssetModelThumbnailUrl ??
-                        row.existingAssetModelImageUrl;
                   return (
                     <tr key={row.rowNumber}>
                       <td className="w-10 p-2 align-top" aria-hidden="true" />
@@ -2607,15 +2349,16 @@ function StaffImportProposalView({
                           decision?.title ??
                           row.title ??
                           `Row ${row.rowNumber}`}
-                        {implementation?.assetIds.map((assetId) => (
-                          <Link
-                            key={assetId}
-                            to={`/assets/${assetId}`}
-                            className="mt-1 block text-xs font-normal text-red-800 underline"
-                          >
-                            View Shelf asset
-                          </Link>
-                        ))}
+                        {!proposal.reversal &&
+                          implementation?.assetIds.map((assetId) => (
+                            <Link
+                              key={assetId}
+                              to={`/assets/${assetId}`}
+                              className="mt-1 block text-xs font-normal text-red-800 underline"
+                            >
+                              View Shelf asset
+                            </Link>
+                          ))}
                         {implementation?.assetModelId ? (
                           <Link
                             to={`/settings/asset-models/${implementation.assetModelId}/edit`}
@@ -2674,22 +2417,11 @@ function StaffImportProposalView({
                           </p>
                         ) : null}
                       </td>
-                      <td data-label="Image" className="p-2 align-top">
-                        {imageSource ? (
-                          <img
-                            src={imageSource}
-                            alt={`Shelf model: ${row.title}`}
-                            className="size-12 rounded border border-gray-200 bg-white object-contain"
-                          />
-                        ) : (
-                          <span className="text-xs text-gray-500">—</span>
-                        )}
-                      </td>
                       <td
                         data-label="Status"
                         className="p-2 align-top text-xs font-semibold text-gray-600"
                       >
-                        Implemented
+                        {proposal.reversal ? "Reverted" : "Implemented"}
                       </td>
                       <td aria-hidden="true" className="p-2 align-top" />
                     </tr>

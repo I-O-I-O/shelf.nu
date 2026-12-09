@@ -12,10 +12,14 @@ import { registerAddonTrialWorkers } from "./modules/addon-trial/worker.server";
 import { regierAssetWorkers } from "./modules/asset-reminder/worker.server";
 import { registerAuditWorkers } from "./modules/audit/worker.server";
 import { registerBookingWorkers } from "./modules/booking/worker.server";
+import { startBulkImageWorker } from "./modules/ioio-staff/bulk-image-queue.server";
+import { processBulkImageJob } from "./modules/ioio-staff/bulk-image-worker.server";
 import { ShelfError } from "./utils/error";
 import { Logger } from "./utils/logger";
 import * as schedulerService from "./utils/scheduler.server";
 export * from "../server";
+
+startBulkImageWorker(processBulkImageJob);
 
 // === start: register scheduler and workers ===
 schedulerService

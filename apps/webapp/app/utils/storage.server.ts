@@ -430,12 +430,16 @@ export async function uploadFile(
     bucketName,
     resizeOptions,
     generateThumbnail = false,
+    thumbnailFit = "cover",
+    metadata,
     thumbnailSize = 108, // Default thumbnail size
     upsert = false,
     maxProcessedBytes,
   }: UploadOptions & {
     generateThumbnail?: boolean;
     thumbnailSize?: number;
+    thumbnailFit?: "cover" | "contain";
+    metadata?: Record<string, unknown>;
     upsert?: boolean;
     maxProcessedBytes?: number;
   }
@@ -457,6 +461,7 @@ export async function uploadFile(
       .storage.from(bucketName)
       .upload(storedFilename, file, {
         contentType: storedContentType,
+        metadata,
         upsert,
       });
 
@@ -479,7 +484,8 @@ export async function uploadFile(
         {
           width: thumbnailSize,
           height: thumbnailSize,
-          fit: "cover",
+          fit: thumbnailFit,
+          ...(thumbnailFit === "contain" ? { background: "#ffffff" } : {}),
           withoutEnlargement: true,
         }
       );
@@ -503,6 +509,7 @@ export async function uploadFile(
         .storage.from(bucketName)
         .upload(storedThumbnailFilename, thumbnailFile, {
           contentType: storedContentType,
+          metadata,
           upsert: true,
         });
 

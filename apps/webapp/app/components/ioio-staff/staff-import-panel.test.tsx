@@ -274,7 +274,11 @@ describe("StaffImportPanel review gate", () => {
       fireEvent.click(button);
       await waitFor(() => expect(apply).toHaveBeenCalledTimes(1));
       expect(
-        await screen.findByRole("heading", { name: "Implemented (1)" })
+        await screen.findByRole(
+          "heading",
+          { name: "Implemented (1)" },
+          { timeout: 3_000 }
+        )
       ).toBeInTheDocument();
       expect(
         screen.getByRole("heading", { name: `Pending review (${count - 1})` })
@@ -488,11 +492,11 @@ describe("StaffImportPanel review gate", () => {
     expect(screen.getByRole("columnheader", { name: "Qty" })).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "Category" })).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "Location" })).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: "Image" })).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: "Image" })).toBeNull();
     expect(screen.getByRole("columnheader", { name: "Status" })).toBeTruthy();
     const editHeader = screen.getByRole("columnheader", { name: "Actions" });
     expect(editHeader.className).toContain("w-[148px]");
-    expect(screen.getByRole("table").className).toContain("min-w-[920px]");
+    expect(screen.getByRole("table").className).toContain("min-w-[840px]");
     expect(screen.getByText("Ready")).toBeTruthy();
     expect(screen.getByText("Development Boards Drawer")).toBeTruthy();
 
@@ -537,7 +541,7 @@ describe("StaffImportPanel review gate", () => {
     expect(within(editor).queryByText("Product")).toBeNull();
     expect(within(editor).queryByText("Inventory")).toBeNull();
     expect(within(editor).queryByText("Placement")).toBeNull();
-    expect(within(editor).getByLabelText("Upload image")).toBeTruthy();
+    expect(within(editor).queryByLabelText("Upload image")).toBeNull();
     expect(within(editor).queryByLabelText("Shelf match")).toBeNull();
     expect(within(editor).queryByText("Shelf match")).toBeNull();
     const itemName = within(editor).getByLabelText("Item name");
@@ -570,7 +574,7 @@ describe("StaffImportPanel review gate", () => {
     expect(description.className).toContain("resize-y");
     expect(description.closest("label")?.className).toContain("max-w-[512px]");
     expect(description).toHaveAttribute("rows", "4");
-    expect(within(editor).getByText("Image")).toBeTruthy();
+    expect(within(editor).queryByText("Image")).toBeNull();
     const orderedFields = [
       itemName,
       within(editor).getByLabelText("Inventory quantity"),
@@ -578,7 +582,6 @@ describe("StaffImportPanel review gate", () => {
       within(editor).getByLabelText("Category"),
       within(editor).getByLabelText("Tracking mode"),
       within(editor).getByLabelText("Consumption type"),
-      within(editor).getByLabelText("Upload image"),
       description,
     ];
     expect(
@@ -601,7 +604,7 @@ describe("StaffImportPanel review gate", () => {
     ).toBeNull();
     expect(within(editor).queryByRole("button", { name: "Ignore" })).toBeNull();
   });
-  it("shows a no-image state and offers Edit when a location needs review", () => {
+  it("offers Edit for unresolved details without showing legacy image statuses", () => {
     renderPanel({
       locationId: null,
       locationResolution: "UNMATCHED",
@@ -612,14 +615,14 @@ describe("StaffImportPanel review gate", () => {
       },
     });
 
-    expect(screen.getByText("No reliable image found")).toBeTruthy();
+    expect(screen.queryByText("No reliable image found")).toBeNull();
     expect(screen.getByText("Needs review")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Import" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     expect(
-      screen.getByText("Image search is unavailable right now.")
-    ).toBeTruthy();
+      screen.queryByText("Image search is unavailable right now.")
+    ).toBeNull();
     expect(
       screen.queryByText(
         /SEARCH_PROVIDER_NOT_CONFIGURED|Search Provider Not Configured/
@@ -949,10 +952,10 @@ describe("StaffImportPanel review gate", () => {
       "Wireless RP2350 microcontroller board."
     );
     expect(screen.getByText("Source: Import document")).toBeTruthy();
-    expect(screen.getByText("No reliable image found.")).toBeTruthy();
+    expect(screen.queryByText("No reliable image found.")).toBeNull();
     expect(
-      screen.getByText("Image search is unavailable right now.")
-    ).toBeTruthy();
+      screen.queryByText("Image search is unavailable right now.")
+    ).toBeNull();
     expect(
       screen.queryByText(
         /SEARCH_PROVIDER_NOT_CONFIGURED|Search Provider Not Configured/
@@ -1705,7 +1708,7 @@ describe("StaffImportPanel review gate", () => {
     ).toBeVisible();
   });
 
-  it("shows the proposed description and image for staff review and editing", () => {
+  it("keeps the document description and hides images from an earlier draft", () => {
     renderPanel({
       assetModelDescription:
         "A compact microcontroller board for electronics prototyping.",
@@ -1723,13 +1726,8 @@ describe("StaffImportPanel review gate", () => {
 
     expect(screen.queryByText(/AssetModel description:/)).not.toBeVisible();
     expect(
-      screen.getByRole("img", {
-        name: "Proposed: Arduino Nano",
-      })
-    ).toBeVisible();
-    expect(
-      screen.getByRole("img", { name: "Proposed: Arduino Nano" })
-    ).toHaveAttribute("src", `/api/image/ioio-import-${"a".repeat(64)}`);
+      screen.queryByRole("img", { name: "Proposed: Arduino Nano" })
+    ).toBeNull();
     fireEvent.click(screen.getByText("Details"));
     expect(
       screen.getByText(
@@ -1737,20 +1735,19 @@ describe("StaffImportPanel review gate", () => {
       )
     ).toBeVisible();
     expect(
-      screen.getByRole("img", { name: "Suggested product for Arduino Nano" })
-    ).toBeVisible();
+      screen.queryByRole("img", { name: "Suggested product for Arduino Nano" })
+    ).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     expect(screen.getByLabelText("Description")).toHaveValue(
       "A compact microcontroller board for electronics prototyping."
     );
-    const useImage = screen.getByRole("checkbox", {
-      name: "Use this image for the Shelf product",
-    });
-    expect(useImage).toBeChecked();
-    expect(screen.getByLabelText("Replace image")).toBeTruthy();
-    fireEvent.click(useImage);
-    expect(useImage).not.toBeChecked();
+    expect(
+      screen.queryByRole("checkbox", {
+        name: "Use this image for the Shelf product",
+      })
+    ).toBeNull();
+    expect(screen.queryByLabelText("Replace image")).toBeNull();
   });
 
   it("keeps Needs review rows out of the Apply set", () => {
@@ -1938,18 +1935,58 @@ describe("StaffImportPanel review gate", () => {
     expect(screen.queryByText(/Import finished/)).toBeNull();
   });
 
-  it("keeps implemented inventory read-only even when a legacy proposal advertises revert capability", () => {
-    renderPanel({}, true, {
-      appliedRowNumbers: [1],
-      revertibleRowNumbers: [1],
+  it("previews the complete import before confirming a reversal", async () => {
+    const submit = vi.fn(async ({ request }: { request: Request }) => {
+      const form = await request.formData();
+      const confirmed = form.get("intent") === "undo-import";
+      if (confirmed) expect(form.get("confirmation")).toBe("reviewed-plan");
+      return {
+        error: null,
+        kind: confirmed ? "import-undo-result" : "import-undo-preview",
+        preview: {
+          alreadyReverted: confirmed,
+          conflicts: [],
+          confirmation: confirmed ? null : "reviewed-plan",
+          changes: [
+            {
+              kind: "quantity",
+              assetId: "asset-1",
+              title: "Arduino Nano",
+              from: 6,
+              to: 4,
+            },
+          ],
+        },
+      };
     });
+    renderPanel(
+      {},
+      true,
+      {
+        appliedRowNumbers: [1],
+      },
+      submit
+    );
     const history = screen.getByRole("region", { name: "Implemented (1)" });
     expect(within(history).getByText("Arduino Nano")).toBeInTheDocument();
     expect(within(history).queryByRole("checkbox")).toBeNull();
-    expect(screen.queryByRole("button", { name: /revert/i })).toBeNull();
+    fireEvent.click(
+      within(history).getByRole("button", { name: /Undo import/iu })
+    );
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Undo import",
+    });
     expect(
-      within(history).getByText(/Import review cannot delete or revert assets/)
+      await within(dialog).findByText("Restore Arduino Nano from 6 to 4 units")
     ).toBeInTheDocument();
+    expect(submit).toHaveBeenCalledTimes(1);
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Confirm undo" })
+    );
+    expect(
+      await within(dialog).findByText("Import reverted.")
+    ).toBeInTheDocument();
+    expect(submit).toHaveBeenCalledTimes(2);
   });
 
   it.each([false, true])(
@@ -2039,7 +2076,6 @@ describe("StaffImportPanel review gate", () => {
           categoryId: "category-1",
           locationId: "bin-A3-10",
           quantity: 37,
-          acceptSuggestedImage: false,
         });
         return {
           error: null,
@@ -2102,6 +2138,8 @@ describe("StaffImportPanel review gate", () => {
         await screen.findByText("Review closed. Applied rows appear below.")
       ).toBeInTheDocument();
       expect(screen.getByText("Applied 1 approved item.")).toBeInTheDocument();
+      expect(screen.queryByRole("columnheader", { name: "Image" })).toBeNull();
+      expect(screen.queryByRole("img", { name: /Shelf model:/ })).toBeNull();
       expect(
         screen.getByRole("region", { name: "Pending review (0)" })
       ).toBeInTheDocument();

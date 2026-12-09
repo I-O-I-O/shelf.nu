@@ -37,6 +37,8 @@ export type ShelfAssetCustomFieldValueType = Omit<
 
 export interface UpdateAssetPayload {
   id: Asset["id"];
+  /** Optional revision observed before a server-side inventory write. */
+  expectedUpdatedAt?: Date;
   title?: Asset["title"];
   description?: Asset["description"];
   /** Pass 'uncategorized' to clear the category */
