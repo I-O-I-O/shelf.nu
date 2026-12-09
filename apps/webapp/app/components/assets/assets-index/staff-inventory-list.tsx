@@ -684,7 +684,7 @@ function StaffInventoryFilters() {
   return (
     <div className="ioio-inventory-filters flex flex-wrap items-center gap-3 border-b border-gray-200 bg-gray-50/50 px-4 py-3 text-sm text-gray-500">
       <SearchForm
-        className="w-full min-w-0 md:min-w-[240px] md:flex-[1_1_320px]"
+        className="w-full min-w-0 flex-1 lg:w-auto lg:min-w-[240px]"
         label="Search inventory"
         placeholder="Search inventory..."
       />
@@ -711,7 +711,7 @@ function StaffInventoryFilters() {
           {renderClearFilters()}
         </div>
       </MobileAssetFilters>
-      <div className="hidden shrink-0 flex-wrap items-center gap-3 md:flex">
+      <div className="hidden shrink-0 items-center gap-3 lg:flex">
         {renderViewFilter(false)}
         {renderCategoryFilter(false)}
         {renderLocationFilter(false)}
