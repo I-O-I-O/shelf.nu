@@ -1,5 +1,7 @@
 # Verify automatic import images in development
 
+This page records the original PDF image-enrichment verification. Current PDF imports preserve product identifiers and source links. Staff discover images separately through [Find missing images](./ioio-bulk-product-images.md).
+
 The product-page search adapter is `BraveProductSearchProvider` in `apps/webapp/app/modules/ioio-staff/product-enrichment.server.ts`. It calls the real Brave Web Search API at `https://api.search.brave.com/res/v1/web/search`. It sends the server-only `BRAVE_SEARCH_API_KEY` in `X-Subscription-Token`; that key is never sent to result pages, images, the browser, or the isolated Claude helper.
 
 ## Configuration

@@ -3366,6 +3366,7 @@ function resolveNewLocationQuantity(
 }
 
 export async function updateAsset({
+  expectedUpdatedAt,
   title,
   description,
   mainImage,
@@ -4039,8 +4040,21 @@ export async function updateAsset({
       // the pre-rewrite placements, decide they fit, and commit a lower total
       // that no trigger re-checks. Single-asset only, so it cannot deadlock
       // against the multi-asset lockers in the booking paths.
-      if (quantity != null || shouldUpdatePlacement) {
+      if (quantity != null || shouldUpdatePlacement || expectedUpdatedAt) {
         const locked = await lockAssetForQuantityUpdate(tx, id, organizationId);
+        if (
+          expectedUpdatedAt &&
+          expectedUpdatedAt.getTime() !== locked.updatedAt.getTime()
+        ) {
+          throw new ShelfError({
+            cause: null,
+            label: "Assets",
+            status: 409,
+            shouldBeCaptured: false,
+            message:
+              "The asset changed after review. Review it again before updating inventory.",
+          });
+        }
 
         if (typeof type !== "undefined" && locked.type !== type) {
           const [assetKitCount, custodyCount, bookingAssetCount] =

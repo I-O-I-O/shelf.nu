@@ -229,6 +229,22 @@ describe("safeFetch input validation", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("blocks a redirect outside an approved image origin", async () => {
+    // why: confirm that destination validation runs before another request is sent.
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { location: "https://another-cdn.example.org/image.jpg" },
+      })
+    );
+    await expect(
+      safeFetch("https://images.example.org/photo.jpg", {
+        allowedOrigins: ["https://images.example.org"],
+      })
+    ).rejects.toBeInstanceOf(BlockedAddressError);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("does not forward provider credentials across external redirects", async () => {
     // why: provider authentication must stay on the configured provider origin.
     const fetchMock = vi

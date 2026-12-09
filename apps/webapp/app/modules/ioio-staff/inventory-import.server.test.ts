@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import JSZip from "jszip";
-import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { createAsset } from "~/modules/asset/service.server";
 import { Logger } from "~/utils/logger";
@@ -91,21 +90,11 @@ vi.mock("~/modules/asset-model/service.server", () => ({
   updateAssetModelImage: mockUpdateAssetModelImage,
 }));
 
-// why: importer preparation tests must stay offline; bounded external lookup and image validation are exercised in product-enrichment.server.test.ts.
-vi.mock("./product-enrichment.server", () => ({
+// why: detect an accidental call to the external image lookup while running
+// the real local PDF description and reference enrichment.
+vi.mock("./product-enrichment.server", async (importOriginal) => ({
+  ...(await importOriginal<typeof ProductEnrichment>()),
   enrichImportProductRows: mockEnrichImportProductRows,
-  processStaffImportImageUpload: vi.fn((bytes: Buffer) => ({
-    status: "IMAGE_FOUND",
-    mimeType: "image/webp",
-    dataBase64: bytes.toString("base64"),
-    source: "MANUAL_UPLOAD",
-    sourceName: "Manual upload",
-  })),
-}));
-
-// why: preparation only needs public image URL resolution; Supabase storage access is covered by the existing storage-service tests.
-vi.mock("~/utils/storage.server", () => ({
-  resolveStorageImageUrl: vi.fn(({ legacyUrl }) => legacyUrl ?? null),
 }));
 
 // why: access is only exercised by the request-level prepare/apply functions,
@@ -188,11 +177,7 @@ import {
   type StaffImportRow,
 } from "./inventory-import.server";
 import { PdfOcrError } from "./pdf-ocr.server";
-import type {
-  ExistingImportAssetModel,
-  ImportProductEnrichmentRow,
-  ProductSearchProvider,
-} from "./product-enrichment.server";
+import type * as ProductEnrichment from "./product-enrichment.server";
 import {
   inventorySourceRows,
   inventorySourceText,
@@ -504,21 +489,7 @@ function makeMouserHelperResponse() {
   } as const;
 }
 
-const previewImages = new Map<
-  string,
-  { id: string; ownerOrgId: string; blob: Buffer; contentType: string }
->();
 beforeEach(() => {
-  previewImages.clear();
-  database.image.upsert.mockImplementation(({ where, create }) => {
-    if (!previewImages.has(where.id)) previewImages.set(where.id, create);
-    return previewImages.get(where.id);
-  });
-  database.image.findFirst.mockImplementation(({ where }) => {
-    const image = previewImages.get(where.id);
-    return image?.ownerOrgId === where.ownerOrgId ? image : null;
-  });
-  database.image.deleteMany.mockResolvedValue({ count: 0 });
   mockOcrPdfPages.mockReset().mockRejectedValue(new PdfOcrError("unavailable"));
   database.category.findMany.mockResolvedValue([]);
   database.assetModel.findMany.mockResolvedValue([]);
@@ -548,37 +519,6 @@ beforeEach(() => {
   database.auditScan.count.mockResolvedValue(0);
   database.purchaseItem.count.mockResolvedValue(0);
   database.qr.findMany.mockResolvedValue([]);
-  mockEnrichImportProductRows.mockImplementation((rows) => ({
-    rows: rows.map((row: ImportProductEnrichmentRow) => ({
-      ...row,
-      assetModelDescription: row.sourceDescription ?? null,
-      assetModelDescriptionSource: row.sourceDescription ? "SOURCE" : "NONE",
-      productImageProposal: { status: "IMAGE_NOT_FOUND" },
-    })),
-    diagnostics: {
-      newModels: 0,
-      existingModelsWithImage: 0,
-      imageLookupAttempted: 0,
-      imageCandidatesConsidered: 0,
-      imageAccepted: 0,
-      imageLookupSucceeded: 0,
-      imageLookupFailed: 0,
-      imageSourceDocument: 0,
-      imageSourceManufacturer: 0,
-      imageSourceSupplier: 0,
-      imageProcessed: 0,
-      imageFinalBytes: 0,
-      imageMissing: 0,
-      imageRejectedReason: {},
-      descriptionGenerated: 0,
-      descriptionSource: {
-        SOURCE: 0,
-        SHELF_EXISTING: 0,
-        GENERATED: 0,
-        NONE: rows.length,
-      },
-    },
-  }));
 });
 
 afterEach(() => {
@@ -749,157 +689,6 @@ describe("staff inventory import safety", () => {
       quantityStatus: "SHIPPED",
       diagnosticReasonCodes: expect.arrayContaining(["QUANTITY_EXTRACTED"]),
     });
-  });
-
-  it("keeps suggested description and image proposal-only until Apply", async () => {
-    preparePdfImportMocks("operation-review-only-product-image");
-    const imageDataBase64 = Buffer.from(
-      "RIFF\u0004\u0000\u0000\u0000WEBP"
-    ).toString("base64");
-    mockRequestImportHelperProposal.mockResolvedValue(
-      makeGenericHelperReadyResult({
-        pageText: "Arduino Nano A000005 shipped 1",
-        items: [
-          {
-            productName: "Arduino Nano",
-            quantity: 1,
-            evidenceText: "Arduino Nano A000005 shipped 1",
-          },
-        ],
-      })
-    );
-    mockEnrichImportProductRows.mockImplementationOnce((rows) => ({
-      rows: rows.map((row: ImportProductEnrichmentRow) => ({
-        ...row,
-        assetModelDescription:
-          "A compact microcontroller board for electronics prototyping.",
-        assetModelDescriptionSource: "GENERATED",
-        productImageProposal: {
-          status: "IMAGE_FOUND",
-          mimeType: "image/webp",
-          dataBase64: imageDataBase64,
-          sourceName: "Arduino Nano image",
-          sourceUrl: "https://openverse.org/image/1",
-          license: "cc0",
-        },
-      })),
-      diagnostics: {
-        newModels: 1,
-        existingModelsWithImage: 0,
-        imageLookupAttempted: 1,
-        imageCandidatesConsidered: 1,
-        imageAccepted: 1,
-        imageLookupSucceeded: 1,
-        imageLookupFailed: 0,
-        imageSourceDocument: 0,
-        imageSourceManufacturer: 0,
-        imageSourceSupplier: 0,
-        imageProcessed: 1,
-        imageFinalBytes: 9,
-        imageMissing: 0,
-        imageRejectedReason: {},
-        descriptionGenerated: 1,
-        descriptionSource: {
-          SOURCE: 0,
-          SHELF_EXISTING: 0,
-          GENERATED: 1,
-          NONE: 0,
-        },
-      },
-    }));
-
-    const prepared = await prepareStaffInventoryImport({
-      context: { getSession: () => ({ userId: "staff-1" }) } as never,
-      request: new Request("http://localhost/staff/import"),
-      file: new File(
-        [makePdfFromPages([{ text: "Arduino Nano A000005 shipped 1" }])],
-        "arduino-invoice.pdf",
-        { type: "application/pdf" }
-      ),
-    });
-
-    expect(prepared.status).toBe("PREPARED");
-    if (prepared.status !== "PREPARED") throw new Error("Expected proposal");
-    expect(prepared.proposal.rows[0]).toMatchObject({
-      assetModelDescription:
-        "A compact microcontroller board for electronics prototyping.",
-      productImageProposal: {
-        status: "IMAGE_FOUND",
-        imageId: expect.stringMatching(/^ioio-import-/),
-      },
-    });
-    expect(
-      prepared.proposal.rows[0].productImageProposal?.dataBase64
-    ).toBeUndefined();
-    expect(previewImages.size).toBe(1);
-    expect(mockUpdateAssetModelImage).not.toHaveBeenCalled();
-    expect(mockCreateAssetModel).not.toHaveBeenCalled();
-  });
-
-  it("keeps a product importable when temporary image persistence fails", async () => {
-    preparePdfImportMocks("operation-image-persist-failure");
-    mockRequestImportHelperProposal.mockResolvedValue(
-      makeGenericHelperReadyResult({
-        pageText: "Arduino Nano shipped 1",
-        items: [
-          {
-            productName: "Arduino Nano",
-            quantity: 1,
-            evidenceText: "Arduino Nano shipped 1",
-          },
-        ],
-      })
-    );
-    mockEnrichImportProductRows.mockImplementationOnce(
-      (rows: ImportProductEnrichmentRow[]) => ({
-        rows: rows.map((row) => ({
-          ...row,
-          productImageProposal: {
-            status: "IMAGE_FOUND",
-            mimeType: "image/webp",
-            dataBase64: Buffer.from(
-              "RIFF\u0004\u0000\u0000\u0000WEBP"
-            ).toString("base64"),
-            autoAccepted: true,
-          },
-        })),
-        diagnostics: {
-          imageLookupAttempted: 1,
-          descriptionSource: {
-            SOURCE: 0,
-            SHELF_EXISTING: 0,
-            GENERATED: 0,
-            NONE: 1,
-          },
-        },
-      })
-    );
-    database.image.upsert.mockRejectedValueOnce(
-      new Error("Preview store unavailable")
-    );
-    const result = await prepareStaffInventoryImport({
-      context: { getSession: () => ({ userId: "staff-1" }) } as never,
-      request: new Request("http://localhost/staff/import"),
-      file: new File(
-        [makePdfFromPages([{ text: "Arduino Nano shipped 1" }])],
-        "invoice.pdf",
-        { type: "application/pdf" }
-      ),
-    });
-    expect(result).toMatchObject({
-      status: "PREPARED",
-      proposal: {
-        rows: [
-          {
-            productImageProposal: {
-              status: "IMAGE_FETCH_FAILED",
-              failureReason: "PROPOSAL_IMAGE_PERSIST_FAILED",
-            },
-          },
-        ],
-      },
-    });
-    expect(mockCreateAsset).not.toHaveBeenCalled();
   });
 
   it("reconstructs six Mouser lines across wrapped text and continuation pages", () => {
@@ -2409,7 +2198,7 @@ describe("staff inventory import safety", () => {
         where: expect.objectContaining({
           organizationId: "org-1",
           userId: "staff-1",
-          status: { in: ["PREPARED", "SUCCEEDED", "PARTIAL"] },
+          status: { in: ["PREPARED", "SUCCEEDED", "PARTIAL", "REVERTED"] },
         }),
       })
     );
@@ -2496,7 +2285,7 @@ describe("staff inventory import safety", () => {
     expect(ledgerRows.filter((item) => item.status === "PENDING")).toHaveLength(
       19
     );
-    expect(mockUpdateAssetMainImage).toHaveBeenCalledTimes(1);
+    expect(mockUpdateAssetMainImage).not.toHaveBeenCalled();
     await expect(
       applyStaffInventoryImport({
         context: { getSession: () => ({ userId: "staff-1" }) } as never,
@@ -4375,6 +4164,8 @@ describe("staff inventory import safety", () => {
       title: "Shared stock",
       type: "QUANTITY_TRACKED" as const,
       quantity: 10,
+      mainImageStoragePath: "owner/existing.webp",
+      thumbnailImageStoragePath: "owner/existing-thumbnail.webp",
       categoryId: "category-electronics",
       assetModelId: null,
       assetLocations: [
@@ -4450,7 +4241,11 @@ describe("staff inventory import safety", () => {
     expect(
       state.ledgerRows.filter((item) => item.status === "DONE")
     ).toHaveLength(3);
-    expect(existing.quantity).toBe(34);
+    expect(existing).toMatchObject({
+      quantity: 34,
+      mainImageStoragePath: "owner/existing.webp",
+      thumbnailImageStoragePath: "owner/existing-thumbnail.webp",
+    });
   });
 
   it.each([3, 45, 42])(
@@ -4770,89 +4565,26 @@ describe("staff inventory import safety", () => {
     expect(result).toMatchObject({ totalRows: 1, succeededRows: 1 });
   });
 
-  it("stores an accepted image through Shelf image service during Apply", async () => {
-    const imageDataBase64 = Buffer.from(
-      "RIFF\u0004\u0000\u0000\u0000WEBP"
-    ).toString("base64");
-    const { assetRows, modelId } = await applyNewImport({
-      quantity: 1,
-      type: "INDIVIDUAL",
-      assetModelDescription:
-        "A compact microcontroller board for electronics prototyping.",
-      productImageProposal: {
-        status: "IMAGE_FOUND",
-        mimeType: "image/webp",
-        dataBase64: imageDataBase64,
-        sourceName: "Arduino Nano image",
-        sourceUrl: "https://openverse.org/image/1",
-        license: "cc0",
-      },
-      acceptSuggestedImage: true,
-    });
-
-    expect(assetRows[0].assetModelId).toBe(modelId);
-    expect(mockUpdateAssetMainImage).not.toHaveBeenCalled();
-    expect(mockUpdateAssetModelImage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        assetModelId: modelId,
-        organizationId: "org-1",
-        onlyIfMissing: true,
-        request: expect.any(Request),
-      })
-    );
-    const formData =
-      await mockUpdateAssetModelImage.mock.calls[0][0].request.formData();
-    expect(formData.get("image")).toMatchObject({
-      type: "image/webp",
-      name: "product-image.webp",
-    });
-  });
-
-  it("enriches quantity-tracked inventory without attaching an AssetModel", async () => {
-    const imageDataBase64 = Buffer.from(
-      "RIFF\u0004\u0000\u0000\u0000WEBP"
-    ).toString("base64");
-    const { assetRows, modelId } = await applyNewImport({
-      quantity: 5,
-      type: "QUANTITY_TRACKED",
-      assetModelDescription:
-        "A compact microcontroller board for electronics prototyping.",
-      productImageProposal: {
-        status: "IMAGE_FOUND",
-        mimeType: "image/webp",
-        dataBase64: imageDataBase64,
-      },
-      acceptSuggestedImage: true,
-    });
-
-    expect(assetRows[0]).toMatchObject({
-      type: "QUANTITY_TRACKED",
-      quantity: 5,
-      description:
-        "A compact microcontroller board for electronics prototyping.",
-    });
-    expect(assetRows[0]).not.toHaveProperty("assetModelId");
-    expect(modelId).toBeNull();
-    expect(mockCreateAssetModel).not.toHaveBeenCalled();
-    expect(mockUpdateAssetModelImage).not.toHaveBeenCalled();
-    expect(mockUpdateAssetMainImage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        assetId: assetRows[0].id,
-        userId: "staff-1",
-        organizationId: "org-1",
-        isNewAsset: true,
-        maxProcessedBytes: 2 * 1024 * 1024,
-        request: expect.any(Request),
-      })
-    );
-    const imageForm =
-      await mockUpdateAssetMainImage.mock.calls[0][0].request.formData();
-    expect(imageForm.get("mainImage")).toMatchObject({
-      type: "image/webp",
-      name: "product-image.webp",
-    });
-    expect(imageForm.get("image")).toBeNull();
-  });
+  it.each(["INDIVIDUAL", "QUANTITY_TRACKED"] as const)(
+    "applies a legacy %s draft without attaching its approved image",
+    async (type) => {
+      const { result } = await applyNewImport({
+        quantity: 1,
+        type,
+        productImageProposal: {
+          status: "IMAGE_FOUND",
+          mimeType: "image/webp",
+          dataBase64: Buffer.from("RIFF\u0004\u0000\u0000\u0000WEBP").toString(
+            "base64"
+          ),
+        },
+        acceptSuggestedImage: true,
+      });
+      expect(result).toMatchObject({ succeededRows: 1 });
+      expect(mockUpdateAssetMainImage).not.toHaveBeenCalled();
+      expect(mockUpdateAssetModelImage).not.toHaveBeenCalled();
+    }
+  );
 
   it("does not upload a suggested image when staff leaves it unchecked", async () => {
     await applyNewImport({
@@ -5180,12 +4912,14 @@ describe("staff inventory import safety", () => {
     );
   });
 
-  it("searches from text-only PDF invoice identity and applies the proposed image", async () => {
-    preparePdfImportMocks("operation-pdf-product-image-search");
-    const pageText = [
-      "Seeed Studio supplier invoice",
-      "XIAO ESP32-S3 Sense | 113991115 | Shipped quantity 5",
-    ].join("\n");
+  it("retains a text-only PDF's exact product identifiers and source links without any image lookup", async () => {
+    preparePdfImportMocks("operation-pdf-product-references");
+    const productUrl = "https://www.seeedstudio.com/xiao-esp32-s3-sense.html";
+    const productImageUrl =
+      "https://media.seeedstudio.com/xiao-esp32-s3-sense.png";
+    const evidenceText = `XIAO ESP32-S3 Sense | 113991115 | Shipped quantity 5 | ${productUrl} ${productImageUrl}`;
+    const pageText = `Seeed Studio supplier invoice
+${evidenceText}`;
     mockRequestImportHelperProposal.mockResolvedValue(
       makeGenericHelperReadyResult({
         pageText,
@@ -5196,102 +4930,16 @@ describe("staff inventory import safety", () => {
             mpn: "113991115",
             supplierProductNumber: "SUP-113991115",
             quantity: 5,
-            evidenceText:
-              "XIAO ESP32-S3 Sense | 113991115 | Shipped quantity 5",
+            evidenceText,
             description: "XIAO ESP32-S3 Sense compact camera development board",
           },
         ],
       })
     );
-    const actualProductEnrichment = (await vi.importActual(
-      "./product-enrichment.server"
-    )) as {
-      enrichImportProductRows: (
-        rows: ImportProductEnrichmentRow[],
-        models: ExistingImportAssetModel[],
-        getKey:
-          | ((row: ImportProductEnrichmentRow) => string | undefined)
-          | undefined,
-        provider: ProductSearchProvider
-      ) => Promise<{
-        rows: ImportProductEnrichmentRow[];
-        diagnostics: object;
-      }>;
-    };
-    const imageBytes = await sharp({
-      create: {
-        width: 320,
-        height: 240,
-        channels: 3,
-        background: { r: 48, g: 110, b: 172 },
-      },
-    })
-      .png()
-      .toBuffer();
-    const productPageUrl =
-      "https://www.seeedstudio.com/xiao-esp32-s3-sense.html";
-    const imageUrl = "https://media.seeedstudio.com/xiao-esp32-s3-sense.png";
-    const productPage = Buffer.from(
-      `<script type="application/ld+json">${JSON.stringify({
-        "@type": "Product",
-        name: "XIAO ESP32-S3 Sense",
-        brand: { "@type": "Brand", name: "Seeed Studio" },
-        mpn: "113991115",
-        image: imageUrl,
-      })}</script>`
-    );
-    // why: product search is an external provider; keep its invoice query and
-    // result deterministic while the actual PDF/enrichment/Apply code runs.
-    const searchMock = vi.fn((query: string) =>
-      query === "Seeed Studio 113991115"
-        ? Promise.resolve([
-            {
-              productPageUrl,
-              title: "Seeed Studio XIAO ESP32-S3 Sense",
-              description: "Manufacturer product page, MPN 113991115",
-              sourceDomain: "www.seeedstudio.com",
-            },
-          ])
-        : Promise.resolve([])
-    );
-    const provider: ProductSearchProvider = { search: searchMock };
-    // why: product page and image hosts are untrusted network dependencies;
-    // mocked Responses keep this full PDF-to-Apply path offline and bounded.
-    const fetchMock = vi
+    // why: fail quickly if PDF preparation attempts to fetch a document URL.
+    const outbound = vi
       .spyOn(globalThis, "fetch")
-      .mockImplementation((input) => {
-        const url = String(input);
-        if (url === productPageUrl) {
-          return Promise.resolve(
-            new Response(productPage, {
-              headers: { "content-type": "text/html; charset=utf-8" },
-            })
-          );
-        }
-        if (url === imageUrl) {
-          return Promise.resolve(
-            new Response(imageBytes, {
-              headers: { "content-type": "image/png" },
-            })
-          );
-        }
-        throw new Error("Unexpected outbound URL");
-      });
-    mockEnrichImportProductRows.mockImplementationOnce(
-      async (
-        rows: ImportProductEnrichmentRow[],
-        models: ExistingImportAssetModel[],
-        getKey:
-          | ((row: ImportProductEnrichmentRow) => string | undefined)
-          | undefined
-      ) =>
-        actualProductEnrichment.enrichImportProductRows(
-          rows,
-          models,
-          getKey,
-          provider
-        )
-    );
+      .mockRejectedValue(new Error("Unexpected request"));
 
     const prepared = await prepareStaffInventoryImport({
       context: { getSession: () => ({ userId: "staff-1" }) } as never,
@@ -5301,53 +4949,23 @@ describe("staff inventory import safety", () => {
       }),
     });
 
-    expect(prepared.status).toBe("PREPARED");
-    if (prepared.status !== "PREPARED") throw new Error("Expected proposal");
-    const proposedRow = prepared.proposal.rows[0];
-    expect(proposedRow).toMatchObject({
+    expect(prepared.proposal.rows[0]).toMatchObject({
       title: "XIAO ESP32-S3 Sense",
       manufacturer: "Seeed Studio",
       manufacturerPartNumber: "113991115",
       supplierPartNumber: "SUP-113991115",
       quantity: 5,
-      productImageProposal: {
-        status: "IMAGE_FOUND",
-        source: "MANUFACTURER",
-        identityEvidence: "EXACT_MPN",
-        autoAccepted: true,
-      },
+      assetModelDescription:
+        "XIAO ESP32-S3 Sense compact camera development board",
+      productUrl,
+      productImageUrl,
     });
-    expect(proposedRow.productUrl).toBeUndefined();
-    expect(proposedRow.productImageUrl).toBeUndefined();
-    expect(searchMock).toHaveBeenCalledWith("Seeed Studio 113991115", 5);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(proposedRow.productImageProposal?.imageId).toMatch(/^ioio-import-/);
-    expect(proposedRow.productImageProposal?.dataBase64).toBeUndefined();
-    expect(
-      previewImages.get(proposedRow.productImageProposal?.imageId ?? "")!.blob
-        .byteLength
-    ).toBeLessThanOrEqual(2 * 1024 * 1024);
-
-    const { result } = await applyNewImport({
-      quantity: 5,
-      type: "QUANTITY_TRACKED",
-      assetModelDescription: proposedRow.assetModelDescription,
-      productImageProposal: {
-        status: "IMAGE_FOUND",
-        mimeType: "image/webp",
-        imageId: proposedRow.productImageProposal?.imageId,
-        sourceName: proposedRow.productImageProposal?.sourceName,
-        sourceUrl: proposedRow.productImageProposal?.sourceUrl,
-      },
-      acceptSuggestedImage: true,
-    });
-
-    if (!("succeededRows" in result)) {
-      throw new Error("Expected the import to complete successfully.");
-    }
-    expect(result.succeededRows).toBe(1);
-    expect(mockUpdateAssetMainImage).toHaveBeenCalledTimes(1);
-    expect(mockCreateAssetModel).not.toHaveBeenCalled();
+    expect(prepared.proposal.rows[0].productImageProposal).toBeUndefined();
+    expect(mockEnrichImportProductRows).not.toHaveBeenCalled();
+    expect(outbound).not.toHaveBeenCalled();
+    expect(database.image.upsert).not.toHaveBeenCalled();
+    expect(mockCreateAsset).not.toHaveBeenCalled();
+    outbound.mockRestore();
   });
 
   it("preserves all A1/A2 fields through PDF, conflicting Claude output, preview and reviewed creation", async () => {

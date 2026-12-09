@@ -3,14 +3,8 @@ import { inflateRawSync, inflateSync } from "node:zlib";
 import { AssetType, ConsumptionType, Prisma } from "@prisma/client";
 import JSZip from "jszip";
 import { db } from "~/database/db.server";
-import {
-  BULK_CREATE_MAX,
-  updateAssetMainImage,
-} from "~/modules/asset/service.server";
-import {
-  updateAssetModelDescriptionIfUnchanged,
-  updateAssetModelImage,
-} from "~/modules/asset-model/service.server";
+import { BULK_CREATE_MAX } from "~/modules/asset/service.server";
+import { updateAssetModelDescriptionIfUnchanged } from "~/modules/asset-model/service.server";
 import {
   createCategory,
   getActiveCategoriesForOrganization,
@@ -20,18 +14,15 @@ import { getIoioArchivedCategoryIds } from "~/modules/ioio-staff/archive.server"
 import { PICKUP_ZONE_NAME } from "~/modules/ioio-staff/pickup-zone.server";
 import { getConfiguredReportReturnArea } from "~/modules/ioio-student/report-return-location.server";
 import { getLocations } from "~/modules/location/service.server";
-import { PUBLIC_BUCKET } from "~/utils/constants";
 import { ShelfError } from "~/utils/error";
 import { getRandomColor } from "~/utils/get-random-color";
 import { id } from "~/utils/id/id.server";
-import { detectImageFormat } from "~/utils/image-format.server";
 import { Logger } from "~/utils/logger";
 import {
   PermissionAction,
   PermissionEntity,
 } from "~/utils/permissions/permission.data";
 import { requirePermission } from "~/utils/roles.server";
-import { resolveStorageImageUrl } from "~/utils/storage.server";
 import { requireIoioStaffAccess } from "./access.server";
 import {
   getImportAssetModelIdentity,
@@ -87,11 +78,6 @@ import {
   resolveIndividualUnitTitles,
 } from "./import-planner";
 import {
-  persistImportProductImage,
-  readImportProductImage,
-  pruneImportProductImages,
-} from "./import-product-image.server";
-import {
   buildImportLocationAffinities,
   buildImportLocationRepresentativeProducts,
   getImportLocationPath,
@@ -115,6 +101,11 @@ import {
   type StaffImportReviewState,
 } from "./import-review";
 import {
+  importReversal,
+  importUndoAssetEvidence,
+  type ImportReversal,
+} from "./import-undo";
+import {
   parseExplicitInventorySources,
   getInventoryDocumentContext,
   matchExplicitInventorySource,
@@ -124,12 +115,9 @@ import {
 import { PDF_OCR_MAX_PAGES, PdfOcrError, ocrPdfPages } from "./pdf-ocr.server";
 import { pdfjsResourceUrl } from "./pdfjs-runtime.server";
 import {
-  enrichImportProductRows,
-  processStaffImportImageUpload,
-  type ExistingImportAssetModel,
+  enrichImportProductDetails,
   type ImportProductDescriptionSource,
   type ImportProductImageProposal,
-  type ProductEnrichmentDiagnostics,
 } from "./product-enrichment.server";
 import {
   detectSpreadsheetHeader,
@@ -406,6 +394,7 @@ export type StaffImportProposal = {
   revertedRowNumbers?: number[];
   /** Applied rows with enough ledger evidence to support a safe revert. */
   revertibleRowNumbers?: number[];
+  reversal?: ImportReversal | null;
   /** Completed proposals stay viewable for their review retention period. */
   reviewClosed?: boolean;
   reviewExpired?: boolean;
@@ -430,8 +419,6 @@ export type StaffImportReviewDecision = {
   unitOfMeasure?: string | null;
   consumptionType?: "ONE_WAY" | "TWO_WAY" | null;
   assetModelDescription?: string | null;
-  acceptSuggestedImage?: boolean;
-  manualImage?: ImportProductImageProposal | null;
 };
 
 export type StaffImportResult = {
@@ -5620,101 +5607,28 @@ async function prepareStaffInventoryImportWithinPhase({
             id: true,
             name: true,
             description: true,
-            image: true,
-            thumbnailImage: true,
-            imageStoragePath: true,
-            thumbnailImageStoragePath: true,
             importIdentityKey: true,
           },
         })
       : [];
-  const existingImportModels: ExistingImportAssetModel[] = await Promise.all(
-    existingModels.map(async (model) => {
-      const [imageUrl, thumbnailUrl] = await Promise.all([
-        resolveStorageImageUrl({
-          bucketName: PUBLIC_BUCKET,
-          objectPath: model.imageStoragePath,
-          legacyUrl: model.image,
-          isPublic: true,
-        }),
-        resolveStorageImageUrl({
-          bucketName: PUBLIC_BUCKET,
-          objectPath: model.thumbnailImageStoragePath,
-          legacyUrl: model.thumbnailImage,
-          isPublic: true,
-        }),
-      ]);
-      return {
-        id: model.id,
-        name: model.name,
-        description: model.description,
-        imageUrl,
-        thumbnailUrl,
-        importIdentityKey: model.importIdentityKey,
-      };
-    })
+  const proposalRows = enrichImportProductDetails(
+    normalizedProposalRows,
+    existingModels,
+    (row) =>
+      getImportAssetModelIdentity({
+        name: row.title,
+        manufacturer: row.manufacturer,
+        manufacturerPartNumber: row.manufacturerPartNumber,
+      }).key
   );
-  let productEnrichment: {
-    rows: typeof normalizedProposalRows;
-    diagnostics: ProductEnrichmentDiagnostics;
+  const descriptionSource = {
+    SOURCE: 0,
+    SHELF_EXISTING: 0,
+    GENERATED: 0,
+    NONE: 0,
   };
-  try {
-    productEnrichment = await enrichImportProductRows(
-      normalizedProposalRows,
-      existingImportModels,
-      (row) =>
-        getImportAssetModelIdentity({
-          name: row.title,
-          manufacturer: row.manufacturer,
-          manufacturerPartNumber: row.manufacturerPartNumber,
-        }).key
-    );
-  } catch (cause) {
-    Logger.info({
-      event: "ioio_staff_import_product_enrichment_failed",
-      rowCount: normalizedProposalRows.length,
-      errorType: cause instanceof Error ? cause.name : "unknown",
-    });
-    productEnrichment = {
-      rows: normalizedProposalRows.map((row) => ({
-        ...row,
-        assetModelDescription: row.sourceDescription ?? null,
-        assetModelDescriptionSource: row.sourceDescription ? "SOURCE" : "NONE",
-        productImageProposal: { status: "IMAGE_FETCH_FAILED" as const },
-      })),
-      diagnostics: {
-        newModels: normalizedProposalRows.length,
-        existingModelsWithImage: 0,
-        imageLookupAttempted: 0,
-        imageCandidatesConsidered: 0,
-        imageAccepted: 0,
-        imageLookupSucceeded: 0,
-        imageLookupFailed: normalizedProposalRows.length,
-        imageSourceDocument: 0,
-        imageSourceManufacturer: 0,
-        imageSourceSupplier: 0,
-        imageProcessed: 0,
-        imageFinalBytes: 0,
-        imageMissing: normalizedProposalRows.length,
-        imageRejectedReason: {
-          IMAGE_FETCH_FAILED: normalizedProposalRows.length,
-        },
-        descriptionGenerated: 0,
-        descriptionSource: {
-          SOURCE: normalizedProposalRows.filter((row) => row.sourceDescription)
-            .length,
-          SHELF_EXISTING: 0,
-          GENERATED: 0,
-          NONE: normalizedProposalRows.filter((row) => !row.sourceDescription)
-            .length,
-        },
-        searchProviderConfigured: Boolean(
-          process.env.BRAVE_SEARCH_API_KEY?.trim()
-        ),
-      },
-    };
-  }
-  const proposalRows = productEnrichment.rows;
+  for (const row of proposalRows)
+    descriptionSource[row.assetModelDescriptionSource] += 1;
   const operationId = randomUUID();
   const diagnostics: StaffImportDiagnostics = {
     rowsParsed: proposalRows.length,
@@ -5760,69 +5674,15 @@ async function prepareStaffInventoryImportWithinPhase({
       (row) =>
         row.type === "INDIVIDUAL" && row.trackingSource === "MANUAL_OVERRIDE"
     ).length,
-    imageLookupAttempted: productEnrichment.diagnostics.imageLookupAttempted,
-    imageLookupSucceeded: productEnrichment.diagnostics.imageLookupSucceeded,
-    imageLookupFailed: productEnrichment.diagnostics.imageLookupFailed,
-    newModels: productEnrichment.diagnostics.newModels,
-    existingModelsWithImage:
-      productEnrichment.diagnostics.existingModelsWithImage,
-    imageSourceDocument: productEnrichment.diagnostics.imageSourceDocument,
-    imageSourceManufacturer:
-      productEnrichment.diagnostics.imageSourceManufacturer,
-    imageSourceSupplier: productEnrichment.diagnostics.imageSourceSupplier,
-    imageProcessed: productEnrichment.diagnostics.imageProcessed,
-    imageFinalBytes: productEnrichment.diagnostics.imageFinalBytes,
-    imageMissing: productEnrichment.diagnostics.imageMissing,
-    imageCandidatesConsidered:
-      productEnrichment.diagnostics.imageCandidatesConsidered,
-    imageAccepted: productEnrichment.diagnostics.imageAccepted,
-    imageRejectedReason: productEnrichment.diagnostics.imageRejectedReason,
-    searchProviderConfigured:
-      productEnrichment.diagnostics.searchProviderConfigured ?? false,
-    descriptionGenerated: productEnrichment.diagnostics.descriptionGenerated,
-    descriptionSource: productEnrichment.diagnostics.descriptionSource,
+    newModels: proposalRows.filter((row) => !row.existingAssetModelId).length,
+    descriptionGenerated: descriptionSource.GENERATED,
+    descriptionSource,
   };
   Logger.info({
     event: "ioio_staff_import_diagnostics",
     format: getStaffImportFormat(file.name),
     ...diagnostics,
   });
-  if (
-    proposalRows.some(
-      (row) => row.productImageProposal?.status === "IMAGE_FOUND"
-    )
-  ) {
-    await pruneImportProductImages(organizationId, userId).catch(() => {});
-    for (const row of proposalRows) {
-      const image = row.productImageProposal;
-      if (image?.status !== "IMAGE_FOUND") continue;
-      try {
-        row.productImageProposal = await persistImportProductImage({
-          image,
-          operationId,
-          organizationId,
-          userId,
-        });
-        if (row.productImageProposal.attempt)
-          row.productImageProposal.attempt.proposalImageStored = true;
-      } catch {
-        row.productImageProposal = {
-          status: "IMAGE_FETCH_FAILED",
-          failureReason: "PROPOSAL_IMAGE_PERSIST_FAILED",
-          attempt: image.attempt
-            ? {
-                ...image.attempt,
-                proposalImageStored: false,
-                failureReason: "PROPOSAL_IMAGE_PERSIST_FAILED",
-              }
-            : undefined,
-        };
-      }
-    }
-  }
-  diagnostics.imageAccepted = proposalRows.filter(
-    (row) => row.productImageProposal?.status === "IMAGE_FOUND"
-  ).length;
   const proposalContent: Omit<StaffImportProposal, "proposalHash"> = {
     version: 1,
     operationId,
@@ -5884,56 +5744,33 @@ async function prepareStaffInventoryImportWithinPhase({
   const nextIdempotencyKey = existingOperation
     ? `${idempotencyKey}:${randomUUID()}`
     : idempotencyKey;
-  try {
-    await db.ioioWriteOperation.create({
-      data: {
-        id: operationId,
-        operationType: STAFF_IMPORT_OPERATION,
-        source: "IOIO_STAFF_ASSISTANT",
-        status: "PREPARED",
-        idempotencyKey: nextIdempotencyKey,
-        userId,
-        organizationId,
-        reportType: STAFF_IMPORT_OPERATION,
-        fileSha256: proposal.source.sha256,
-        description: JSON.stringify({
-          kind: "STAFF_INVENTORY_IMPORT",
-          proposal,
-        }),
-      },
-    });
-    setImportPersistenceDiagnostics({
-      draftRowsPersisted: proposal.rows.length,
-      finalOperationState: "PREPARED",
-    });
-  } catch (cause) {
-    Logger.info({
-      event: "ioio_staff_import_image_attempt",
-      operationId,
-      failureReason: "PROPOSAL_IMAGE_PERSIST_FAILED",
-      proposalImageStored: false,
-      imageCount: proposal.rows.filter(
-        (row) => row.productImageProposal?.imageId
-      ).length,
-    });
-    throw cause;
-  }
+  await db.ioioWriteOperation.create({
+    data: {
+      id: operationId,
+      operationType: STAFF_IMPORT_OPERATION,
+      source: "IOIO_STAFF_ASSISTANT",
+      status: "PREPARED",
+      idempotencyKey: nextIdempotencyKey,
+      userId,
+      organizationId,
+      reportType: STAFF_IMPORT_OPERATION,
+      fileSha256: proposal.source.sha256,
+      description: JSON.stringify({
+        kind: "STAFF_INVENTORY_IMPORT",
+        proposal,
+      }),
+    },
+  });
+  setImportPersistenceDiagnostics({
+    draftRowsPersisted: proposal.rows.length,
+    finalOperationState: "PREPARED",
+  });
   const persistedLedger = await ensureProposalLedger(proposal);
   Logger.info({
     event: "ioio_import_persistence",
     ...getImportPersistenceDiagnostics(),
     ledgerRowsPersisted: persistedLedger.length,
   });
-  for (const row of proposal.rows)
-    Logger.info({
-      event: "ioio_staff_import_image_attempt",
-      operationId,
-      rowNumber: row.rowNumber,
-      ...row.productImageProposal?.attempt,
-      status: row.productImageProposal?.status,
-      failureReason: row.productImageProposal?.failureReason,
-      proposalImageStored: Boolean(row.productImageProposal?.imageId),
-    });
   Logger.info({
     event: "ioio_staff_import_prepared",
     operationId,
@@ -6056,7 +5893,7 @@ export async function getStaffInventoryImportProposal({
   });
   if (
     !operation ||
-    !["PREPARED", "SUCCEEDED", "PARTIAL"].includes(operation.status)
+    !["PREPARED", "SUCCEEDED", "PARTIAL", "REVERTED"].includes(operation.status)
   ) {
     throw staffImportUnavailableError();
   }
@@ -6190,6 +6027,10 @@ export async function getStaffInventoryImportProposal({
       (rowNumber) => !appliedRows.has(rowNumber)
     ),
     revertibleRowNumbers: [],
+    reversal:
+      operation.status === "REVERTED"
+        ? importReversal.parse(JSON.parse(operation.description).reversal)
+        : null,
     reviewClosed:
       getPendingImportRowNumbers(proposal, ledgerItems).length === 0,
   };
@@ -6257,7 +6098,7 @@ export async function getStaffInventoryImportDrafts({
       organizationId,
       userId,
       operationType: STAFF_IMPORT_OPERATION,
-      status: { in: ["PREPARED", "SUCCEEDED", "PARTIAL"] },
+      status: { in: ["PREPARED", "SUCCEEDED", "PARTIAL", "REVERTED"] },
       OR: [
         {
           createdAt: {
@@ -6883,54 +6724,6 @@ function readReviewDecisions(
         "AssetModel descriptions must be 600 characters or less."
       );
     }
-    const acceptSuggestedImage = decision.acceptSuggestedImage;
-    if (
-      acceptSuggestedImage !== undefined &&
-      typeof acceptSuggestedImage !== "boolean"
-    ) {
-      throw importError("Suggested image approval must be explicit.");
-    }
-    let manualImage: ImportProductImageProposal | null | undefined;
-    if (decision.manualImage === null) {
-      manualImage = null;
-    } else if (decision.manualImage !== undefined) {
-      if (
-        !decision.manualImage ||
-        typeof decision.manualImage !== "object" ||
-        Array.isArray(decision.manualImage)
-      ) {
-        throw importError("The uploaded product image is invalid.");
-      }
-      const image = decision.manualImage as Record<string, unknown>;
-      const dataBase64 = image.dataBase64;
-      if (
-        image.status !== "IMAGE_FOUND" ||
-        image.mimeType !== "image/webp" ||
-        image.source !== "MANUAL_UPLOAD" ||
-        typeof dataBase64 !== "string" ||
-        dataBase64.length > 90_000 ||
-        !/^[A-Za-z0-9+/]+={0,2}$/.test(dataBase64)
-      ) {
-        throw importError("The uploaded product image is invalid.");
-      }
-      const imageBytes = Buffer.from(dataBase64, "base64");
-      if (
-        imageBytes.length === 0 ||
-        imageBytes.length > 64 * 1024 ||
-        imageBytes.toString("base64") !== dataBase64 ||
-        detectImageFormat(imageBytes) !== "image/webp"
-      ) {
-        throw importError("The uploaded product image is invalid.");
-      }
-      manualImage = {
-        status: "IMAGE_FOUND",
-        mimeType: "image/webp",
-        dataBase64,
-        sourceName: "Manual upload",
-        source: "MANUAL_UPLOAD",
-        autoAccepted: true,
-      };
-    }
     return {
       rowNumber,
       decision: action === "APPROVE" || action === "IGNORE" ? action : null,
@@ -6951,8 +6744,6 @@ function readReviewDecisions(
       ...(unitOfMeasure !== undefined ? { unitOfMeasure } : {}),
       ...(consumptionType !== undefined ? { consumptionType } : {}),
       ...(assetModelDescription !== undefined ? { assetModelDescription } : {}),
-      ...(acceptSuggestedImage !== undefined ? { acceptSuggestedImage } : {}),
-      ...(manualImage !== undefined ? { manualImage } : {}),
     };
   });
 }
@@ -6961,71 +6752,6 @@ function readLegacyPdfDecisions(value: string | null | undefined) {
   if (!value) return [];
   const parsed = readReviewDecisions(value.replace(/"KEEP"/g, '"APPROVE"'));
   return parsed;
-}
-
-async function makeSuggestedImageRequest(
-  row: StaffImportProposalRow,
-  organizationId: string,
-  field = "image"
-) {
-  const proposal = row.productImageProposal;
-  if (
-    !row.acceptSuggestedImage ||
-    proposal?.status !== "IMAGE_FOUND" ||
-    proposal.mimeType !== "image/webp"
-  )
-    return null;
-  let imageBytes: Buffer;
-  try {
-    if (proposal.imageId)
-      imageBytes = await readImportProductImage(
-        proposal.imageId,
-        organizationId
-      );
-    else {
-      if (
-        !proposal.dataBase64 ||
-        proposal.dataBase64.length > 180_000 ||
-        !/^[A-Za-z0-9+/]+={0,2}$/.test(proposal.dataBase64)
-      )
-        return null;
-      imageBytes = Buffer.from(proposal.dataBase64, "base64");
-      if (imageBytes.toString("base64") !== proposal.dataBase64) return null;
-    }
-  } catch {
-    return null;
-  }
-  if (
-    !imageBytes.length ||
-    imageBytes.length > 128 * 1024 ||
-    detectImageFormat(imageBytes) !== "image/webp"
-  )
-    return null;
-  let safeImageBytes = imageBytes;
-  if (proposal.source === "MANUAL_UPLOAD") {
-    let normalizedImage: ImportProductImageProposal;
-    try {
-      normalizedImage = await processStaffImportImageUpload(
-        imageBytes,
-        "image/webp"
-      );
-    } catch {
-      return null;
-    }
-    if (!normalizedImage.dataBase64) return null;
-    safeImageBytes = Buffer.from(normalizedImage.dataBase64, "base64");
-  }
-  const formData = new FormData();
-  formData.append(
-    field,
-    new File([new Uint8Array(safeImageBytes)], "product-image.webp", {
-      type: "image/webp",
-    })
-  );
-  return new Request("http://shelf.local/import-product-image", {
-    method: "POST",
-    body: formData,
-  });
 }
 
 async function applyImportAssetModelEnrichment({
@@ -7066,105 +6792,6 @@ async function applyImportAssetModelEnrichment({
         errorType: cause instanceof Error ? cause.name : "unknown",
       });
     }
-  }
-
-  if (!row.acceptSuggestedImage) return;
-  const request = await makeSuggestedImageRequest(row, organizationId);
-  if (!request) {
-    Logger.info({
-      event: "ioio_staff_import_image_save_failed",
-      rowNumber: row.rowNumber,
-      status: "IMAGE_INVALID_TYPE",
-      failureReason: "APPLY_IMAGE_UPLOAD_FAILED",
-      applyImageUploaded: false,
-      applyImageAttached: false,
-    });
-    return;
-  }
-  try {
-    const uploaded = await updateAssetModelImage({
-      request,
-      assetModelId,
-      organizationId,
-      onlyIfMissing: true,
-      maxProcessedBytes: 2 * 1024 * 1024,
-    });
-    Logger.info({
-      event: "ioio_staff_import_image_apply",
-      rowNumber: row.rowNumber,
-      assetModelId,
-      applyImageUploaded: Boolean(uploaded),
-      applyImageAttached: Boolean(uploaded),
-      status: uploaded ? "ATTACHED" : "EXISTING_IMAGE_PRESERVED",
-    });
-  } catch (cause) {
-    Logger.info({
-      event: "ioio_staff_import_image_save_failed",
-      rowNumber: row.rowNumber,
-      status: "IMAGE_FETCH_FAILED",
-      failureReason: "APPLY_IMAGE_UPLOAD_FAILED",
-      applyImageUploaded: false,
-      applyImageAttached: false,
-      errorType: cause instanceof Error ? cause.name : "unknown",
-    });
-  }
-}
-
-async function applyImportQuantityTrackedAssetImage({
-  assetId,
-  userId,
-  organizationId,
-  row,
-}: {
-  assetId: string;
-  userId: string;
-  organizationId: string;
-  row: StaffImportProposalRow;
-}) {
-  if (!row.acceptSuggestedImage) return;
-  const request = await makeSuggestedImageRequest(
-    row,
-    organizationId,
-    "mainImage"
-  );
-  if (!request) {
-    Logger.info({
-      event: "ioio_staff_import_image_save_failed",
-      rowNumber: row.rowNumber,
-      status: "IMAGE_INVALID_TYPE",
-      failureReason: "APPLY_IMAGE_UPLOAD_FAILED",
-      applyImageUploaded: false,
-      applyImageAttached: false,
-    });
-    return;
-  }
-  try {
-    const attached = await updateAssetMainImage({
-      request,
-      assetId,
-      userId,
-      organizationId,
-      isNewAsset: true,
-      maxProcessedBytes: 2 * 1024 * 1024,
-    });
-    Logger.info({
-      event: "ioio_staff_import_image_apply",
-      rowNumber: row.rowNumber,
-      assetId,
-      applyImageUploaded: attached === true,
-      applyImageAttached: attached === true,
-      failureReason: attached ? undefined : "APPLY_IMAGE_UPLOAD_FAILED",
-    });
-  } catch (cause) {
-    Logger.info({
-      event: "ioio_staff_import_image_save_failed",
-      rowNumber: row.rowNumber,
-      status: "IMAGE_FETCH_FAILED",
-      failureReason: "APPLY_IMAGE_UPLOAD_FAILED",
-      applyImageUploaded: false,
-      applyImageAttached: false,
-      errorType: cause instanceof Error ? cause.name : "unknown",
-    });
   }
 }
 
@@ -7554,7 +7181,6 @@ async function reconcileStaleImportItem({
       return reconcileStaleImportLedgerItem({
         ...scope,
         status: "DONE",
-        targetAssetId: record.assetId,
         writtenState: { outcome: "reused", assetId: record.assetId },
       });
     }
@@ -7721,7 +7347,6 @@ async function reconcileStaleImportItem({
     return reconcileStaleImportLedgerItem({
       ...scope,
       status: "DONE",
-      targetAssetId: snapshot.assetId,
       writtenState: {
         outcome: "updated",
         assetId: snapshot.assetId,
@@ -8592,15 +8217,6 @@ async function applyStaffInventoryImportWithinPhase({
         };
       }
       if (
-        decision.acceptSuggestedImage &&
-        row.productImageProposal?.status !== "IMAGE_FOUND" &&
-        decision.manualImage?.status !== "IMAGE_FOUND"
-      ) {
-        throw importError(
-          "A product image can be accepted only from this proposal's validated suggestion."
-        );
-      }
-      if (
         decision.assetId &&
         decision.assetId !== row.assetId &&
         !(row.matchCandidates ?? []).some(
@@ -8918,11 +8534,6 @@ async function applyStaffInventoryImportWithinPhase({
           resolvedDecision.assetModelDescription !== undefined
             ? resolvedDecision.assetModelDescription
             : row.assetModelDescription ?? null,
-        productImageProposal:
-          resolvedDecision.manualImage?.status === "IMAGE_FOUND"
-            ? resolvedDecision.manualImage
-            : row.productImageProposal,
-        acceptSuggestedImage: resolvedDecision.acceptSuggestedImage === true,
         expectedAssetState,
         categoryLabel: selectedCategoryLabel,
         reviewConflictReason,
@@ -9563,7 +9174,6 @@ async function applyStaffInventoryImportWithinPhase({
         operationId,
         organizationId,
         itemId,
-        targetAssetId: row.assetId,
         writtenState: row.assetId
           ? { outcome: "reused", assetId: row.assetId }
           : { outcome: "no_change" },
@@ -10102,7 +9712,7 @@ async function applyStaffInventoryImportWithinPhase({
 
               try {
                 writeStarted = true;
-                await createImportAsset({
+                const created = await createImportAsset({
                   importSessionId: operationId,
                   importCandidateId: `row-${row.rowNumber}`,
                   title: unitPlan.units[unitIndex].title,
@@ -10128,6 +9738,7 @@ async function applyStaffInventoryImportWithinPhase({
                     outcome: "created",
                     assetId: unitItem.targetAssetId,
                     qrId: unitItem.qrId,
+                    undo: importUndoAssetEvidence(created, null),
                   },
                 });
                 if (!markedDone) return { status: "IN_PROGRESS", operationId };
@@ -10302,20 +9913,16 @@ async function applyStaffInventoryImportWithinPhase({
           unitOfMeasure:
             type === "QUANTITY_TRACKED" ? row.unitOfMeasure ?? "pcs" : null,
         });
-        if (type === "QUANTITY_TRACKED" && row.acceptSuggestedImage) {
-          await applyImportQuantityTrackedAssetImage({
-            assetId: asset.id,
-            userId,
-            organizationId,
-            row,
-          });
-        }
         const markedDone = await markReviewedItemDone({
           operationId,
           organizationId,
           itemId,
           targetAssetId: asset.id,
-          writtenState: { outcome: "created", assetId: asset.id },
+          writtenState: {
+            outcome: "created",
+            assetId: asset.id,
+            undo: importUndoAssetEvidence(asset, null),
+          },
         });
         if (!markedDone) {
           await markImportLedgerItemConflict({
@@ -10345,6 +9952,7 @@ async function applyStaffInventoryImportWithinPhase({
           title: true,
           type: true,
           quantity: true,
+          updatedAt: true,
           categoryId: true,
           assetModelId: true,
           assetLocations: {
@@ -10421,6 +10029,7 @@ async function applyStaffInventoryImportWithinPhase({
           .filter((assetLocation) => assetLocation.assetKitId === null)
           .map(({ locationId, quantity }) => ({ locationId, quantity })),
       };
+      let updated: Awaited<ReturnType<typeof updateImportAsset>>;
       if (action === "INCREASE_QUANTITY") {
         if (
           asset.type !== AssetType.QUANTITY_TRACKED ||
@@ -10457,13 +10066,14 @@ async function applyStaffInventoryImportWithinPhase({
           return { status: "IN_PROGRESS", operationId };
         }
         writeStarted = true;
-        await updateImportAsset({
+        updated = await updateImportAsset({
           importSessionId: operationId,
           importCandidateId: `row-${row.rowNumber}`,
           id: asset.id,
           userId,
           organizationId,
           request,
+          ...(asset.updatedAt ? { expectedUpdatedAt: asset.updatedAt } : {}),
           quantity: targetQuantity,
         });
       } else if (action === "UPDATE_QUANTITY") {
@@ -10493,13 +10103,14 @@ async function applyStaffInventoryImportWithinPhase({
           return { status: "IN_PROGRESS", operationId };
         }
         writeStarted = true;
-        await updateImportAsset({
+        updated = await updateImportAsset({
           importSessionId: operationId,
           importCandidateId: `row-${row.rowNumber}`,
           id: asset.id,
           userId,
           organizationId,
           request,
+          ...(asset.updatedAt ? { expectedUpdatedAt: asset.updatedAt } : {}),
           quantity: row.quantity,
         });
       } else if (action === "UPDATE_CATEGORY") {
@@ -10548,13 +10159,14 @@ async function applyStaffInventoryImportWithinPhase({
           return { status: "IN_PROGRESS", operationId };
         }
         writeStarted = true;
-        await updateImportAsset({
+        updated = await updateImportAsset({
           importSessionId: operationId,
           importCandidateId: `row-${row.rowNumber}`,
           id: asset.id,
           userId,
           organizationId,
           request,
+          ...(asset.updatedAt ? { expectedUpdatedAt: asset.updatedAt } : {}),
           categoryId: category.id,
         });
       } else {
@@ -10614,13 +10226,14 @@ async function applyStaffInventoryImportWithinPhase({
           return { status: "IN_PROGRESS", operationId };
         }
         writeStarted = true;
-        await updateImportAsset({
+        updated = await updateImportAsset({
           importSessionId: operationId,
           importCandidateId: `row-${row.rowNumber}`,
           id: asset.id,
           userId,
           organizationId,
           request,
+          ...(asset.updatedAt ? { expectedUpdatedAt: asset.updatedAt } : {}),
           newLocationId: row.locationId,
           currentLocationId: asset.assetLocations[0]?.locationId ?? null,
         });
@@ -10630,11 +10243,13 @@ async function applyStaffInventoryImportWithinPhase({
         operationId,
         organizationId,
         itemId,
-        targetAssetId: asset.id,
         writtenState: {
           outcome: "updated",
           assetId: asset.id,
           action,
+          undo: updated
+            ? importUndoAssetEvidence(updated, asset.updatedAt)
+            : undefined,
         },
       });
       if (!markedDone) {
@@ -10676,7 +10291,6 @@ async function applyStaffInventoryImportWithinPhase({
             operationId,
             organizationId,
             itemId,
-            targetAssetId: recoverySnapshot.assetId,
             writtenState: {
               outcome: "updated",
               assetId: recoverySnapshot.assetId,

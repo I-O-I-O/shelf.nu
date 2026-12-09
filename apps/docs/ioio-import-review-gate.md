@@ -34,7 +34,7 @@ reviews and overrides an allowed same-file reimport. Upload never overrides it.
 
 Draft edits/autosave can change proposal metadata and decisions only. No canonical
 quantity, category, location, model or asset write happens before Apply. Review
-keeps the existing product, quantity, category, location and image controls;
+keeps the product, quantity, category and location controls;
 borrowability is not introduced by this fix. Unapproved rows stay pending after
 partial Apply. Analysis failure cannot create inventory. No special one-row
 shortcut exists. A stale completion message is hidden while a new upload runs.
@@ -102,6 +102,28 @@ Structured diagnostics include operation ID, analysis candidates, persisted
 draft/ledger rows, attempted/committed canonical writes, history rows and final
 state. No credentials are logged. Completed history is no longer hidden by the
 24-hour draft expiry filter; expired reviews remain read-only.
+
+## Undo a completed import
+
+The Implemented section and saved-import list expose **Undo import**. The
+confirmation shows the equipment to remove and the quantities or categories
+to restore. The server locks the import and affected stock, rebuilds the plan in one transaction, and
+rejects it if inventory or dependencies changed. An unresolved row blocks the
+entire reversal.
+
+New ledger writes record the actual post-write asset revision and placements.
+Quantity and category changes also keep their original values. Older or
+interrupted writes without enough evidence remain in history and show a
+conflict. Undo preserves existing images and placements, leaves categories,
+locations, and shared product models intact, and blocks removal of equipment
+that has borrowing history or other dependent records.
+
+The original import and item ledger remain in history as **Reverted**, with
+the responsible staff member and timestamp. The original deduplication hash
+is retained in the audit record, while the reverted operation releases its
+active claim so a corrected review of the same PDF can proceed. New stock
+updates identify their asset in the ledger's written state, leaving the unique
+target field reserved for newly created equipment.
 
 A read-only audit of the loopback local database found 30 import operations and
 zero matching IOIO_Lab_B477_Section_A_Blue_Organisers_Claude_Import.pdf. Therefore

@@ -1,0 +1,219 @@
+{
+  "schemaVersion": 1,
+  "provenance": {
+    "source": "User-pasted Linux Claude Code WebSearch + WebFetch test response",
+    "originalFilename": "image-discovery-fetch-test.txt",
+    "recordType": "normalized_replay_fixture_not_raw_tool_transcript",
+    "notes": "All URLs and claims are transcribed from the supplied Claude response; no live fetch or image validation performed. No credentials or account metadata included. Relative image path preserved without constructing a URL."
+  },
+  "summary": {
+    "products": 6,
+    "productsWithReportedImageUrls": 6,
+    "independentlyVerifiedDownloads": 0,
+    "independentlyVerifiedVisualMatches": 0,
+    "confirmedReuseRights": 0,
+    "knownStandardVariantMismatch": 1
+  },
+  "records": [
+    {
+      "id": "arduino-uno-r4-wifi",
+      "requestedProduct": "Arduino Uno R4 WiFi",
+      "reportedProduct": "Arduino UNO R4 WiFi",
+      "mpn": "ABX00087",
+      "productPageUrl": "https://core-electronics.com.au/arduino-uno-r4-wifi.html",
+      "identityEvidence": "Page title Arduino UNO R4 WiFi, SKU ABX00087; Arduino documentation confirms RA4M1 plus ESP32-S3.",
+      "variantStatus": "reported_match_unverified",
+      "imageCandidates": [
+        {
+          "url": "https://core-electronics.com.au/media/catalog/product/cache/6360e336b2a70951114dbd37294096ee/A/B/ABX00087-8.jpg",
+          "evidence": "Retailer gallery image reported by Claude.",
+          "downloadVerified": false,
+          "visualMatchVerified": false,
+          "reuseRights": "unknown"
+        },
+        {
+          "url": "https://www.sparkfun.com/media/catalog/product/2/2/22632-_02.jpg?optimize=low&bg-color=255,255,255&fit=bounds&height=700&width=700&canvas=700:700",
+          "evidence": "Alternative SparkFun DEV-22632; reported as same board.",
+          "downloadVerified": false,
+          "visualMatchVerified": false,
+          "reuseRights": "unknown",
+          "productPageUrl": "https://www.sparkfun.com/products/22632"
+        }
+      ],
+      "otherEvidence": [
+        {
+          "productPageUrl": "https://docs.arduino.cc/hardware/uno-r4-wifi",
+          "relativeImagePath": "/static/16cbbb52c1bd49edecf62ab3fe8d1d2e/image.svg",
+          "note": "Relative path only; not resolved by Claude."
+        }
+      ],
+      "reportedFailures": [
+        {
+          "url": "https://store.arduino.cc/products/uno-r4-wifi",
+          "httpStatus": 429,
+          "attempts": 2,
+          "retryAfterSeconds": 60
+        }
+      ],
+      "reuseRights": "unknown",
+      "expectedReplayOutcome": "candidate_only_requires_independent_validation",
+      "automaticAcceptanceExpected": false,
+      "productPageEvidence": "reported_by_claude_webfetch_not_independently_verified"
+    },
+    {
+      "id": "raspberry-pi-5",
+      "requestedProduct": "Raspberry Pi 5",
+      "reportedProduct": "Raspberry Pi 5",
+      "productPageUrl": "https://www.raspberrypi.com/products/raspberry-pi-5/",
+      "identityEvidence": "Page title Buy a Raspberry Pi 5; heading Raspberry Pi 5.",
+      "variantStatus": "reported_match_unverified",
+      "imageCandidates": [
+        {
+          "url": "https://assets.raspberrypi.com/static/c671804c05a51efc4e3c2a1bdcbafbcf/e58b5/raspberry-pi-5.png",
+          "evidence": "No alt text; inferred product photograph.",
+          "downloadVerified": false,
+          "visualMatchVerified": false,
+          "reuseRights": "unknown"
+        },
+        {
+          "url": "https://assets.raspberrypi.com/static/8f6eca535dbb23a21eb41a748050e3a0/b0461/16gb.png",
+          "evidence": "16GB variant; less specific match to requested product.",
+          "downloadVerified": false,
+          "visualMatchVerified": false,
+          "reuseRights": "unknown",
+          "variantCaveat": "16GB variant"
+        }
+      ],
+      "reuseRights": "unknown",
+      "expectedReplayOutcome": "candidate_only_requires_independent_validation",
+      "automaticAcceptanceExpected": false,
+      "productPageEvidence": "reported_by_claude_webfetch_not_independently_verified"
+    },
+    {
+      "id": "seeed-xiao-esp32-s3-sense",
+      "requestedProduct": "Seeed Studio XIAO ESP32-S3 Sense",
+      "reportedProduct": "Seeed Studio XIAO ESP32-S3 Sense (Pre-Soldered)",
+      "productPageUrl": "https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32S3-Sense-Pre-Soldered-p-6335.html",
+      "reportedSku": "102010635",
+      "standardVariantSku": "113991115",
+      "identityEvidence": "Fetched page names pre-soldered version, SKU 102010635; standard listing not fetched.",
+      "variantStatus": "mismatch_for_standard_variant",
+      "imageCandidates": [
+        {
+          "url": "https://media-cdn.seeedstudio.com/cdn-cgi/image/format=auto%2Cwidth=3840%2Cquality=85/media/catalog/product/1/-/1-102010635-seeed-studio-xiao-esp32s3-sense-_pre-soldered_.jpg",
+          "evidence": "Pre-soldered product listing.",
+          "downloadVerified": false,
+          "visualMatchVerified": false,
+          "reuseRights": "unknown",
+          "variantCaveat": "Reject for standard unsoldered SKU 113991115"
+        }
+      ],
+      "reuseRights": "unknown",
+      "expectedReplayOutcome": "candidate_only_requires_independent_validation",
+      "automaticAcceptanceExpected": false,
+      "productPageEvidence": "reported_by_claude_webfetch_not_independently_verified"
+    },
+    {
+      "id": "fluke-87v",
+      "requestedProduct": "Fluke 87V",
+      "reportedProduct": "Fluke 87V",
+      "productPageUrl": "https://www.fluke.com/en-us/product/electrical-testing/digital-multimeters/fluke-87v",
+      "reportedPartNumber": "2074974",
+      "reportedUpc": "0 95969 24524 1",
+      "identityEvidence": "Page reports Model#: Fluke 87V, Part# 2074974, UPC 0 95969 24524 1.",
+      "variantStatus": "reported_match_unverified",
+      "imageCandidates": [
+        {
+          "url": "https://media.fluke.com/2725d18d-633b-40b2-b09b-b108002e4d59_product_slideshow_main.jpg",
+          "evidence": "Main slideshow.",
+          "downloadVerified": false,
+          "visualMatchVerified": false,
+          "reuseRights": "unknown"
+        },
+        {
+          "url": "https://media.fluke.com/2725d18d-633b-40b2-b09b-b108002e4d59_original__size.jpg",
+          "evidence": "Other reported 87V image.",
+          "downloadVerified": false,
+          "visualMatchVerified": false,
+          "reuseRights": "unknown"
+        },
+        {
+          "url": "https://media.fluke.com/18cc6a7c-53f6-474f-8040-b108002e4dde_original%20file.png",
+          "evidence": "Named Fluke 87V Industrial Multimeter on page.",
+          "downloadVerified": false,
+          "visualMatchVerified": false,
+          "reuseRights": "unknown"
+        }
+      ],
+      "reuseRights": "unknown",
+      "expectedReplayOutcome": "candidate_only_requires_independent_validation",
+      "automaticAcceptanceExpected": false,
+      "productPageEvidence": "reported_by_claude_webfetch_not_independently_verified"
+    },
+    {
+      "id": "rigol-ds1054z",
+      "requestedProduct": "Rigol DS1054Z",
+      "reportedProduct": "Rigol DS-1054Z Oscilloscope",
+      "productPageUrl": "https://core-electronics.com.au/rigol-ds-1054z-oscilloscope.html",
+      "reportedSku": "DS1054Z",
+      "identityEvidence": "Retailer page title Rigol DS-1054Z Oscilloscope, SKU DS1054Z.",
+      "variantStatus": "reported_match_unverified",
+      "imageCandidates": [
+        {
+          "url": "https://core-electronics.com.au/media/catalog/product/cache/207e23213cf636ccdef205098cf3c8a3/r/i/rigol-ds-1054z-oscilloscope.jpg",
+          "evidence": "Reported alt text Rigol DS-1054Z Oscilloscope.",
+          "downloadVerified": false,
+          "visualMatchVerified": false,
+          "reuseRights": "unknown"
+        }
+      ],
+      "notes": [
+        "Retailer image; official Rigol photo page not found."
+      ],
+      "reuseRights": "unknown",
+      "expectedReplayOutcome": "candidate_only_requires_independent_validation",
+      "automaticAcceptanceExpected": false,
+      "productPageEvidence": "reported_by_claude_webfetch_not_independently_verified"
+    },
+    {
+      "id": "bosch-gsr-12v-15",
+      "requestedProduct": "Bosch GSR 12V-15",
+      "reportedProduct": "PRO GSR 12V-15 Cordless Drill/Driver",
+      "productPageUrl": "https://www.bosch-professional.com/gb/en/products/gsr-12v-15-0601868101",
+      "reportedOrderNumber": "0 601 868 101",
+      "identityEvidence": "GB page names PRO GSR 12V-15; order number 0 601 868 101. FC variant excluded.",
+      "variantStatus": "reported_match_unverified",
+      "imageCandidates": [
+        {
+          "url": "https://www.bosch-professional.com/gb/en/ocsmedia/286358-54/scope-of-supply-image/1434x828/cordless-drill-driver-pro-gsr-12v-15-0601868101.png",
+          "evidence": "Scope-of-supply image; may show bundle.",
+          "downloadVerified": false,
+          "visualMatchVerified": false,
+          "reuseRights": "unknown",
+          "reportedDimensions": [
+            1434,
+            828
+          ]
+        },
+        {
+          "url": "https://www.bosch-professional.com/gb/en/ocsmedia/286358-54/application-image/166x164/cordless-drill-driver-pro-gsr-12v-15-0601868101.png",
+          "evidence": "Small product thumbnail.",
+          "downloadVerified": false,
+          "visualMatchVerified": false,
+          "reuseRights": "unknown",
+          "reportedDimensions": [
+            166,
+            164
+          ]
+        }
+      ],
+      "notes": [
+        "530x530 accessory images excluded by Claude."
+      ],
+      "reuseRights": "unknown",
+      "expectedReplayOutcome": "candidate_only_requires_independent_validation",
+      "automaticAcceptanceExpected": false,
+      "productPageEvidence": "reported_by_claude_webfetch_not_independently_verified"
+    }
+  ]
+}

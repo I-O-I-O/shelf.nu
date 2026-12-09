@@ -193,15 +193,9 @@ describe("Manage Handbook", () => {
       expect(
         rows.map((row) => row.textContent?.match(/^\s*(\d+)\./)?.[1])
       ).toEqual(["1", "2", "3", "4", "5"]);
+      expect(rows[1].textContent).toContain("Materials");
+      expect(rows[2].textContent).toContain("How to change filament");
     });
-    const reorderedCategory = screen
-      .getByRole("button", { name: "Collapse 3D Printing" })
-      .closest("section")!;
-    const reorderedTitles = within(within(reorderedCategory).getByRole("list"))
-      .getAllByRole("listitem")
-      .map((row) => row.textContent);
-    expect(reorderedTitles[1]).toContain("Materials");
-    expect(reorderedTitles[2]).toContain("How to change filament");
 
     await router.navigate(router.state.location.pathname);
     await waitFor(() =>
