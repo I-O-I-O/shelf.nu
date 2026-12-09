@@ -1,7 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useFetchers, useNavigation, useRevalidator } from "react-router";
+import { useEffect, useId, useReducer, useRef, useState } from "react";
+import {
+  Link,
+  useFetcher,
+  useFetchers,
+  useNavigation,
+  useRevalidator,
+} from "react-router";
 import { Dialog, DialogPortal } from "~/components/layout/dialog";
 import { Button } from "~/components/shared/button";
+import { useInterval } from "~/hooks/use-interval";
 import type { ImageActivity } from "~/modules/ioio-staff/bulk-image-progress.server";
 import type { readBulkImageStatus } from "~/modules/ioio-staff/bulk-image-queue.server";
 
@@ -27,12 +34,53 @@ async function readStatus(response: Response): Promise<Status> {
   return result.status;
 }
 
+type DiscoveryIntent = "start" | "cancel";
+type DiscoveryState = {
+  status?: Status;
+  pending?: DiscoveryIntent;
+  error?: string;
+};
+type DiscoveryEvent =
+  | { type: "poll"; result: StatusResponse | undefined }
+  | { type: "submit"; intent: DiscoveryIntent }
+  | { type: "success"; status: Status }
+  | { type: "failure"; error: string };
+
+function updateDiscovery(
+  state: DiscoveryState,
+  event: DiscoveryEvent
+): DiscoveryState {
+  switch (event.type) {
+    case "poll":
+      if (state.pending || !event.result) return state;
+      return event.result.status
+        ? { status: event.result.status }
+        : { ...state, error: "Could not check discovery progress. Retrying…" };
+    case "submit":
+      return { status: state.status, pending: event.intent };
+    case "success":
+      return { status: event.status };
+    case "failure":
+      return { status: state.status, error: event.error };
+  }
+}
+
 export function FindMissingImages() {
-  const [open, setOpen] = useState(false);
-  const [showMissing, setShowMissing] = useState(false);
-  const [pending, setPending] = useState<"start" | "cancel" | null>(null);
-  const [error, setError] = useState<string>();
-  const [status, setStatus] = useState<Status>();
+  const [view, setView] = useState<"summary" | "details" | "missing">(
+    "summary"
+  );
+  const open = view !== "summary";
+  const showMissing = view === "missing";
+  const [{ status, pending, error }, dispatch] = useReducer(
+    updateDiscovery,
+    {}
+  );
+  const pollKey = `bulk-image-progress-${useId()}`;
+  const {
+    data: polledStatus,
+    load,
+    state: pollState,
+  } = useFetcher<StatusResponse>({ key: pollKey });
   const lastRefreshed = useRef<string | undefined>(undefined);
   const firstStatus = useRef(true);
   const { revalidate, state: revalidation } = useRevalidator();
@@ -41,41 +89,28 @@ export function FindMissingImages() {
   const inventoryIdle =
     navigation.state === "idle" &&
     revalidation === "idle" &&
-    fetchers.every((fetcher) => fetcher.state === "idle");
+    fetchers.every(
+      (fetcher) => fetcher.key === pollKey || fetcher.state === "idle"
+    );
   const active = status?.run?.status === "RUNNING";
   const runId = status?.run?.id;
   const savedImages = status?.savedImages ?? 0;
-  const url =
-    STATUS_PATH + (!open ? "?summary" : showMissing ? "?missing" : "");
+  const url = STATUS_PATH + (view === "details" ? "" : `?${view}`);
 
   useEffect(() => {
-    if (pending) return;
-    const controller = new AbortController();
-    let timer: number | undefined;
-    async function poll() {
-      try {
-        const result = await readStatus(
-          await fetch(url, { signal: controller.signal })
-        );
-        if (controller.signal.aborted) return;
-        setStatus(result);
-        setError(undefined);
-      } catch {
-        if (controller.signal.aborted) return;
-        setError("Could not check discovery progress. Retrying…");
-      }
-      if (!controller.signal.aborted)
-        timer = window.setTimeout(
-          () => void poll(),
-          active || open ? 4_000 : 16_000
-        );
-    }
-    void poll();
-    return () => {
-      controller.abort();
-      window.clearTimeout(timer);
-    };
-  }, [active, open, pending, url]);
+    if (!pending) void load(url);
+  }, [load, pending, url]);
+
+  useInterval(
+    () => {
+      if (pollState === "idle" && !pending) void load(url);
+    },
+    active || open ? 4 : 16
+  );
+
+  useEffect(() => {
+    dispatch({ type: "poll", result: polledStatus });
+  }, [polledStatus]);
 
   useEffect(() => {
     if (!status || !runId) return;
@@ -92,37 +127,34 @@ export function FindMissingImages() {
   }, [active, inventoryIdle, revalidate, runId, savedImages, status]);
 
   function openDialog() {
-    setShowMissing(false);
-    setOpen(true);
+    setView("details");
   }
 
   function continueInBackground() {
-    setOpen(false);
+    setView("summary");
   }
 
-  async function submit(intent: "start" | "cancel") {
-    setPending(intent);
-    setError(undefined);
+  async function submit(intent: DiscoveryIntent) {
+    dispatch({ type: "submit", intent });
     try {
       const body = new URLSearchParams({ intent });
       if (intent === "cancel" && runId) body.set("runId", runId);
       if (showMissing) body.set("missing", "1");
       // A mutation is independent of the dialog and carries no UI abort signal.
-      setStatus(
-        await readStatus(
-          await fetch(STATUS_PATH, {
-            method: "POST",
-            body,
-            keepalive: true,
-          })
-        )
-      );
+      const response = await fetch(STATUS_PATH, {
+        method: "POST",
+        body,
+        keepalive: true,
+      });
+      dispatch({ type: "success", status: await readStatus(response) });
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Could not update discovery."
-      );
-    } finally {
-      setPending(null);
+      dispatch({
+        type: "failure",
+        error:
+          cause instanceof Error
+            ? cause.message
+            : "Could not update discovery.",
+      });
     }
   }
 
@@ -187,7 +219,7 @@ export function FindMissingImages() {
                     variant="link"
                     size="sm"
                     aria-expanded={showMissing}
-                    onClick={() => setShowMissing(!showMissing)}
+                    onClick={() => setView(showMissing ? "details" : "missing")}
                   >
                     {showMissing
                       ? "Hide missing products"
@@ -206,7 +238,7 @@ export function FindMissingImages() {
                     type="button"
                     size="sm"
                     variant="link"
-                    disabled={!active || pending !== null}
+                    disabled={!active || Boolean(pending)}
                     onClick={() => void submit("cancel")}
                   >
                     Stop discovery
@@ -225,7 +257,7 @@ export function FindMissingImages() {
                   type="button"
                   variant="primary"
                   className="ml-auto"
-                  disabled={pending !== null || !status?.missingCount}
+                  disabled={Boolean(pending) || !status?.missingCount}
                   onClick={() => void submit("start")}
                 >
                   Start image discovery
