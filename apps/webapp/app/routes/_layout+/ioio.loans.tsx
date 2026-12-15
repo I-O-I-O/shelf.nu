@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import {
   Link,
+  Form,
   useActionData,
   useFetcher,
   useLoaderData,
@@ -102,6 +103,10 @@ const loanActionSchema = z.discriminatedUnion("intent", [
     operationId: z.string().min(1),
   }),
   z.object({
+    intent: z.literal("cancel-borrow-request"),
+    operationId: z.string().min(1),
+  }),
+  z.object({
     intent: z.literal("prepare-return"),
     bookingId: z.string().min(1),
     bookingAssetId: z.string().min(1),
@@ -133,11 +138,30 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
       includePast: true,
     });
     const [
+      borrowRequests,
       extensionRequests,
       pendingReturnOperations,
       pendingProblemReports,
       preparationOperations,
     ] = await Promise.all([
+      db.ioioWriteOperation.findMany({
+        where: {
+          organizationId,
+          userId,
+          operationType: "BORROW_ITEM",
+          status: { in: ["PENDING_APPROVAL", "REJECTED"] },
+        },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          assetId: true,
+          quantity: true,
+          from: true,
+          to: true,
+          status: true,
+          reviewComment: true,
+        },
+      }),
       db.ioioWriteOperation.findMany({
         where: {
           organizationId,
@@ -560,6 +584,17 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
         pendingProblemReports,
         preparationOperations: preparationWithPickup,
         preparationRequests,
+        borrowRequests: await Promise.all(
+          borrowRequests.map(async (operation) => {
+            const asset = operation.assetId
+              ? await db.asset.findFirst({
+                  where: { id: operation.assetId, organizationId },
+                  select: { title: true },
+                })
+              : null;
+            return { ...operation, title: asset?.title ?? "Equipment" };
+          })
+        ),
         cancelledPreparationHistory: resolvedCancelledPreparationHistory,
         returnZone,
         reportSubmitted:
@@ -649,6 +684,29 @@ export async function action({ context, request }: ActionFunctionArgs) {
           { status: reason.status ?? 400 }
         );
       }
+    }
+    if (parsed.intent === "cancel-borrow-request") {
+      const cancelled = await db.ioioWriteOperation.updateMany({
+        where: {
+          id: parsed.operationId,
+          organizationId: auth.organizationId,
+          userId,
+          operationType: "BORROW_ITEM",
+          status: "PENDING_APPROVAL",
+        },
+        data: {
+          status: "CANCELLED",
+          completedAt: new Date(),
+          reviewComment: "Cancelled by Student.",
+        },
+      });
+      if (cancelled.count !== 1) {
+        throw new Error("This request is no longer waiting for approval.");
+      }
+      return data({
+        ok: true as const,
+        intent: "borrow-request-cancelled" as const,
+      });
     }
     if (parsed.intent === "prepare-return") {
       return data({
@@ -822,6 +880,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
 export default function IoioLoans() {
   const {
     loans,
+    borrowRequests = [],
     pendingExtensions,
     pendingReturns,
     pendingProblemReports,
@@ -1005,6 +1064,84 @@ export default function IoioLoans() {
           {result.error}
         </p>
       ) : null}
+      {view === "current" && borrowRequests.length ? (
+        <section
+          aria-labelledby="borrow-requests-heading"
+          className="mb-6 space-y-3"
+        >
+          <h2
+            id="borrow-requests-heading"
+            className="text-xl font-black text-gray-950"
+          >
+            Borrowing requests
+          </h2>
+          {borrowRequests.map((request) => (
+            <article
+              key={request.id}
+              className="rounded-2xl border border-gray-200 bg-white p-4"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-bold text-gray-950">
+                    {formatStudentLabel(
+                      formatBookedQuantityTitle(
+                        request.quantity ?? 1,
+                        request.title
+                      )
+                    )}
+                  </h3>
+                  <p
+                    className={`mt-1 text-sm font-semibold ${
+                      request.status === "REJECTED"
+                        ? "text-red-800"
+                        : "text-red-800"
+                    }`}
+                  >
+                    {request.status === "REJECTED"
+                      ? "Declined"
+                      : "Pending approval"}
+                  </p>
+                  <p className="mt-1 text-sm text-gray-600">
+                    Borrowing{" "}
+                    {request.from
+                      ? formatStudentDateOnly(request.from)
+                      : "date unavailable"}
+                    {" · "}Return by{" "}
+                    {request.to
+                      ? formatStudentDateOnly(request.to)
+                      : "date unavailable"}
+                  </p>
+                  {request.status === "REJECTED" && request.reviewComment ? (
+                    <p className="mt-2 text-sm text-gray-700">
+                      {request.reviewComment}
+                    </p>
+                  ) : null}
+                </div>
+                {request.status === "PENDING_APPROVAL" ? (
+                  <Form method="post">
+                    <input
+                      type="hidden"
+                      name="intent"
+                      value="cancel-borrow-request"
+                    />
+                    <input
+                      type="hidden"
+                      name="operationId"
+                      value={request.id}
+                    />
+                    <button
+                      type="submit"
+                      className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 hover:border-red-300 hover:text-red-800"
+                    >
+                      Cancel request
+                    </button>
+                  </Form>
+                ) : null}
+              </div>
+            </article>
+          ))}
+        </section>
+      ) : null}
       {view === "current" ? (
         <section aria-labelledby="active-loans-heading">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -1140,11 +1277,16 @@ export default function IoioLoans() {
                                     ? "Ready for pickup"
                                     : preparation?.status ===
                                       "PENDING_PREPARATION"
-                                    ? "Waiting for preparation"
+                                    ? "Preparing for pickup"
                                     : loan.status === "OVERDUE"
                                     ? "Overdue"
                                     : loan.status === "ONGOING"
                                     ? "Borrowed"
+                                    : loan.status === "RESERVED" &&
+                                      loan.description?.includes(
+                                        "IOIO_BORROW_OPERATION:"
+                                      )
+                                    ? "Ready for pickup"
                                     : getLoanStatusLabel(loan.status)}
                                 </span>
                                 {preparation?.status === "READY_FOR_PICKUP" ? (

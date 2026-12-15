@@ -806,7 +806,8 @@ function CheckoutLine({
   const requiresPhysicalUnit = item.type === "INDIVIDUAL";
   const requestPreparation =
     offersPreparationChoice && borrowPath === "prepare";
-  const needExactUnits = requiresPhysicalUnit && !requestPreparation;
+  const needExactUnits =
+    requiresPhysicalUnit && !requestPreparation && !requiresBorrowApproval;
   const canReviewBorrowing =
     !accessApprovalRequired &&
     (quantity <= dateAvailability || canUseStaffReservationOverlap) &&
@@ -1539,8 +1540,7 @@ export default function IoioCheckout() {
     );
     setPendingApprovalIds(pending);
     const completed = successful.filter(
-      (result): result is ConfirmedBorrowResult =>
-        result.kind === "borrow" && result.status !== "pending_approval"
+      (result): result is ConfirmedBorrowResult => result.kind === "borrow"
     );
     const completions = completed.flatMap((result) => {
       const line = preparedLines[result.itemId];
@@ -1550,10 +1550,13 @@ export default function IoioCheckout() {
           itemId: result.itemId,
           title: line.title,
           quantity: result.quantity,
-          dueDate: result.requiresStaffPreparation
-            ? undefined
-            : result.dueDate ?? line.proposal.to.slice(0, 10),
+          dueDate:
+            result.status === "pending_approval" ||
+            result.requiresStaffPreparation
+              ? undefined
+              : result.dueDate ?? line.proposal.to.slice(0, 10),
           requiresStaffPreparation: result.requiresStaffPreparation,
+          approvalRequired: result.status === "pending_approval",
         },
       ];
     });
@@ -1568,6 +1571,22 @@ export default function IoioCheckout() {
         return title ? [title] : [];
       });
       setPreparationRequestTitles((current) => [...current, ...titles]);
+      setCompletedItems((current) => [
+        ...current,
+        ...preparationRequests.flatMap(({ itemId, quantity }) => {
+          const item = items.find((candidate) => candidate.id === itemId);
+          return item
+            ? [
+                {
+                  itemId,
+                  title: item.title,
+                  quantity,
+                  requiresStaffPreparation: true,
+                },
+              ]
+            : [];
+        }),
+      ]);
       setPreparationConfigurations((current) => {
         const next = { ...current };
         preparationRequests.forEach(({ itemId }) => delete next[itemId]);
@@ -1576,9 +1595,7 @@ export default function IoioCheckout() {
       preparationRequests.forEach(({ itemId }) => removeItem(itemId));
     }
     if (
-      pending.size === 0 &&
-      completions.length > 0 &&
-      preparationRequests.length === 0 &&
+      successful.length > 0 &&
       response.results.every((result) => result.ok)
     ) {
       setBorrowingComplete(true);
@@ -1634,16 +1651,18 @@ export default function IoioCheckout() {
         items={completedItems}
         dashboardPath={layoutData?.isIoioStaff ? "/home" : "/ioio"}
         completionPath={
-          completedItems.some((item) => item.requiresStaffPreparation) &&
-          !layoutData?.isIoioStaff
+          completedItems.some(
+            (item) => item.approvalRequired || item.requiresStaffPreparation
+          ) && !layoutData?.isIoioStaff
             ? "/ioio/loans"
             : layoutData?.isIoioStaff
             ? "/home"
             : "/ioio"
         }
         completionLabel={
-          completedItems.some((item) => item.requiresStaffPreparation) &&
-          !layoutData?.isIoioStaff
+          completedItems.some(
+            (item) => item.approvalRequired || item.requiresStaffPreparation
+          ) && !layoutData?.isIoioStaff
             ? "Go to My Loans"
             : "Go to Dashboard"
         }
@@ -1655,7 +1674,7 @@ export default function IoioCheckout() {
     <div>
       <SectionHeading
         title="Borrowing list"
-        text="Choose a borrowing option for each item, then confirm."
+        text="Review your items and confirm your request."
       />
       {preparationRequestTitles.length ? (
         <div

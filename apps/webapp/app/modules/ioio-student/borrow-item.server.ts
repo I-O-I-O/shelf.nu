@@ -689,6 +689,12 @@ export async function prepareBorrowItem(
   }
   assertStudentBorrowAllowed(requestedAsset);
   const requiresPhysicalUnit = requestedAsset.type === AssetType.INDIVIDUAL;
+  const requestedAssetApproval = await getBorrowApprovalForAsset(
+    requestedAsset,
+    auth.organizationId
+  );
+  const approvalRequestWithoutUnitAssignment =
+    auth.role === "SELF_SERVICE" && requestedAssetApproval.required;
   const { from, to } = getImmediateBorrowingWindow(
     getEffectiveMaxBorrowDays(requestedAsset)
   );
@@ -795,7 +801,7 @@ export async function prepareBorrowItem(
         );
       }
       asset = selectedAsset;
-    } else {
+    } else if (!approvalRequestWithoutUnitAssignment) {
       if (!parsed.scanned_asset_id || !parsed.scanned_qr_id) {
         throw borrowError(
           "Scan the physical unit QR before confirming this borrowing.",
@@ -881,7 +887,8 @@ export async function prepareBorrowItem(
     organizationId: auth.organizationId,
     productId: requestedAsset.id,
     candidateAssetIds:
-      requestedAsset.type === AssetType.INDIVIDUAL
+      requestedAsset.type === AssetType.INDIVIDUAL &&
+      !approvalRequestWithoutUnitAssignment
         ? selectedPhysicalUnitIds
         : undefined,
     from,
@@ -913,6 +920,7 @@ export async function prepareBorrowItem(
   }
   if (
     asset.type === AssetType.INDIVIDUAL &&
+    !approvalRequestWithoutUnitAssignment &&
     parsed.quantity !== selectedPhysicalUnitIds.length
   ) {
     throw borrowError(
@@ -925,10 +933,10 @@ export async function prepareBorrowItem(
     role: auth.role,
   });
 
-  const borrowApproval = await getBorrowApprovalForAsset(
-    asset,
-    auth.organizationId
-  );
+  const borrowApproval =
+    asset.id === requestedAsset.id
+      ? requestedAssetApproval
+      : await getBorrowApprovalForAsset(asset, auth.organizationId);
   const confirmationToken = randomUUID();
   const operation = await db.ioioWriteOperation.create({
     data: {
@@ -2043,14 +2051,21 @@ export async function borrowItem(
     if (!asset)
       throw borrowError("The referenced Shelf asset no longer exists.", 404);
     if (!canResumeProcessing) assertStudentBorrowAllowed(asset);
+    const borrowApproval = await getBorrowApprovalForAsset(
+      asset,
+      auth.organizationId
+    );
+    const approvalPendingRequest =
+      auth.role === "SELF_SERVICE" && borrowApproval.required && !bookingId;
     const selectedPhysicalAssetIds =
-      asset.type === AssetType.INDIVIDUAL
+      asset.type === AssetType.INDIVIDUAL && !approvalPendingRequest
         ? getStoredSelectedAssetIds(operation.selectedAssetIds).length
           ? getStoredSelectedAssetIds(operation.selectedAssetIds)
           : [asset.id]
         : [];
     if (
       asset.type === AssetType.INDIVIDUAL &&
+      !approvalPendingRequest &&
       selectedPhysicalAssetIds.length !== parsedQuantity
     ) {
       throw borrowError(
@@ -2058,7 +2073,7 @@ export async function borrowItem(
         409
       );
     }
-    if (asset.type === AssetType.INDIVIDUAL) {
+    if (asset.type === AssetType.INDIVIDUAL && !approvalPendingRequest) {
       const physicalUnits = await loadBorrowPhysicalUnitCandidates({
         requestedAsset: asset,
         candidateAssetIds: selectedPhysicalAssetIds,
@@ -2134,7 +2149,7 @@ export async function borrowItem(
           from: parsedFrom,
           to: parsedTo,
           candidateAssetIds:
-            asset.type === AssetType.INDIVIDUAL
+            asset.type === AssetType.INDIVIDUAL && !approvalPendingRequest
               ? selectedPhysicalAssetIds
               : undefined,
           allowStaffReservationOverlap: hasStaffReservationAcknowledgement(
@@ -2148,14 +2163,9 @@ export async function borrowItem(
       throw borrowError("The requested quantity is no longer available.", 409);
     }
     const ignoreBookingIds = availabilityResult?.ignoreBookingIds ?? [];
-    const borrowApproval = await getBorrowApprovalForAsset(
-      asset,
-      auth.organizationId
-    );
-
     // Do not put an ADMIN/OWNER borrower into the approval queue for their own
     // borrow. The normal student approval path remains unchanged.
-    if (auth.role === "SELF_SERVICE" && borrowApproval.required && !bookingId) {
+    if (approvalPendingRequest) {
       await db.ioioWriteOperation.updateMany({
         where: {
           id: operation.id,

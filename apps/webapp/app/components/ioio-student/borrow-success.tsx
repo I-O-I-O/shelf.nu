@@ -8,6 +8,7 @@ export type BorrowCompletionItem = {
   quantity: number;
   dueDate?: string;
   requiresStaffPreparation?: boolean;
+  approvalRequired?: boolean;
 };
 
 function formatDueDate(value: string) {
@@ -43,6 +44,7 @@ export function BorrowSuccess({
   const waitingForPreparation = items.some(
     (item) => item.requiresStaffPreparation
   );
+  const waitingForApproval = items.some((item) => item.approvalRequired);
 
   useEffect(() => {
     const countdown = window.setInterval(() => {
@@ -70,12 +72,16 @@ export function BorrowSuccess({
         />
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-black tracking-tight text-green-950">
-            {waitingForPreparation
+            {waitingForApproval
+              ? "Request submitted"
+              : waitingForPreparation
               ? "Borrowing confirmed"
               : "Borrowing complete"}
           </h1>
           <p className="mt-1 text-sm font-semibold text-green-900">
-            {items.length === 1
+            {waitingForApproval
+              ? "Your request is pending Staff approval."
+              : items.length === 1
               ? "You successfully borrowed:"
               : `You successfully borrowed ${items.length} items.`}
           </p>
@@ -88,7 +94,11 @@ export function BorrowSuccess({
                 <span className="font-bold">
                   {item.title}
                   {item.quantity > 1 ? ` x${item.quantity}` : ""}
-                  {item.requiresStaffPreparation ? (
+                  {item.approvalRequired ? (
+                    <span className="mt-1 block text-xs font-semibold text-red-800">
+                      Pending approval
+                    </span>
+                  ) : item.requiresStaffPreparation ? (
                     <span className="mt-1 block text-xs font-semibold text-amber-800">
                       Waiting for preparation
                     </span>

@@ -197,6 +197,20 @@ export function LabStatusCard({
         status={status}
         pendingHandbookReviews={pendingHandbookReviews}
       />
+      {status.pendingReservationRequests > 0 ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3">
+          <p className="text-sm font-bold text-red-900">
+            {status.pendingReservationRequests} borrowing request
+            {status.pendingReservationRequests === 1 ? "" : "s"} need approval
+          </p>
+          <Link
+            to="/calendar/ioio-requests"
+            className="text-sm font-bold text-red-800 underline-offset-2 hover:underline"
+          >
+            Review borrowing requests
+          </Link>
+        </div>
+      ) : null}
       {status.totalIssues > 0 ? (
         <section aria-labelledby="lab-status-attention" className="mt-4">
           <h3

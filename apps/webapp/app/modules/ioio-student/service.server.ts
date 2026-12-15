@@ -54,6 +54,7 @@ const ASSET_SELECT = {
     select: {
       id: true,
       name: true,
+      description: true,
       organizationId: true,
       importIdentityKey: true,
       ioioHidden: true,
@@ -955,6 +956,7 @@ export async function getMyStudentLoans({
     select: {
       id: true,
       name: true,
+      description: true,
       status: true,
       from: true,
       to: true,

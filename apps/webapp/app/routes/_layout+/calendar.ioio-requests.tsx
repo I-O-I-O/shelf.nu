@@ -24,6 +24,7 @@ import {
   rescheduleCheckinReminderForBooking,
   updateBookingAssets,
 } from "~/modules/booking/service.server";
+import { createPreparationTask } from "~/modules/ioio-staff/preparation.server";
 import { assertAnnualAccessApproved } from "~/modules/ioio-student/annual-access.server";
 import {
   getIoioAvailability,
@@ -32,6 +33,10 @@ import {
 } from "~/modules/ioio-student/availability.server";
 import { addCalendarDaysUtcEnd } from "~/modules/ioio-student/date-range";
 import { sendLoanEmail } from "~/modules/ioio-student/loan-email.server";
+import {
+  getEffectiveIoioAssetPolicy,
+  getIoioLocationBorrowApprovalPolicies,
+} from "~/modules/ioio-student/location-approval.server";
 import { completeSubmittedReturn } from "~/modules/ioio-student/return-item.server";
 import { getIoioPhysicalUnitDisplayName } from "~/modules/kit/ioio-kit-presentation";
 import { getClientHint } from "~/utils/client-hints";
@@ -128,6 +133,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
       bookingId: true,
       bookingAssetId: true,
       quantity: true,
+      selectedAssetIds: true,
       from: true,
       to: true,
       createdAt: true,
@@ -642,6 +648,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
         bookingId: true,
         bookingAssetId: true,
         quantity: true,
+        selectedAssetIds: true,
         from: true,
         to: true,
         status: true,
@@ -705,10 +712,23 @@ export async function action({ context, request }: ActionFunctionArgs) {
     const asset = await db.asset.findFirst({
       where: { id: operation.assetId, organizationId: auth.organizationId },
       select: {
+        id: true,
         title: true,
         type: true,
         maxBorrowDays: true,
         extensionBorrowDays: true,
+        requiresBorrowApproval: true,
+        requiresStaffPreparation: true,
+        returnHandling: true,
+        ioioBorrowApprovalOverride: true,
+        ioioStaffPreparationOverride: true,
+        ioioReturnInspectionOverride: true,
+        assetLocations: {
+          select: {
+            locationId: true,
+            location: { select: { organizationId: true } },
+          },
+        },
       },
     });
     if (!asset) throw new Error("The requested item no longer exists.");
@@ -863,6 +883,17 @@ export async function action({ context, request }: ActionFunctionArgs) {
     }
     const borrowFrom = operation.from;
     const borrowTo = operation.to;
+    const locationIds = asset.assetLocations
+      .filter(({ location }) => location.organizationId === auth.organizationId)
+      .map(({ locationId }) => locationId);
+    const policies = await getIoioLocationBorrowApprovalPolicies({
+      organizationId: auth.organizationId,
+      locationIds,
+    });
+    const effectivePolicy = getEffectiveIoioAssetPolicy({
+      asset,
+      hasRestrictedLocationPolicy: locationIds.some((id) => policies.has(id)),
+    });
     const studentMember = await db.teamMember.findFirst({
       where: {
         organizationId: auth.organizationId,
@@ -873,10 +904,39 @@ export async function action({ context, request }: ActionFunctionArgs) {
     });
     if (!studentMember)
       throw new Error("The requester no longer has an active Shelf account.");
+    const selectedPhysicalIds = Array.isArray(operation.selectedAssetIds)
+      ? operation.selectedAssetIds.filter(
+          (id): id is string => typeof id === "string"
+        )
+      : [];
+    const availableUnits =
+      asset.type === AssetType.INDIVIDUAL && selectedPhysicalIds.length === 0
+        ? await getIoioAvailability({
+            organizationId: auth.organizationId,
+            productId: asset.id,
+            from: borrowFrom,
+            to: borrowTo,
+          })
+        : null;
+    const physicalAssetIds =
+      asset.type !== AssetType.INDIVIDUAL
+        ? [asset.id]
+        : selectedPhysicalIds.length
+        ? selectedPhysicalIds
+        : availableUnits?.availableUnitIds.slice(0, operation.quantity) ?? [];
+    if (
+      asset.type === AssetType.INDIVIDUAL &&
+      physicalAssetIds.length !== operation.quantity
+    ) {
+      throw new Error(
+        "The requested number of QR-tracked units is no longer available."
+      );
+    }
+    const bookingMarker = `IOIO_BORROW_OPERATION:${operation.id}`;
     const booking = await createBooking({
       booking: {
         name: `IOIO borrow: ${asset.title}`,
-        description: "Approved IOIO student borrowing request",
+        description: bookingMarker,
         creatorId: auth.userId,
         custodianUserId: operation.userId,
         custodianTeamMemberId: studentMember.id,
@@ -885,7 +945,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
         to: borrowTo,
         tags: [],
       },
-      assetIds: [operation.assetId],
+      assetIds: physicalAssetIds,
       hints: getClientHint(request),
     });
     if (asset.type === AssetType.QUANTITY_TRACKED) {
@@ -905,13 +965,32 @@ export async function action({ context, request }: ActionFunctionArgs) {
       to: borrowTo,
       custodianUserId: operation.userId,
       custodianTeamMemberId: studentMember.id,
-      description: "Approved IOIO student borrowing request",
+      description: bookingMarker,
       hints: getClientHint(request),
       isSelfServiceOrBase: false,
       tags: [],
       userId: auth.userId,
     });
-    await db.ioioWriteOperation.updateMany({
+    const bookingAssets = await db.bookingAsset.findMany({
+      where: { bookingId: booking.id },
+      select: { id: true, assetId: true, quantity: true },
+    });
+    if (effectivePolicy.requiresStaffPreparation) {
+      for (const bookingAsset of bookingAssets) {
+        await createPreparationTask({
+          organizationId: auth.organizationId,
+          borrowerUserId: operation.userId,
+          bookingId: booking.id,
+          bookingAssetId: bookingAsset.id,
+          assetId: bookingAsset.assetId,
+          quantity: bookingAsset.quantity,
+          from: borrowFrom,
+          to: borrowTo,
+          locationId: locationIds[0] ?? null,
+        });
+      }
+    }
+    const transitioned = await db.ioioWriteOperation.updateMany({
       where: {
         id: operation.id,
         organizationId: auth.organizationId,
@@ -924,6 +1003,9 @@ export async function action({ context, request }: ActionFunctionArgs) {
         ...reviewData,
       },
     });
+    if (transitioned.count !== 1) {
+      throw new Error("This request changed while it was being approved.");
+    }
     return data({
       ok: true as const,
       decision: "approve" as const,
@@ -1120,7 +1202,9 @@ export default function IoioRequests() {
                   <h2 className="font-bold text-gray-950">
                     {request.operationType === "IOIO_EXTENSION_REQUEST"
                       ? request.displayName
-                      : request.asset?.title ?? "Unknown item"}
+                      : `${request.quantity ?? 1}x ${
+                          request.asset?.title ?? "Unknown item"
+                        }`}
                   </h2>
                   <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
                     {request.operationType === "IOIO_EXTENSION_REQUEST"
@@ -1230,8 +1314,7 @@ export default function IoioRequests() {
                     </div>
                   ) : (
                     <p className="mt-1 text-sm text-gray-600">
-                      {request.quantity ?? 0} unit
-                      {request.quantity === 1 ? "" : "s"} ·{" "}
+                      Requested borrowing and return dates:{" "}
                       {request.from
                         ? formatStudentDateOnly(request.from)
                         : "Unknown"}{" "}
