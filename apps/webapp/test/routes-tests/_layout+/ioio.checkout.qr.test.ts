@@ -373,14 +373,14 @@ function renderMixedBorrowingList(
   return render(createElement(Stub, { initialEntries: ["/ioio/checkout"] }));
 }
 
-it("keeps preparation metadata once and omits global borrowing guidance", async () => {
+it("keeps kit preparation choices without showing a preparation indicator", async () => {
   renderBorrowingList(true);
 
   expect(
     await screen.findByRole("heading", { name: "Makey Kit" })
   ).toBeTruthy();
   expect(screen.getByText("5 available · Container A1-1")).toBeTruthy();
-  expect(screen.getAllByText("Preparation required")).toHaveLength(1);
+  expect(screen.queryByText("Preparation required")).toBeNull();
   expect(
     screen.queryByText(
       "A TA will prepare this item for pickup and notify you when it's ready."
@@ -426,8 +426,11 @@ it("keeps kit choices on genuine kits and uses compact controls for ordinary mix
     )
   ).toBeNull();
   expect(
-    within(quantityCard as HTMLElement).getByText("Preparation required")
-  ).toBeTruthy();
+    within(quantityCard as HTMLElement).queryByText("Preparation required")
+  ).toBeNull();
+  expect(
+    within(quantityCard as HTMLElement).queryByText("Approval required")
+  ).toBeNull();
   expect(
     within(quantityCard as HTMLElement).getByRole("button", {
       name: "Remove",
@@ -447,8 +450,8 @@ it("keeps kit choices on genuine kits and uses compact controls for ordinary mix
     within(individualCard as HTMLElement).getByText("Approval required")
   ).toBeTruthy();
   expect(
-    within(individualCard as HTMLElement).getByText("Preparation required")
-  ).toBeTruthy();
+    within(individualCard as HTMLElement).queryByText("Preparation required")
+  ).toBeNull();
   expect(
     within(individualCard as HTMLElement).getByText(
       "3 available · Storage Room"
@@ -502,8 +505,8 @@ it("reproduces RTX 4070 as ordinary QR-tracked equipment with compact requiremen
     within(card as HTMLElement).getByText("Approval required")
   ).toBeTruthy();
   expect(
-    within(card as HTMLElement).getByText("Preparation required")
-  ).toBeTruthy();
+    within(card as HTMLElement).queryByText("Preparation required")
+  ).toBeNull();
   expect(
     within(card as HTMLElement).queryByText("How would you like to borrow it?")
   ).toBeNull();

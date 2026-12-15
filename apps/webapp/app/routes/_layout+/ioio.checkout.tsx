@@ -985,14 +985,9 @@ function CheckoutLine({
                       No physical units available
                     </span>
                   ) : null}
-                  {accessApprovalRequired || requiresBorrowApproval ? (
+                  {requiresBorrowApproval ? (
                     <span className="rounded-full border border-primary-200 bg-primary-50 px-2 py-0.5 text-xs font-semibold text-primary-700">
                       Approval required
-                    </span>
-                  ) : null}
-                  {requiresStaffPreparation ? (
-                    <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900">
-                      Preparation required
                     </span>
                   ) : null}
                   {availabilityData &&
