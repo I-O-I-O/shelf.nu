@@ -7,9 +7,12 @@ import {
   type AnyImportHelperResponse,
 } from "./import-helper-contract.server";
 import { analyzeInventoryChunks } from "./inventory-document-chunks.server";
+import type { InventoryChunkStore } from "./inventory-document-chunks.server";
 
 export const DEFAULT_IMPORT_HELPER_TIMEOUT_MS = 20_000;
-export const INVENTORY_ANALYSIS_TIMEOUT_MS = 240_000;
+// Stay below the helper proxy's 210 second document deadline while allowing
+// successful CLI requests that routinely take longer than two minutes.
+export const INVENTORY_ANALYSIS_TIMEOUT_MS = 205_000;
 export const MAX_IMPORT_HELPER_RESPONSE_BYTES = 2_000_000;
 export const IMPORT_HELPER_HEALTH_TIMEOUT_MS = 1200;
 
@@ -59,7 +62,7 @@ function getRuntimeConfig(): ImportHelperClientConfig {
     analysisTimeoutMs:
       Number.isSafeInteger(analysisTimeout) &&
       analysisTimeout > 0 &&
-      analysisTimeout <= 300_000
+      analysisTimeout <= INVENTORY_ANALYSIS_TIMEOUT_MS
         ? analysisTimeout
         : INVENTORY_ANALYSIS_TIMEOUT_MS,
   };
@@ -172,7 +175,8 @@ function classifyHttpFailure(status: number): ImportHelperManualReason {
 export async function requestImportHelperProposal(
   requestInput: AnyImportHelperRequest | unknown,
   config: ImportHelperClientConfig = getRuntimeConfig(),
-  chunked = false
+  chunked = false,
+  chunkStore?: InventoryChunkStore
 ): Promise<ImportHelperClientResult> {
   const parsedRequest = importHelperRequestSchema.safeParse(requestInput);
   if (!parsedRequest.success) {
@@ -182,8 +186,10 @@ export async function requestImportHelperProposal(
   }
 
   if (!("mode" in parsedRequest.data) && !chunked) {
-    return analyzeInventoryChunks(parsedRequest.data, (chunk) =>
-      requestImportHelperProposal(chunk, config, true)
+    return analyzeInventoryChunks(
+      parsedRequest.data,
+      (chunk) => requestImportHelperProposal(chunk, config, true),
+      chunkStore
     );
   }
   const mode =
@@ -228,9 +234,12 @@ export async function requestImportHelperProposal(
 
   const controller = new AbortController();
   const timeoutMs = !("mode" in parsedRequest.data)
-    ? config.analysisTimeoutMs ??
-      config.timeoutMs ??
-      INVENTORY_ANALYSIS_TIMEOUT_MS
+    ? Math.min(
+        config.analysisTimeoutMs ??
+          config.timeoutMs ??
+          INVENTORY_ANALYSIS_TIMEOUT_MS,
+        INVENTORY_ANALYSIS_TIMEOUT_MS
+      )
     : config.timeoutMs ?? DEFAULT_IMPORT_HELPER_TIMEOUT_MS;
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {

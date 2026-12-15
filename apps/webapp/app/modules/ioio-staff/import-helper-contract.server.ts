@@ -14,6 +14,53 @@ import {
 const identifierSchema = z.string().trim().min(1).max(200);
 const confidenceSchema = z.number().finite().min(0).max(1);
 
+const TYPOGRAPHIC_HYPHENS = /[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/u;
+
+function normalizedEvidence(value: string) {
+  let normalized = "";
+  const starts: number[] = [];
+  const ends: number[] = [];
+  for (let index = 0; index < value.length; index++) {
+    const character = value[index];
+    if (/\s/u.test(character)) {
+      if (normalized.endsWith(" ")) {
+        ends[ends.length - 1] = index + 1;
+      } else {
+        normalized += " ";
+        starts.push(index);
+        ends.push(index + 1);
+      }
+      continue;
+    }
+    normalized += TYPOGRAPHIC_HYPHENS.test(character) ? "-" : character;
+    starts.push(index);
+    ends.push(index + 1);
+  }
+  const leading = normalized.length - normalized.trimStart().length;
+  const trimmed = normalized.trim();
+  return {
+    normalized: trimmed,
+    starts: starts.slice(leading, leading + trimmed.length),
+    ends: ends.slice(leading, leading + trimmed.length),
+  };
+}
+
+/** Return the exact source substring when a quote differs only in whitespace
+ * runs or typographic hyphen glyphs. All other differences remain invalid. */
+function restoreVerifiedEvidence(source: string, quote: string) {
+  const sourceMap = normalizedEvidence(source);
+  const normalizedQuote = normalizedEvidence(quote).normalized;
+  if (!normalizedQuote) return null;
+  const matchAt = sourceMap.normalized.indexOf(normalizedQuote);
+  if (matchAt < 0) return null;
+  const last = matchAt + normalizedQuote.length - 1;
+  const start = sourceMap.starts[matchAt];
+  const end = sourceMap.ends[last];
+  return start === undefined || end === undefined
+    ? null
+    : source.slice(start, end);
+}
+
 export const IMPORT_HELPER_SCHEMA_VERSION = 1 as const;
 export const MOUSER_ENRICHMENT_SCHEMA_VERSION = 2 as const;
 export const INVENTORY_REORGANIZATION_SCHEMA_VERSION = 1 as const;
@@ -1223,11 +1270,16 @@ export function validateImportHelperResponse(
     }
     for (const [index, evidence] of row.evidence.entries()) {
       const sourceText = pagesBySourceRef.get(evidence.sourceRef);
-      if (!sourceText || !sourceText.includes(evidence.text)) {
+      const originalEvidence = sourceText
+        ? restoreVerifiedEvidence(sourceText, evidence.text)
+        : null;
+      if (!originalEvidence) {
         invalid("contains evidence that cannot be verified in the document", [
           "evidence",
           index,
         ]);
+      } else {
+        evidence.text = originalEvidence;
       }
     }
     const explicit = matchExplicitInventorySource(

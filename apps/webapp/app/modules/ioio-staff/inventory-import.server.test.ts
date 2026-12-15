@@ -156,6 +156,7 @@ import {
   resolveImportReviewState,
   validateImportRowForApply,
 } from "./import-review";
+import { MAX_INVENTORY_CHUNK_ATTEMPTS } from "./inventory-document-chunks.server";
 import {
   applyStaffInventoryImport,
   cancelStaffInventoryImport,
@@ -5472,7 +5473,9 @@ ${evidenceText}`;
           ),
         })
       ).rejects.toThrow(message);
-      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(fetchMock).toHaveBeenCalledTimes(
+        failure === "malformed" ? 1 : MAX_INVENTORY_CHUNK_ATTEMPTS
+      );
       expect(database.ioioWriteOperation.create).not.toHaveBeenCalled();
       expect(database.ioioImportItem.createMany).not.toHaveBeenCalled();
     }
