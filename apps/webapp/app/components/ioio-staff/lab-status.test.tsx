@@ -77,6 +77,36 @@ describe("LabStatusCard", () => {
     );
     expect(screen.getByText("1 item needs action.")).toBeInTheDocument();
   });
+
+  it("shows borrowing approvals in the existing summary without double-counting Needs attention", () => {
+    const status = createStatus(0);
+    status.pendingReservationRequests = 2;
+    status.totalIssues = 1;
+    status.issues = [
+      {
+        id: "reservation-requests:pending",
+        kind: "reservation-request",
+        severity: "attention",
+        title: "2 IOIO requests need review",
+        detail: "Open the IOIO request queue to approve or reject them.",
+        href: "/calendar/ioio-requests",
+      },
+    ];
+
+    render(
+      <MemoryRouter>
+        <LabStatusCard status={status} />
+      </MemoryRouter>
+    );
+
+    expect(
+      screen.getByRole("link", { name: /Borrowing approvals\s*2/ })
+    ).toHaveAttribute("href", "/calendar/ioio-requests");
+    expect(screen.getByText("1 item needs action.")).toBeInTheDocument();
+    expect(
+      screen.queryByText("2 borrowing requests need approval")
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe("StaffLabStatusBell", () => {
