@@ -105,6 +105,7 @@ import {
   importUndoAssetEvidence,
   type ImportReversal,
 } from "./import-undo";
+import type { InventoryChunkStore } from "./inventory-document-chunks.server";
 import {
   parseExplicitInventorySources,
   getInventoryDocumentContext,
@@ -978,7 +979,7 @@ function importError(message: string) {
 const STAFF_IMPORT_PDF_ONLY_MESSAGE =
   "Only PDF files are supported for inventory import.";
 
-async function assertStaffInventoryPdfUpload(file: File) {
+export async function assertStaffInventoryPdfUpload(file: File) {
   const contentType = (file.type ?? "").split(";")[0].trim().toLowerCase();
   if (
     !file.name.toLowerCase().endsWith(".pdf") ||
@@ -5015,10 +5016,16 @@ async function prepareStaffInventoryImportWithinPhase({
   file,
   spreadsheetSheet,
   spreadsheetHeaderRow,
+  onAnalysisState,
+  onBeforeProposalPersist,
+  chunkStore,
 }: Pick<Parameters<typeof requireIoioStaffAccess>[0], "context" | "request"> & {
   file: File;
   spreadsheetSheet?: string;
   spreadsheetHeaderRow?: number;
+  onAnalysisState?: () => Promise<void>;
+  onBeforeProposalPersist?: () => Promise<void>;
+  chunkStore?: InventoryChunkStore;
 }): Promise<StaffInventoryImportPreparation> {
   const { organizationId, userId } = await requireIoioStaffAccess({
     context,
@@ -5037,6 +5044,7 @@ async function prepareStaffInventoryImportWithinPhase({
     spreadsheetSheet,
     spreadsheetHeaderRow,
   });
+  await onAnalysisState?.();
   const fileSha256 = sha256(buffer);
   const archivedCategoryIds = await getIoioArchivedCategoryIds({
     organizationId,
@@ -5225,7 +5233,12 @@ async function prepareStaffInventoryImportWithinPhase({
     const allowedLocationIds = new Set(
       helperRequest.relevantLocations.map(({ id }) => id)
     );
-    const helperResult = await requestImportHelperProposal(helperRequest);
+    const helperResult = await requestImportHelperProposal(
+      helperRequest,
+      undefined,
+      false,
+      chunkStore
+    );
     if (
       helperResult.status === "manual" &&
       (helperResult.diagnostic ||
@@ -5744,6 +5757,7 @@ async function prepareStaffInventoryImportWithinPhase({
   const nextIdempotencyKey = existingOperation
     ? `${idempotencyKey}:${randomUUID()}`
     : idempotencyKey;
+  await onBeforeProposalPersist?.();
   await db.ioioWriteOperation.create({
     data: {
       id: operationId,

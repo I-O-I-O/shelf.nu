@@ -75,6 +75,28 @@ describe("inventory document budgets and batches", () => {
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
 
+  it("retries a transient network interruption within the bounded chunk policy", async () => {
+    let interrupted = false;
+    // why: simulate a dropped helper connection once, then return a valid local fixture.
+    const fetchImpl = vi.fn(
+      (_url: string | URL | Request, init?: RequestInit) => {
+        if (!interrupted) {
+          interrupted = true;
+          return Promise.reject(new TypeError("network interrupted"));
+        }
+        return Promise.resolve(
+          Response.json(response(JSON.parse(String(init?.body))))
+        );
+      }
+    );
+    const result = await requestImportHelperProposal(request(6), {
+      ...config,
+      fetchImpl,
+    });
+    expect(result.status).toBe("ready");
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it("accepts 48 A3 rows, preserves bin/count/name/context and removes duplicate outputs", async () => {
     const original = request();
     const chunks = splitInventoryDocument(original);
@@ -154,6 +176,17 @@ describe("inventory document budgets and batches", () => {
 
   it("retains completed chunks after a section failure and reuses them on retry", async () => {
     const original = request(48, "b");
+    const persisted = new Map<string, ImportHelperResponse>();
+    const readPersisted = vi.fn((key: string) =>
+      Promise.resolve(persisted.get(key) ?? null)
+    );
+    const store = {
+      get: readPersisted,
+      set: (key: string, value: ImportHelperResponse) => {
+        persisted.set(key, value);
+        return Promise.resolve();
+      },
+    };
     let fail = true;
     // why: simulate one helper subprocess timeout without running Claude.
     const fetchImpl = vi.fn(
@@ -167,10 +200,12 @@ describe("inventory document budgets and batches", () => {
         return Promise.resolve(Response.json(response(input)));
       }
     );
-    const first = await requestImportHelperProposal(original, {
-      ...config,
-      fetchImpl,
-    });
+    const first = await requestImportHelperProposal(
+      original,
+      { ...config, fetchImpl },
+      false,
+      store
+    );
     expect(first).toMatchObject({
       status: "manual",
       reason: "processing_timeout",
@@ -179,17 +214,21 @@ describe("inventory document budgets and batches", () => {
     expect(first).toMatchObject({
       diagnostic: expect.stringContaining("A3-3"),
     });
+    expect(persisted.size).toBe(1);
     fail = false;
-    const retried = await requestImportHelperProposal(original, {
-      ...config,
-      fetchImpl,
-    });
+    const retried = await requestImportHelperProposal(
+      original,
+      { ...config, fetchImpl },
+      false,
+      store
+    );
     expect(
       retried.status === "ready" &&
         "rows" in retried.proposal &&
         retried.proposal.rows
     ).toHaveLength(48);
-    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    expect(fetchImpl).toHaveBeenCalledTimes(6);
+    expect(readPersisted).toHaveBeenCalledTimes(5);
   });
 
   it("lets document analysis exceed legacy 90-second configuration", async () => {
@@ -208,13 +247,13 @@ describe("inventory document budgets and batches", () => {
             );
             setTimeout(
               () => resolve(Response.json(response(request(6)))),
-              100_000
+              120_000
             );
           })
       )
     );
     const result = requestImportHelperProposal(request(6));
-    await vi.advanceTimersByTimeAsync(100_000);
+    await vi.advanceTimersByTimeAsync(120_000);
     expect((await result).status).toBe("ready");
     vi.unstubAllGlobals();
   });

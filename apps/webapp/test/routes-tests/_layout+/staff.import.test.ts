@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   revertStaffInventoryImportRow: vi.fn(),
   applyStaffInventoryImport: vi.fn(),
   skipStaffInventoryImportRow: vi.fn(),
-  prepareStaffInventoryImport: vi.fn(),
+  enqueueStaffInventoryImport: vi.fn(),
   processStaffImportImageUpload: vi.fn(),
   previewStaffImportUndo: vi.fn(),
   undoStaffImport: vi.fn(),
@@ -45,7 +45,12 @@ vi.mock("~/modules/ioio-staff/inventory-import.server", () => ({
   getStaffInventoryImportDrafts: mocks.getStaffInventoryImportDrafts,
   saveStaffInventoryImportDraft: mocks.saveStaffInventoryImportDraft,
   revertStaffInventoryImportRow: mocks.revertStaffInventoryImportRow,
-  prepareStaffInventoryImport: mocks.prepareStaffInventoryImport,
+}));
+// why: the route test verifies upload dispatch without persisting PDFs or starting background inference.
+vi.mock("~/modules/ioio-staff/inventory-import-jobs.server", () => ({
+  enqueueStaffInventoryImport: mocks.enqueueStaffInventoryImport,
+  readStaffInventoryImportJob: vi.fn(),
+  findActiveStaffInventoryImportJob: vi.fn().mockResolvedValue(null),
 }));
 
 import { action, loader } from "~/routes/_layout+/staff.import";
@@ -59,6 +64,9 @@ describe("staff inventory import route", () => {
     });
     mocks.requirePermission.mockResolvedValue({});
     mocks.getStaffInventoryImportDrafts.mockResolvedValue([]);
+    mocks.enqueueStaffInventoryImport.mockResolvedValue({
+      operationId: "analysis-job-1",
+    });
   });
 
   it("routes draft removal separately from inventory Apply", async () => {
@@ -169,18 +177,8 @@ describe("staff inventory import route", () => {
   );
 
   it.each([1, 2, 20])(
-    "routes a %s-item PDF only into Pending review preparation",
-    async (count) => {
-      const proposal = {
-        operationId: "operation-1",
-        rows: Array.from({ length: count }, (_, index) => ({
-          rowNumber: index + 1,
-        })),
-      };
-      mocks.prepareStaffInventoryImport.mockResolvedValue({
-        status: "PREPARED",
-        proposal,
-      });
+    "queues a %s-item PDF without waiting for inference",
+    async (_count) => {
       const form = new FormData();
       form.set("intent", "analyze-file");
       const file = new File(["%PDF-1.4"], "supplier-invoice.pdf", {
@@ -198,7 +196,7 @@ describe("staff inventory import route", () => {
         })
       );
 
-      expect(mocks.prepareStaffInventoryImport).toHaveBeenCalledWith({
+      expect(mocks.enqueueStaffInventoryImport).toHaveBeenCalledWith({
         context: expect.anything(),
         request: expect.any(Request),
         file: expect.any(File),
@@ -206,8 +204,8 @@ describe("staff inventory import route", () => {
       expect(mocks.applyStaffInventoryImport).not.toHaveBeenCalled();
       expect(result).toMatchObject({
         error: null,
-        kind: "import-proposal",
-        proposal,
+        kind: "import-job-queued",
+        operationId: "analysis-job-1",
       });
     }
   );

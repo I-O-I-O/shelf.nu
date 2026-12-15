@@ -27,12 +27,12 @@ import {
   normalizeStaffDashboardPreferences,
   type StaffDashboardWidgetId,
 } from "~/modules/ioio-staff/dashboard-preferences";
+import { enqueueStaffInventoryImport } from "~/modules/ioio-staff/inventory-import-jobs.server";
 import {
   applyStaffInventoryImport,
   cancelStaffInventoryImport,
   skipStaffInventoryImportRow,
   getStaffInventoryImportProposal,
-  prepareStaffInventoryImport,
 } from "~/modules/ioio-staff/inventory-import.server";
 import { LAB_INVENTORY_ACTIONS } from "~/modules/ioio-staff/lab-inventory";
 import { manageLabInventory } from "~/modules/ioio-staff/lab-inventory.server";
@@ -258,14 +258,14 @@ export async function action({ context, request }: ActionFunctionArgs) {
           shouldBeCaptured: false,
         });
       }
-      const prepared = await prepareStaffInventoryImport({
+      const job = await enqueueStaffInventoryImport({
         context,
         request,
         file,
       });
       return payload({
-        kind: "import-proposal" as const,
-        proposal: prepared.proposal,
+        kind: "import-job-queued" as const,
+        operationId: job.operationId,
       });
     }
 
