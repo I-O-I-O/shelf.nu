@@ -92,3 +92,16 @@ it("falls back to the normal inventory location when no Return section is config
     screen.getByText("IOIO Lab - B477 / Shelf A1 / Container X")
   ).toBeTruthy();
 });
+
+it("requires a short issue description when a borrower reports a return problem", async () => {
+  renderReturnRoute();
+
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Something is wrong" })
+  );
+
+  const description = screen.getByLabelText("Describe the issue (required)");
+  expect(description).toHaveAttribute("required");
+  expect(description).toHaveAttribute("minLength", "3");
+  expect(screen.queryByText("Optional")).toBeNull();
+});

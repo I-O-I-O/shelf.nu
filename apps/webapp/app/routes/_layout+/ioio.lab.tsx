@@ -118,7 +118,7 @@ export default function StudentLabInformationPage() {
   return (
     <main className="min-h-full bg-gray-50 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
-        <div className="rounded-2xl bg-red-800 px-5 py-6 text-center text-white shadow-sm sm:px-8">
+        <div className="rounded-2xl bg-primary-800 px-5 py-6 text-center text-white shadow-sm sm:px-8">
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-white">
             IOIO Lab
           </p>
@@ -141,10 +141,10 @@ export default function StudentLabInformationPage() {
               type="button"
               aria-pressed={activeSection === section.key}
               onClick={() => setActiveSection(section.key)}
-              className={`rounded-lg px-3 py-2 text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2 ${
+              className={`rounded-lg px-3 py-2 text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-primary-700 focus:ring-offset-2 ${
                 activeSection === section.key
-                  ? "bg-red-700 text-white"
-                  : "text-gray-700 hover:bg-red-50 hover:text-red-800"
+                  ? "bg-primary-600 text-white"
+                  : "text-gray-700 hover:bg-primary-50 hover:text-primary-800"
               }`}
             >
               {section.title}

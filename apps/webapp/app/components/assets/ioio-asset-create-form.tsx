@@ -40,6 +40,10 @@ import {
 } from "~/modules/asset/advanced-settings";
 import { assetBorrowabilitySchema } from "~/modules/asset/borrowability";
 import { getPhysicalUnitLabelFromTitle } from "~/modules/asset/physical-unit";
+import type {
+  TrackingConversionAssessment,
+  TrackingConversionBlocker,
+} from "~/modules/asset/service.server";
 import { isQuantityTracked } from "~/modules/asset/utils";
 import {
   getIoioKitDisplayName,
@@ -234,7 +238,10 @@ type Props = Partial<
     | "unitOfMeasure"
     | "availableToBook"
     | "requiresBorrowApproval"
+    | "ioioBorrowApprovalOverride"
     | "requiresStaffPreparation"
+    | "ioioStaffPreparationOverride"
+    | "ioioReturnInspectionOverride"
     | "requiresReturnPhoto"
     | "maxBorrowDays"
     | "extensionBorrowDays"
@@ -252,6 +259,7 @@ type Props = Partial<
    * `getPrimaryLocation()` and pass it explicitly.
    */
   locationId?: string | null;
+  locationPolicyRestricted?: boolean;
   /**
    * When `true`, the form renders in bulk-create mode:
    * - The Title field is replaced with Name template + Count + Start at
@@ -292,6 +300,7 @@ type Props = Partial<
     qrId?: string | null;
     qrCreatedAt?: Date | string | null;
   }>;
+  trackingConversionAssessment?: TrackingConversionAssessment | null;
   /** Product-level editing mode for a grouped set of individual assets. */
   productGroup?: {
     name: string;
@@ -299,6 +308,36 @@ type Props = Partial<
     hasImage: boolean;
   };
 };
+
+function ConversionBlockerList({
+  blockers,
+}: {
+  blockers: TrackingConversionBlocker[];
+}) {
+  return (
+    <div
+      className="mt-3 rounded-md border border-red-200 bg-white p-3 text-red-900"
+      role="alert"
+    >
+      <p className="font-semibold">Resolve these items before converting:</p>
+      <ul className="mt-1 list-disc space-y-1 pl-5 text-xs">
+        {blockers.map((blocker) => (
+          <li key={blocker.key}>
+            {blocker.href ? (
+              <a className="underline" href={blocker.href}>
+                {blocker.title}
+              </a>
+            ) : (
+              blocker.title
+            )}
+            {": "}
+            {blocker.detail}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 function customFieldType(type: string): CustomFieldZodSchema["type"] {
   switch (type) {
@@ -331,6 +370,7 @@ export const IoioAssetCreateForm = ({
   categoryId,
   assetModelId,
   locationId,
+  locationPolicyRestricted = false,
   description,
   type: assetType,
   quantity,
@@ -338,7 +378,10 @@ export const IoioAssetCreateForm = ({
   unitOfMeasure,
   availableToBook = true,
   requiresBorrowApproval,
+  ioioBorrowApprovalOverride,
   requiresStaffPreparation: initialRequiresStaffPreparation,
+  ioioStaffPreparationOverride,
+  ioioReturnInspectionOverride,
   requiresReturnPhoto,
   maxBorrowDays,
   extensionBorrowDays,
@@ -360,6 +403,7 @@ export const IoioAssetCreateForm = ({
   onAssetQueueCategoryChange,
   showAssetModel = true,
   physicalUnits = [],
+  trackingConversionAssessment,
   productGroup,
 }: Props) => {
   const navigation = useNavigation();
@@ -450,12 +494,72 @@ export const IoioAssetCreateForm = ({
   const [selectedAssetType, setSelectedAssetType] = useState<AssetType>(
     bulkMode ? AssetType.INDIVIDUAL : assetType ?? AssetType.QUANTITY_TRACKED
   );
+  const [approvalOverride, setApprovalOverride] = useState<boolean | undefined>(
+    ioioBorrowApprovalOverride ?? undefined
+  );
+  const [preparationOverride, setPreparationOverride] = useState<
+    boolean | undefined
+  >(ioioStaffPreparationOverride ?? undefined);
+  const [returnInspectionOverride, setReturnInspectionOverride] = useState<
+    boolean | undefined
+  >(ioioReturnInspectionOverride ?? undefined);
+  const [approvalEnabled, setApprovalEnabled] = useState(
+    ioioBorrowApprovalOverride ??
+      (requiresBorrowApproval || locationPolicyRestricted)
+  );
   const [staffPreparationEnabled, setStaffPreparationEnabled] = useState(
-    initialRequiresStaffPreparation ?? false
+    ioioStaffPreparationOverride ??
+      (initialRequiresStaffPreparation || locationPolicyRestricted)
   );
-  const [selectedReturnHandling, setSelectedReturnHandling] = useState(
-    returnHandling ?? ASSET_RETURN_HANDLING.RETURN_TO_STORAGE
+  const [returnInspectionEnabled, setReturnInspectionEnabled] = useState(
+    ioioReturnInspectionOverride ??
+      (returnHandling === ASSET_RETURN_HANDLING.RETURN_TO_RETURN_ZONE ||
+        locationPolicyRestricted)
   );
+  const locationPolicyFetcher = useFetcher<{
+    locationPolicyRestricted?: boolean;
+  }>();
+  const lookupLocationPolicy = (nextLocationId: string) => {
+    if (!nextLocationId) {
+      if (approvalOverride === undefined)
+        setApprovalEnabled(Boolean(requiresBorrowApproval));
+      if (preparationOverride === undefined)
+        setStaffPreparationEnabled(Boolean(initialRequiresStaffPreparation));
+      if (returnInspectionOverride === undefined)
+        setReturnInspectionEnabled(
+          returnHandling === ASSET_RETURN_HANDLING.RETURN_TO_RETURN_ZONE
+        );
+      return;
+    }
+    void locationPolicyFetcher.load(
+      `/assets/new?policyLocationId=${encodeURIComponent(nextLocationId)}`
+    );
+  };
+  useEffect(() => {
+    if (!locationPolicyFetcher.data) return;
+    const restricted = Boolean(
+      locationPolicyFetcher.data.locationPolicyRestricted
+    );
+    if (approvalOverride === undefined)
+      setApprovalEnabled(Boolean(requiresBorrowApproval || restricted));
+    if (preparationOverride === undefined)
+      setStaffPreparationEnabled(
+        Boolean(initialRequiresStaffPreparation || restricted)
+      );
+    if (returnInspectionOverride === undefined)
+      setReturnInspectionEnabled(
+        returnHandling === ASSET_RETURN_HANDLING.RETURN_TO_RETURN_ZONE ||
+          restricted
+      );
+  }, [
+    locationPolicyFetcher.data,
+    approvalOverride,
+    preparationOverride,
+    returnInspectionOverride,
+    requiresBorrowApproval,
+    initialRequiresStaffPreparation,
+    returnHandling,
+  ]);
   const isQtyTracked = isQuantityTracked(selectedAssetType);
   const [quantityInput, setQuantityInput] = useState(
     quantity == null ? "" : String(quantity)
@@ -475,6 +579,16 @@ export const IoioAssetCreateForm = ({
     isProductGroupEdit &&
     assetType === AssetType.INDIVIDUAL &&
     selectedAssetType === AssetType.QUANTITY_TRACKED;
+  const conversionDirection = needsIndividualConversion
+    ? "QUANTITY_TO_INDIVIDUAL"
+    : needsProductGroupQuantityConversion
+    ? "INDIVIDUAL_TO_QUANTITY"
+    : null;
+  const matchingConversionAssessment =
+    trackingConversionAssessment?.direction === conversionDirection
+      ? trackingConversionAssessment
+      : null;
+  const conversionBlockers = matchingConversionAssessment?.blockers ?? [];
   const showQuantityForConversion =
     isEditMode &&
     assetType === AssetType.QUANTITY_TRACKED &&
@@ -538,7 +652,9 @@ export const IoioAssetCreateForm = ({
       nextType === AssetType.INDIVIDUAL
     ) {
       setStaffPreparationEnabled(true);
-      setSelectedReturnHandling(ASSET_RETURN_HANDLING.RETURN_TO_RETURN_ZONE);
+      setReturnInspectionEnabled(true);
+      setPreparationOverride(true);
+      setReturnInspectionOverride(true);
     }
     setSelectedAssetType(nextType);
     setConversionResult(null);
@@ -559,7 +675,7 @@ export const IoioAssetCreateForm = ({
     if (!id || !needsIndividualConversion || isConversionPending) return;
 
     const confirmed = window.confirm(
-      `Convert ${sourceQuantity} physical units to individual tracking?`
+      `${sourceQuantity} physical units will become ${sourceQuantity} individually QR-tracked units. Each unit will receive its own unique QR code. Existing borrowing history will be preserved. Continue?`
     );
     if (!confirmed) return;
 
@@ -570,7 +686,16 @@ export const IoioAssetCreateForm = ({
   };
 
   const convertProductGroupToQuantity = () => {
-    if (!id || !needsProductGroupQuantityConversion) return;
+    if (
+      !id ||
+      !needsProductGroupQuantityConversion ||
+      conversionBlockers.length > 0
+    )
+      return;
+    const confirmed = window.confirm(
+      `${physicalUnits.length} active QR-tracked units will become one quantity-tracked product with ${physicalUnits.length} units. Their existing unit QR identities, borrowing history, and audit records will be retained in Archive. Continue?`
+    );
+    if (!confirmed) return;
     void productGroupConversionFetcher.submit(
       { intent: "convert-product-to-quantity", productGroup: "1" },
       { method: "post", action: "." }
@@ -951,6 +1076,55 @@ export const IoioAssetCreateForm = ({
           {isProductGroupEdit ? (
             <input type="hidden" name="productGroup" value="1" />
           ) : null}
+          <input
+            type="hidden"
+            name="requiresBorrowApproval"
+            value={String(approvalOverride ?? Boolean(requiresBorrowApproval))}
+          />
+          <input
+            type="hidden"
+            name="requiresStaffPreparation"
+            value={String(
+              preparationOverride ?? Boolean(initialRequiresStaffPreparation)
+            )}
+          />
+          <input
+            type="hidden"
+            name="returnHandling"
+            value={
+              returnInspectionOverride === undefined
+                ? returnHandling ?? ASSET_RETURN_HANDLING.RETURN_TO_STORAGE
+                : returnInspectionOverride
+                ? ASSET_RETURN_HANDLING.RETURN_TO_RETURN_ZONE
+                : ASSET_RETURN_HANDLING.RETURN_TO_STORAGE
+            }
+          />
+          <input
+            type="hidden"
+            name="requiresReturnPhoto"
+            value={String(Boolean(requiresReturnPhoto))}
+          />
+          {approvalOverride !== undefined ? (
+            <input
+              type="hidden"
+              name="ioioBorrowApprovalOverride"
+              value={String(approvalOverride)}
+            />
+          ) : null}
+          {preparationOverride !== undefined ? (
+            <input
+              type="hidden"
+              name="ioioStaffPreparationOverride"
+              value={String(preparationOverride)}
+            />
+          ) : null}
+          {returnInspectionOverride !== undefined ? (
+            <input
+              type="hidden"
+              name="ioioReturnInspectionOverride"
+              value={String(returnInspectionOverride)}
+            />
+          ) : null}
           {/* QR linkage is per-asset; in bulk mode each created asset
             gets its own fresh QR via createAsset and we never reuse one. */}
           {qrId && !bulkMode ? (
@@ -1166,7 +1340,7 @@ export const IoioAssetCreateForm = ({
                 isProductGroupEdit
                   ? "Each physical unit has its own QR identity."
                   : isEditMode
-                  ? "Changes are allowed while this asset has no kit, custody, or booking records."
+                  ? "Tracking can change when there are no active loans, reservations, unresolved issues, or kit placements."
                   : "Choose how this asset is tracked."
               }
               required={true}
@@ -1186,11 +1360,13 @@ export const IoioAssetCreateForm = ({
                   </p>
                   <p className="mt-1">
                     {sourceQuantity} physical units will become {sourceQuantity}{" "}
-                    individual QR units.
+                    individually QR-tracked units. Each unit will receive its
+                    own unique QR code. Existing borrowing history will be
+                    preserved.
                   </p>
-                  <p className="mt-1 text-xs text-amber-900">
-                    Each will receive its own QR identity.
-                  </p>
+                  {conversionBlockers.length > 0 ? (
+                    <ConversionBlockerList blockers={conversionBlockers} />
+                  ) : null}
                   {conversionFetcher.data?.error?.message ? (
                     <p
                       className="mt-2 text-xs font-medium text-red-700"
@@ -1212,7 +1388,11 @@ export const IoioAssetCreateForm = ({
                     </Button>
                     <Button
                       type="button"
-                      disabled={isConversionPending}
+                      disabled={
+                        isConversionPending ||
+                        conversionBlockers.length > 0 ||
+                        !matchingConversionAssessment
+                      }
                       onClick={convertAllUnits}
                     >
                       {isConversionPending
@@ -1231,6 +1411,9 @@ export const IoioAssetCreateForm = ({
                     QR identities, and history will be kept in Archive. The new
                     quantity item will get its own QR code.
                   </p>
+                  {conversionBlockers.length > 0 ? (
+                    <ConversionBlockerList blockers={conversionBlockers} />
+                  ) : null}
                   <p className="mt-1 text-xs text-amber-900">
                     This action only changes tracking. Other unsaved edits on
                     this form will not be applied.
@@ -1256,7 +1439,11 @@ export const IoioAssetCreateForm = ({
                     </Button>
                     <Button
                       type="button"
-                      disabled={productGroupConversionFetcher.state !== "idle"}
+                      disabled={
+                        productGroupConversionFetcher.state !== "idle" ||
+                        conversionBlockers.length > 0 ||
+                        !matchingConversionAssessment
+                      }
                       onClick={convertProductGroupToQuantity}
                     >
                       {productGroupConversionFetcher.state === "idle"
@@ -1756,6 +1943,7 @@ export const IoioAssetCreateForm = ({
               hideExtraContent
               disabled={disabled}
               forceServerSearch
+              onLocationChange={lookupLocationPolicy}
             />
           </FormRow>
 
@@ -1847,14 +2035,26 @@ export const IoioAssetCreateForm = ({
               values={{
                 type: selectedAssetType,
                 unitOfMeasure: unitOfMeasure ?? null,
-                requiresBorrowApproval: requiresBorrowApproval ?? false,
+                requiresBorrowApproval: approvalEnabled,
                 requiresStaffPreparation: staffPreparationEnabled,
                 requiresReturnPhoto: requiresReturnPhoto ?? false,
-                returnHandling: selectedReturnHandling,
+                returnHandling: returnInspectionEnabled
+                  ? ASSET_RETURN_HANDLING.RETURN_TO_RETURN_ZONE
+                  : ASSET_RETURN_HANDLING.RETURN_TO_STORAGE,
               }}
               disabled={disabled}
-              onRequiresStaffPreparationChange={setStaffPreparationEnabled}
-              onReturnHandlingChange={setSelectedReturnHandling}
+              onRequiresBorrowApprovalChange={(value) => {
+                setApprovalEnabled(value);
+                setApprovalOverride(value);
+              }}
+              onRequiresStaffPreparationChange={(value) => {
+                setStaffPreparationEnabled(value);
+                setPreparationOverride(value);
+              }}
+              onRequiresReturnInspectionChange={(value) => {
+                setReturnInspectionEnabled(value);
+                setReturnInspectionOverride(value);
+              }}
             />
           </AdvancedOptions>
 

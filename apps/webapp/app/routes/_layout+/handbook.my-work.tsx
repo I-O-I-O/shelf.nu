@@ -144,7 +144,7 @@ export default function HandbookMyWorkPage() {
         </div>
         <Link
           to="/handbook/new"
-          className="inline-flex h-10 items-center rounded-lg bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800"
+          className="inline-flex h-10 items-center rounded-lg bg-primary-600 px-4 text-sm font-semibold text-white hover:bg-primary-700"
         >
           {isStudent ? "Contribute" : "New article"}
         </Link>

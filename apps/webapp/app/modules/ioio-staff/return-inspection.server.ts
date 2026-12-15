@@ -5,17 +5,21 @@ import { recordEvent } from "~/modules/activity-event/service.server";
 import { createNote } from "~/modules/note/service.server";
 import { createReport } from "~/modules/report-found/service.server";
 
-/** Mark a returned asset unavailable and create its normal Broken items report. */
+/** Mark a returned asset unavailable and create its normal report record. */
 export async function disableReturnedAssetFromUse({
   assetId,
   organizationId,
   userId,
   note = "",
+  quantity,
+  returnedQuantity,
 }: {
   assetId: string;
   organizationId: string;
   userId: string;
   note?: string;
+  quantity?: number;
+  returnedQuantity?: number;
 }) {
   const safeNote = note.trim();
   await db.$transaction(async (tx) => {
@@ -25,6 +29,7 @@ export async function disableReturnedAssetFromUse({
         id: true,
         title: true,
         type: true,
+        quantity: true,
         status: true,
         availableToBook: true,
       },
@@ -62,10 +67,28 @@ export async function disableReturnedAssetFromUse({
       }
     }
 
-    await tx.asset.update({
-      where: { id: asset.id, organizationId },
-      data: { availableToBook: false },
-    });
+    const isQuantityTracked = asset.type === AssetType.QUANTITY_TRACKED;
+    const affectedQuantity = isQuantityTracked ? quantity : 1;
+    if (
+      !affectedQuantity ||
+      !Number.isInteger(affectedQuantity) ||
+      affectedQuantity < 1 ||
+      (returnedQuantity !== undefined && affectedQuantity > returnedQuantity) ||
+      (isQuantityTracked && affectedQuantity > (asset.quantity ?? 0))
+    ) {
+      throw new Error(
+        `Enter a quantity from 1 to ${Math.min(
+          asset.quantity ?? 1,
+          returnedQuantity ?? asset.quantity ?? 1
+        )} for the affected units.`
+      );
+    }
+    if (!isQuantityTracked) {
+      await tx.asset.update({
+        where: { id: asset.id, organizationId },
+        data: { availableToBook: false },
+      });
+    }
     const reporter = await tx.user.findUniqueOrThrow({
       where: { id: userId },
       select: { email: true },
@@ -81,7 +104,7 @@ export async function disableReturnedAssetFromUse({
       data: {
         operationType: "REPORT_PROBLEM",
         source: "IOIO_STAFF_RETURN_INSPECTION",
-        status: "SUCCEEDED",
+        status: "BROKEN",
         idempotencyKey: randomUUID(),
         userId,
         organizationId,
@@ -89,14 +112,20 @@ export async function disableReturnedAssetFromUse({
         description,
         assetId: asset.id,
         resultReportId: report.id,
+        quantity: isQuantityTracked ? affectedQuantity : null,
+        reviewComment: safeNote || null,
+        reviewedByUserId: userId,
+        reviewedAt: new Date(),
         completedAt: new Date(),
       },
     });
     await createNote(
       {
-        content: `Marked broken after return inspection.${
-          safeNote ? ` ${safeNote}` : ""
-        }`,
+        content: `Marked ${
+          isQuantityTracked
+            ? `${affectedQuantity} quantity-tracked unit(s)`
+            : "unit"
+        } broken after return inspection.${safeNote ? ` ${safeNote}` : ""}`,
         type: "UPDATE",
         userId,
         assetId: asset.id,
@@ -112,9 +141,9 @@ export async function disableReturnedAssetFromUse({
         entityType: "ASSET",
         entityId: asset.id,
         assetId: asset.id,
-        field: "availableToBook",
-        fromValue: asset.availableToBook,
-        toValue: false,
+        field: isQuantityTracked ? "outOfServiceQuantity" : "availableToBook",
+        fromValue: isQuantityTracked ? 0 : asset.availableToBook,
+        toValue: isQuantityTracked ? affectedQuantity : false,
         meta: {
           source: "STAFF_RETURN_INSPECTION",
           action: "broken",

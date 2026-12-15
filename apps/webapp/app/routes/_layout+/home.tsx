@@ -479,7 +479,7 @@ export default function HomePage() {
             <Link
               to="/operations/tasks?new=1"
               reloadDocument
-              className="inline-flex items-center justify-center rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+              className="inline-flex items-center justify-center rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
             >
               Add task
             </Link>

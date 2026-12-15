@@ -99,6 +99,15 @@ import { lockAssetForQuantityUpdate } from "~/modules/consumption-log/quantity-l
 import { createConsumptionLog } from "~/modules/consumption-log/service.server";
 import { getResolvedEmailTemplate } from "~/modules/email-templates/service.server";
 import { assertAnnualAccessApproved } from "~/modules/ioio-student/annual-access.server";
+import {
+  isSameUtcCalendarDate,
+  isUtcCalendarDateBefore,
+} from "~/modules/ioio-student/date-range";
+import {
+  getEffectiveIoioAssetPolicy,
+  getIoioLocationBorrowApprovalPolicies,
+  type LocationPolicyReader,
+} from "~/modules/ioio-student/location-approval.server";
 import { assetQtyMeta, formatUnitCount } from "~/utils/asset-quantity";
 import {
   bookingWriteScopeClause,
@@ -2332,8 +2341,16 @@ export async function reserveBooking({
       });
     }
 
-    /** Make sure that the start date is in future */
-    if (from && isBefore(from, new Date()) && !allowImmediateStart) {
+    /**
+     * Date-only IOIO requests that start today remain valid even though the
+     * submitted timestamp may be earlier than this reservation attempt. The
+     * immediate-start exception never permits a start date before today.
+     */
+    const now = new Date();
+    const startDateIsPast = from && isUtcCalendarDateBefore(from, now);
+    const startTimeHasPassedToday =
+      from && isBefore(from, now) && isSameUtcCalendarDate(from, now);
+    if (startDateIsPast || (startTimeHasPassedToday && !allowImmediateStart)) {
       throw new ShelfError({
         cause: null,
         label,
@@ -2371,23 +2388,6 @@ export async function reserveBooking({
         connect: tags,
       },
     };
-
-    if (
-      isSelfServiceOrBase &&
-      bookingFound.bookingAssets.some(
-        (bookingAsset) => bookingAsset.asset.requiresBorrowApproval
-      )
-    ) {
-      throw new ShelfError({
-        cause: null,
-        title: "Staff approval required",
-        message:
-          "This booking includes an item that requires staff approval before it can be borrowed.",
-        label,
-        status: 403,
-        shouldBeCaptured: false,
-      });
-    }
 
     dataToUpdate.from = from;
     dataToUpdate.originalFrom = from;
@@ -2514,19 +2514,110 @@ export async function reserveBooking({
       const sliceCount = await tx.bookingAsset.count({
         where: { bookingId: id },
       });
+      const modelRequestCount = await tx.bookingModelRequest.count({
+        where: { bookingId: id },
+      });
 
-      if (sliceCount === 0) {
-        const modelRequestCount = await tx.bookingModelRequest.count({
-          where: { bookingId: id },
+      if (sliceCount === 0 && modelRequestCount === 0) {
+        throw new ShelfError({
+          cause: null,
+          label,
+          title: "Nothing to reserve",
+          message: BOOKING_RESERVE_BLOCKED_LABELS.NOTHING_TO_RESERVE,
+          status: 400,
+          shouldBeCaptured: false,
         });
+      }
 
-        if (modelRequestCount === 0) {
+      // Recheck concrete slices and model requests against current policy.
+      // Model requests have no assigned unit yet, so any matching stock under
+      // a restricted root keeps the whole request in the Staff-only path.
+      if (isSelfServiceOrBase && (sliceCount > 0 || modelRequestCount > 0)) {
+        const [approvalSlices, modelRequests] = await Promise.all([
+          tx.bookingAsset.findMany({
+            where: { bookingId: id, asset: { organizationId } },
+            select: {
+              asset: {
+                select: {
+                  requiresBorrowApproval: true,
+                  ioioBorrowApprovalOverride: true,
+                  requiresStaffPreparation: true,
+                  ioioStaffPreparationOverride: true,
+                  returnHandling: true,
+                  ioioReturnInspectionOverride: true,
+                  assetLocations: {
+                    select: { locationId: true, organizationId: true },
+                  },
+                },
+              },
+            },
+          }),
+          tx.bookingModelRequest.findMany({
+            where: { bookingId: id },
+            select: { assetModelId: true },
+          }),
+        ]);
+        const modelIds = [
+          ...new Set(modelRequests.map(({ assetModelId }) => assetModelId)),
+        ];
+        const modelAssets = modelIds.length
+          ? await tx.asset.findMany({
+              where: { organizationId, assetModelId: { in: modelIds } },
+              select: {
+                requiresBorrowApproval: true,
+                ioioBorrowApprovalOverride: true,
+                requiresStaffPreparation: true,
+                ioioStaffPreparationOverride: true,
+                returnHandling: true,
+                ioioReturnInspectionOverride: true,
+                assetLocations: {
+                  select: { locationId: true, organizationId: true },
+                },
+              },
+            })
+          : [];
+        const policyAssets = [
+          ...approvalSlices.map(({ asset }) => asset),
+          ...modelAssets,
+        ];
+        const locationPolicies = await getIoioLocationBorrowApprovalPolicies({
+          organizationId,
+          locationIds: policyAssets.flatMap((asset) =>
+            asset.assetLocations
+              .filter(
+                (assignment) => assignment.organizationId === organizationId
+              )
+              .map((assignment) => assignment.locationId)
+          ),
+          client: tx as unknown as LocationPolicyReader,
+        });
+        const effectiveApprovalPolicies = policyAssets.map((asset) => {
+          const locationPolicy = asset.assetLocations
+            .filter(
+              (assignment) => assignment.organizationId === organizationId
+            )
+            .map((assignment) => locationPolicies.get(assignment.locationId))
+            .find((policy) => policy !== undefined);
+          return {
+            required: getEffectiveIoioAssetPolicy({
+              asset,
+              hasRestrictedLocationPolicy: Boolean(locationPolicy),
+            }).requiresBorrowApproval,
+            reason: locationPolicy?.reason,
+          };
+        });
+        const locationPolicyReason = effectiveApprovalPolicies.find(
+          (policy) => policy.required && policy.reason
+        )?.reason;
+        if (effectiveApprovalPolicies.some((policy) => policy.required)) {
           throw new ShelfError({
             cause: null,
+            title: "Staff approval required",
+            message: locationPolicyReason
+              ? `${locationPolicyReason} Use the IOIO Lab request-to-borrow workflow to queue this request.`
+              : "This booking includes an item that requires Staff approval before it can be borrowed.",
             label,
-            title: "Nothing to reserve",
-            message: BOOKING_RESERVE_BLOCKED_LABELS.NOTHING_TO_RESERVE,
-            status: 400,
+            status: 403,
             shouldBeCaptured: false,
           });
         }

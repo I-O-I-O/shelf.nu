@@ -378,6 +378,7 @@ export async function simpleModeLoader({
     { status: string; isSoftStaffReservation: boolean }[]
   >();
   let blockingReportAssetIds = new Set<string>();
+  let issueReportStatusesByAssetId = new Map<string, string[]>();
   if (excludeAssetIds !== undefined) {
     const individualAssetIds = assets
       .filter((asset) => asset.type === AssetType.INDIVIDUAL)
@@ -468,11 +469,13 @@ export async function simpleModeLoader({
         where: {
           organizationId,
           operationType: "REPORT_PROBLEM",
-          status: { in: ["SUCCEEDED", "PROCESSING"] },
+          status: {
+            in: ["SUCCEEDED", "PROCESSING", "BROKEN", "UNDER_MAINTENANCE"],
+          },
           reportType: { in: [...IOIO_PHYSICAL_UNIT_BLOCKING_REPORT_TYPES] },
-          assetId: { in: individualAssetIds },
+          assetId: { in: assets.map(({ id }) => id) },
         },
-        select: { assetId: true },
+        select: { assetId: true, status: true },
       }),
     ]);
     preparedPickupHeldUnitIds = heldPickupUnitIds;
@@ -481,6 +484,13 @@ export async function simpleModeLoader({
         .map(({ assetId }) => assetId)
         .filter((assetId): assetId is string => Boolean(assetId))
     );
+    issueReportStatusesByAssetId = new Map();
+    for (const report of blockingReports) {
+      if (!report.assetId) continue;
+      const statuses = issueReportStatusesByAssetId.get(report.assetId) ?? [];
+      statuses.push(report.status);
+      issueReportStatusesByAssetId.set(report.assetId, statuses);
+    }
     try {
       const now = new Date();
       const assetsByBorrowWindow = new Map<number, string[]>();
@@ -612,6 +622,8 @@ export async function simpleModeLoader({
                       ?.physicalAvailable ?? 0
                   )
                 ),
+                ioioOutOfServiceQuantity:
+                  ioioAvailabilityByAssetId.get(asset.id)?.outOfService ?? 0,
               }
             : {}),
           ...(asset.type === AssetType.INDIVIDUAL
@@ -626,7 +638,11 @@ export async function simpleModeLoader({
             ? { preparedPickupHeld: true }
             : {}),
           ...(blockingReportAssetIds.has(asset.id)
-            ? { blockingIssueReported: true }
+            ? {
+                blockingIssueReported: true,
+                issueReportStatuses:
+                  issueReportStatusesByAssetId.get(asset.id) ?? [],
+              }
             : {}),
         })) as unknown as Array<(typeof assets)[number] & RowWithCustody>,
         { canSeeAllCustody, userId }

@@ -192,6 +192,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
       "return-unit-to-service",
       "hide-asset",
       "unhide-asset",
+      "student-catalogue-feature",
       "add-individual-units",
       "create-preset",
       "rename-preset",
@@ -215,6 +216,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
       "return-unit-to-service": PermissionAction.update,
       "hide-asset": PermissionAction.update,
       "unhide-asset": PermissionAction.update,
+      "student-catalogue-feature": PermissionAction.update,
       "add-individual-units": PermissionAction.update,
       "create-preset": PermissionAction.read,
       "rename-preset": PermissionAction.read,
@@ -315,6 +317,9 @@ export async function action({ context, request }: ActionFunctionArgs) {
         }
       }
     }
+    if (intent === "student-catalogue-feature") {
+      permissionEntity = PermissionEntity.assetModel;
+    }
 
     const { organizationId, canUseBarcodes, role } = await requirePermission({
       userId,
@@ -340,6 +345,88 @@ export async function action({ context, request }: ActionFunctionArgs) {
     });
 
     switch (intent) {
+      case "student-catalogue-feature": {
+        const { assetModelId, operation } = parseData(
+          formData,
+          z.object({
+            assetModelId: z.string().min(1),
+            operation: z.enum(["toggle", "move"]),
+            direction: z.enum(["up", "down"]).optional(),
+          })
+        );
+        const model = await db.assetModel.findFirst({
+          where: { id: assetModelId, organizationId },
+          select: { id: true, ioioFeaturedOrder: true },
+        });
+        if (!model) {
+          throw new Response("The product could not be found.", {
+            status: 404,
+          });
+        }
+        const featuredModels = await db.assetModel.findMany({
+          where: { organizationId, ioioFeaturedOrder: { not: null } },
+          orderBy: [{ ioioFeaturedOrder: "asc" }, { id: "asc" }],
+          select: { id: true, ioioFeaturedOrder: true },
+        });
+        if (operation === "toggle") {
+          if (model.ioioFeaturedOrder === null) {
+            const nextOrder = featuredModels.length
+              ? Math.max(
+                  ...featuredModels.map((entry) => entry.ioioFeaturedOrder ?? 0)
+                ) + 1
+              : 0;
+            await db.assetModel.update({
+              where: { id: model.id, organizationId },
+              data: { ioioFeaturedOrder: nextOrder },
+            });
+          } else {
+            const remaining = featuredModels.filter(
+              (entry) => entry.id !== model.id
+            );
+            await db.$transaction([
+              db.assetModel.update({
+                where: { id: model.id, organizationId },
+                data: { ioioFeaturedOrder: null },
+              }),
+              ...remaining.map((entry, index) =>
+                db.assetModel.update({
+                  where: { id: entry.id, organizationId },
+                  data: { ioioFeaturedOrder: index },
+                })
+              ),
+            ]);
+          }
+        } else {
+          const { direction } = parseData(
+            formData,
+            z.object({ direction: z.enum(["up", "down"]) })
+          );
+          const index = featuredModels.findIndex(
+            (entry) => entry.id === model.id
+          );
+          const neighborIndex = direction === "up" ? index - 1 : index + 1;
+          if (
+            index >= 0 &&
+            neighborIndex >= 0 &&
+            neighborIndex < featuredModels.length
+          ) {
+            const neighbor = featuredModels[neighborIndex]!;
+            const currentOrder = featuredModels[index]!.ioioFeaturedOrder;
+            const neighborOrder = neighbor.ioioFeaturedOrder;
+            await db.$transaction([
+              db.assetModel.update({
+                where: { id: model.id, organizationId },
+                data: { ioioFeaturedOrder: neighborOrder },
+              }),
+              db.assetModel.update({
+                where: { id: neighbor.id, organizationId },
+                data: { ioioFeaturedOrder: currentOrder },
+              }),
+            ]);
+          }
+        }
+        return payload({ success: true });
+      }
       case "hide-asset":
       case "unhide-asset": {
         const hidden = intent === "hide-asset";
@@ -383,14 +470,18 @@ export async function action({ context, request }: ActionFunctionArgs) {
         if (role !== "ADMIN" && role !== "OWNER") {
           throw new Response("Staff access required", { status: 403 });
         }
-        const { assetId } = parseData(
+        const { assetId, quantity } = parseData(
           formData,
-          z.object({ assetId: z.string().min(1) })
+          z.object({
+            assetId: z.string().min(1),
+            quantity: z.coerce.number().int().min(1).optional(),
+          })
         );
         const result = await returnResolvedAssetToService({
           organizationId,
           assetId,
           staffUserId: userId,
+          quantity,
         });
         return payload({ success: true, result });
       }

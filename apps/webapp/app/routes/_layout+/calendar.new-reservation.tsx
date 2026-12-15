@@ -980,7 +980,7 @@ export default function NewIoioReservation() {
               !isEdit &&
               (!quantityWithinAvailability || !selectedId || !availabilityReady)
             }
-            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-red-700 px-5 text-sm font-bold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary-600 px-5 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isEdit ? "Save changes" : "Create reservation"}
           </button>
@@ -1059,7 +1059,7 @@ export default function NewIoioReservation() {
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800"
+              className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700"
             >
               Send request
             </button>

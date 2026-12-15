@@ -168,7 +168,7 @@ export function HandbookCategoryPicker({
             aria-expanded={isOpen}
             aria-controls={listboxId}
             aria-required="true"
-            className="mt-1 flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-gray-300 bg-white px-3 text-left font-normal text-gray-800 focus:border-red-700 focus:outline-none focus:ring-2 focus:ring-red-100"
+            className="mt-1 flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-gray-300 bg-white px-3 text-left font-normal text-gray-800 focus:border-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-100"
           >
             <span
               className={tw(

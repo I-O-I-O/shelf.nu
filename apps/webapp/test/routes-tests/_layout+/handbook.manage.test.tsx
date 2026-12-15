@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   archive: vi.fn(),
   deletePermanently: vi.fn(),
   createCategory: vi.fn(),
+  deleteCategory: vi.fn(),
   listCategories: vi.fn(),
   listArticles: vi.fn(),
   renameCategory: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock("~/modules/ioio-handbook/access.server", () => ({
 vi.mock("~/modules/ioio-handbook/service.server", () => ({
   archiveHandbookArticle: mocks.archive,
   createHandbookCategory: mocks.createCategory,
+  deleteHandbookCategory: mocks.deleteCategory,
   deleteHandbookArticlePermanently: mocks.deletePermanently,
   listHandbookCategoriesForManagement: mocks.listCategories,
   listPublishedHandbookArticles: mocks.listArticles,
@@ -81,6 +83,64 @@ describe("Handbook article management", () => {
       title: "Old test article",
     });
     mocks.setVisibility.mockResolvedValue({ id: "article-1", staffOnly: true });
+    mocks.deleteCategory.mockResolvedValue({
+      id: "category-1",
+      name: "Unused",
+      movedArticles: 0,
+      movedObservations: 0,
+    });
+  });
+  it("deletes an empty Handbook category through the staff-protected action", async () => {
+    const form = new FormData();
+    form.set("intent", "delete-category");
+    form.set("categoryId", "category-1");
+    const result = await action(
+      createActionArgs({
+        context,
+        request: new Request("http://localhost/handbook/manage", {
+          method: "POST",
+          body: form,
+        }),
+      })
+    );
+
+    expect(mocks.staffAccess).toHaveBeenCalledOnce();
+    expect(mocks.deleteCategory).toHaveBeenCalledWith({
+      organizationId: "org-1",
+      categoryId: "category-1",
+      targetCategoryId: null,
+    });
+    expect(result).toMatchObject({
+      success: true,
+      intent: "delete-category",
+      message: "Deleted “Unused”.",
+    });
+  });
+
+  it("returns the service explanation when populated category deletion is unsafe", async () => {
+    mocks.deleteCategory.mockRejectedValue(
+      new mocks.HandbookValidationError(
+        "Choose another category to move this content before deleting."
+      )
+    );
+    const form = new FormData();
+    form.set("intent", "delete-category");
+    form.set("categoryId", "category-1");
+    const result = await action(
+      createActionArgs({
+        context,
+        request: new Request("http://localhost/handbook/manage", {
+          method: "POST",
+          body: form,
+        }),
+      })
+    );
+
+    expect(result).toMatchObject({
+      success: false,
+      intent: "delete-category",
+      message: "Choose another category to move this content before deleting.",
+    });
   });
   it("lets Staff toggle article visibility through the staff-protected management action", async () => {
     const result = await action(args("set-visibility"));
@@ -148,6 +208,105 @@ describe("Handbook article management", () => {
         name: "Reorder article: Printer maintenance procedure",
       })
     ).toBeDisabled();
+  });
+
+  it("moves Handbook content and removes the deleted category after revalidation", async () => {
+    const user = userEvent.setup();
+    let activeCategories = [
+      {
+        id: "source-category",
+        name: "Old Safety",
+        _count: { articles: 2, observations: 0 },
+        articles: [
+          {
+            id: "source-article",
+            slug: "source-article",
+            staffOnly: false,
+            publishedVersion: { title: "Source article" },
+          },
+        ],
+      },
+      {
+        id: "target-category",
+        name: "Safety",
+        _count: { articles: 1, observations: 0 },
+        articles: [
+          {
+            id: "target-article",
+            slug: "target-article",
+            staffOnly: false,
+            publishedVersion: { title: "Existing article" },
+          },
+        ],
+      },
+    ];
+    mocks.deleteCategory.mockImplementation(async () => {
+      activeCategories = [
+        {
+          ...activeCategories[1]!,
+          _count: { articles: 3, observations: 0 },
+          articles: [
+            ...activeCategories[1]!.articles,
+            activeCategories[0]!.articles[0]!,
+          ],
+        },
+      ];
+      return {
+        id: "source-category",
+        name: "Old Safety",
+        movedArticles: 2,
+        movedObservations: 0,
+      };
+    });
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/handbook/manage",
+          loader: () => ({
+            visibilityFilter: "ALL",
+            categories: activeCategories,
+          }),
+          action: (routeArgs) => action({ ...routeArgs, context }),
+          Component: HandbookManagePage,
+        },
+      ],
+      { initialEntries: ["/handbook/manage"] }
+    );
+    render(<RouterProvider router={router} />);
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Category actions for Old Safety",
+      })
+    );
+    await user.click(screen.getByRole("menuitem", { name: "Delete category" }));
+    const dialog = screen.getByRole("alertdialog");
+    await user.selectOptions(
+      within(dialog).getByLabelText("Move content to"),
+      "target-category"
+    );
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: "Move content and delete category",
+      })
+    );
+
+    await waitFor(() => {
+      expect(mocks.deleteCategory).toHaveBeenCalledWith({
+        organizationId: "org-1",
+        categoryId: "source-category",
+        targetCategoryId: "target-category",
+      });
+      expect(
+        screen.queryByRole("button", { name: "Collapse Old Safety" })
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Collapse Safety" })
+      ).toHaveTextContent("3 articles");
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "moved 2 articles and 0 review notes"
+    );
   });
 
   it("shows each article's access level and changes visibility from its row", async () => {

@@ -3,6 +3,7 @@ import {
   getPhysicalUnitNumberFromTitle,
   normalizePhysicalUnitNumber,
 } from "~/modules/asset/physical-unit";
+import { getIoioPinnedProductOrder } from "~/modules/ioio-student/catalogue-order.shared";
 import type {
   StudentAsset,
   StudentLocation,
@@ -13,6 +14,66 @@ import { isIoioOperationalRoot } from "~/modules/location/ioio-hierarchy";
 export type StudentInventoryItem = StudentAsset & {
   sourceAssetIds: string[];
 };
+
+/** Pinned IOIO kits lead, then staff-ranked products, then the remaining
+ * catalogue alphabetically. Call only when no explicit search is active. */
+export function sortStudentInventoryByRecommendation(
+  items: StudentInventoryItem[]
+) {
+  const defaultPriority = (item: StudentInventoryItem) => {
+    const text = `${item.title} ${
+      item.assetModel?.name ?? ""
+    }`.toLocaleLowerCase();
+    if (
+      /\b(raspberry\s*pi|arduino|esp32|esp8266|microcontroller|development board|devkit)\b/u.test(
+        text
+      )
+    )
+      return 0;
+    if (
+      /\b(robot|robotics|prototyping|breadboard|grove kit|maker kit)\b/u.test(
+        text
+      )
+    )
+      return 1;
+    if (
+      /\b(sensor|measurement|multimeter|oscilloscope|voltmeter|ammeter|logic analyzer|power supply)\b/u.test(
+        text
+      )
+    )
+      return 2;
+    if (
+      /\b(electronics? tool|soldering|development tool|programmer)\b/u.test(
+        text
+      )
+    )
+      return 3;
+    if (
+      /\b(batter(?:y|ies)|cable|wire|resistor|capacitor|connector|jumper|led|component)\b/u.test(
+        text
+      )
+    )
+      return 5;
+    return 4;
+  };
+  return [...items].sort((left, right) => {
+    const leftPinned = getIoioPinnedProductOrder(
+      left.assetModel?.importIdentityKey
+    );
+    const rightPinned = getIoioPinnedProductOrder(
+      right.assetModel?.importIdentityKey
+    );
+    return (
+      (leftPinned ?? Number.MAX_SAFE_INTEGER) -
+        (rightPinned ?? Number.MAX_SAFE_INTEGER) ||
+      (left.assetModel?.ioioFeaturedOrder ?? Number.MAX_SAFE_INTEGER) -
+        (right.assetModel?.ioioFeaturedOrder ?? Number.MAX_SAFE_INTEGER) ||
+      defaultPriority(left) - defaultPriority(right) ||
+      left.title.localeCompare(right.title) ||
+      left.id.localeCompare(right.id)
+    );
+  });
+}
 
 export type StudentLabAreaFilter = {
   key: string;
@@ -158,6 +219,12 @@ export function groupStudentAssets(
           return asset ? [asset] : [];
         })
       : [canonical];
+    // Booking checks every stock row matched by an AssetModel request. Keep
+    // the student detail indicator aligned with that effective model-level
+    // decision, even when the catalogue presents only a canonical row.
+    const approvalRequired = row.members.some(
+      (member) => assetsById.get(member.id)?.requiresBorrowApproval === true
+    );
     const isModelLinkedIndividual =
       canonical.type === "INDIVIDUAL" &&
       Boolean(canonical.assetModelId ?? canonical.assetModel?.id);
@@ -242,6 +309,10 @@ export function groupStudentAssets(
       availableToBook: row.isExpandable
         ? physicalUnits.some((asset) => asset.availableToBook)
         : canonical.availableToBook,
+      requiresBorrowApproval: approvalRequired,
+      borrowApprovalReason:
+        physicalUnits.find((asset) => asset.borrowApprovalReason)
+          ?.borrowApprovalReason ?? canonical.borrowApprovalReason,
       locations: [...locations.values()],
       kits: [...kits.values()],
       qrIds: [...qrIds],

@@ -10,7 +10,11 @@ const options = [
     label: "Returns to check",
     href: "/operations?view=returns",
   },
-  { id: "broken", label: "Broken items", href: "/operations?view=broken" },
+  {
+    id: "reported-issues",
+    label: "Reported issues",
+    href: "/operations?view=reported-issues",
+  },
 ] as const;
 
 function RoutedOperationsSelector() {

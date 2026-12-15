@@ -26,6 +26,7 @@ import {
   getAsset,
   convertIndividualProductToQuantityTracked,
   convertQuantityTrackedAssetBulk,
+  getTrackingConversionAssessment,
   ensureIndividualAssetModel,
   updateAsset,
   updateAssetMainImage,
@@ -41,6 +42,7 @@ import {
 } from "~/modules/asset-model/service.server";
 import { getActiveCustomFields } from "~/modules/custom-field/service.server";
 import { getIoioArchivedItemIds } from "~/modules/ioio-staff/archive.server";
+import { getIoioLocationBorrowApprovalPolicies } from "~/modules/ioio-student/location-approval.server";
 import { updateKitLocation } from "~/modules/kit/service.server";
 import { createQr } from "~/modules/qr/service.server";
 
@@ -222,6 +224,16 @@ export async function loader({ context, request, params }: LoaderFunctionArgs) {
     const productLocationId = productLocationIsMixed
       ? null
       : productLocationIds[0] ?? null;
+    const policyLocationIds = (
+      productGroup
+        ? productLocationIds
+        : [getPrimaryLocation(asset)?.id ?? null]
+    ).filter((locationId): locationId is string => Boolean(locationId));
+    const locationPolicies = await getIoioLocationBorrowApprovalPolicies({
+      organizationId,
+      locationIds: policyLocationIds,
+    });
+    const locationPolicyRestricted = locationPolicies.size > 0;
 
     const [
       { categories, totalCategories, tags, locations, totalLocations },
@@ -251,6 +263,10 @@ export async function loader({ context, request, params }: LoaderFunctionArgs) {
       organizationId,
       category: searchParams.get("category") ?? asset.categoryId,
     });
+    const trackingConversionAssessment = await getTrackingConversionAssessment({
+      id,
+      organizationId,
+    });
 
     const header: HeaderData = {
       title: `Edit | ${productGroup?.name ?? asset.title}`,
@@ -261,6 +277,7 @@ export async function loader({ context, request, params }: LoaderFunctionArgs) {
       asset,
       productGroup,
       productLocationId,
+      locationPolicyRestricted,
       productLocationIsMixed,
       header,
       categories,
@@ -272,6 +289,7 @@ export async function loader({ context, request, params }: LoaderFunctionArgs) {
       assetModels,
       totalAssetModels,
       physicalUnits,
+      trackingConversionAssessment,
       currency: currentOrganization?.currency,
       customFields,
       // Inventory edits should always have a useful way back, including when
@@ -658,6 +676,11 @@ export async function action({ context, request, params }: ActionFunctionArgs) {
             availableToBook: parsedData.availableToBook,
             requiresBorrowApproval: parsedData.requiresBorrowApproval,
             requiresStaffPreparation: parsedData.requiresStaffPreparation,
+            ioioBorrowApprovalOverride: parsedData.ioioBorrowApprovalOverride,
+            ioioStaffPreparationOverride:
+              parsedData.ioioStaffPreparationOverride,
+            ioioReturnInspectionOverride:
+              parsedData.ioioReturnInspectionOverride,
             requiresReturnPhoto: parsedData.requiresReturnPhoto,
             maxBorrowDays: parsedData.maxBorrowDays,
             extensionBorrowDays: parsedData.extensionBorrowDays,
@@ -727,6 +750,9 @@ export async function action({ context, request, params }: ActionFunctionArgs) {
       availableToBook,
       requiresBorrowApproval,
       requiresStaffPreparation,
+      ioioBorrowApprovalOverride,
+      ioioStaffPreparationOverride,
+      ioioReturnInspectionOverride,
       requiresReturnPhoto,
       maxBorrowDays,
       extensionBorrowDays,
@@ -806,6 +832,9 @@ export async function action({ context, request, params }: ActionFunctionArgs) {
       availableToBook,
       requiresBorrowApproval,
       requiresStaffPreparation,
+      ioioBorrowApprovalOverride,
+      ioioStaffPreparationOverride,
+      ioioReturnInspectionOverride,
       requiresReturnPhoto,
       maxBorrowDays,
       extensionBorrowDays,
@@ -879,9 +908,11 @@ export default function AssetEditPage() {
   const {
     asset,
     physicalUnits,
+    trackingConversionAssessment,
     productGroup,
     productLocationId,
     productLocationIsMixed,
+    locationPolicyRestricted,
     referer,
   } = useLoaderData<typeof loader>();
   const tags = useMemo(
@@ -924,16 +955,21 @@ export default function AssetEditPage() {
             : asset.availableToBook
         }
         requiresBorrowApproval={asset.requiresBorrowApproval}
+        ioioBorrowApprovalOverride={asset.ioioBorrowApprovalOverride}
         requiresStaffPreparation={asset.requiresStaffPreparation}
+        ioioStaffPreparationOverride={asset.ioioStaffPreparationOverride}
+        ioioReturnInspectionOverride={asset.ioioReturnInspectionOverride}
         requiresReturnPhoto={asset.requiresReturnPhoto}
         maxBorrowDays={asset.maxBorrowDays}
         extensionBorrowDays={asset.extensionBorrowDays}
         returnHandling={asset.returnHandling}
+        locationPolicyRestricted={locationPolicyRestricted}
         tags={tags}
         barcodes={asset.barcodes}
         preferredBarcodeId={asset.preferredBarcodeId}
         showAssetModel={false}
         physicalUnits={physicalUnits}
+        trackingConversionAssessment={trackingConversionAssessment}
         productGroup={
           productGroup
             ? {

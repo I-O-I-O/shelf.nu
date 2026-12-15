@@ -1,6 +1,7 @@
 import QRCode from "qrcode-generator";
+import { ioioBrand } from "~/config/ioio-brand";
 
-export const IOIO_QR_RED = "#ef0a2f";
+export const IOIO_QR_RED = ioioBrand.DEFAULT;
 export const IOIO_QR_QUIET_ZONE_MODULES = 4;
 export const IOIO_QR_MIN_MODULE_MM = 0.27;
 

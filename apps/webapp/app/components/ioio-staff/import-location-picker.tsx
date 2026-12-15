@@ -105,7 +105,7 @@ export function ImportLocationPicker({
           type="button"
           aria-label={label}
           aria-haspopup="listbox"
-          className={`inline-flex max-w-full items-center rounded-md text-left text-sm text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-red-200 ${
+          className={`inline-flex max-w-full items-center rounded-md text-left text-sm text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary-200 ${
             className ?? ""
           }`}
         >

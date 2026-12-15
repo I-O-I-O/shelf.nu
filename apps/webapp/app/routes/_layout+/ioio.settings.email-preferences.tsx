@@ -129,8 +129,8 @@ function PreferenceToggle({
               { method: "post" }
             );
           }}
-          className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full p-1 transition focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2 disabled:cursor-wait disabled:opacity-60 ${
-            enabled ? "bg-red-700" : "bg-gray-300"
+          className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full p-1 transition focus:outline-none focus:ring-2 focus:ring-primary-700 focus:ring-offset-2 disabled:cursor-wait disabled:opacity-60 ${
+            enabled ? "bg-primary-600" : "bg-gray-300"
           }`}
         >
           <span

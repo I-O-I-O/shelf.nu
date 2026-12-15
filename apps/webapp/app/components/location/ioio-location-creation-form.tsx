@@ -318,7 +318,7 @@ export function IoioLocationCreationForm({ locations }: Props) {
                             );
                             setItemLocationId(roomId);
                           }}
-                          className="rounded-xl border border-gray-200 bg-white p-3 text-left transition hover:border-red-300 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-1"
+                          className="rounded-xl border border-gray-200 bg-white p-3 text-left transition hover:border-red-300 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-1"
                         >
                           <span className="block text-sm font-semibold text-gray-900">
                             {option.label}

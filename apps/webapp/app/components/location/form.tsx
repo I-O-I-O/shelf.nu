@@ -328,7 +328,7 @@ export const LocationForm = ({
                 />
                 <Link
                   to="/locations/new"
-                  className="mt-2 inline-flex text-sm font-medium text-red-700 underline-offset-2 hover:underline focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-2"
+                  className="mt-2 inline-flex text-sm font-medium text-red-700 underline-offset-2 hover:underline focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2"
                 >
                   Create location
                 </Link>

@@ -450,7 +450,7 @@ describe("IOIO return_item", () => {
       )
     ).resolves.toMatchObject({ ok: true, status: "checked" });
 
-    expect(dbMock.ioioWriteOperation.updateMany).toHaveBeenCalledTimes(1);
+    expect(dbMock.ioioWriteOperation.updateMany).toHaveBeenCalledTimes(2);
     expect(dbMock.ioioWriteOperation.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
@@ -458,6 +458,20 @@ describe("IOIO return_item", () => {
           status: "SUBMITTED",
         }),
         data: expect.objectContaining({ status: "SUCCEEDED" }),
+      })
+    );
+    expect(dbMock.ioioWriteOperation.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          operationType: "REPORT_PROBLEM",
+          source: "IOIO_STUDENT_RETURN",
+          status: "SUCCEEDED",
+          reportType: "ITEM_DAMAGED",
+        }),
+        data: expect.objectContaining({
+          status: "PROCESSING",
+          quantity: operation().quantity,
+        }),
       })
     );
   });

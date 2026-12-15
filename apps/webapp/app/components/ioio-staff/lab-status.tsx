@@ -25,7 +25,7 @@ function IssueRow({
         to={issue.href}
         onClick={onClick}
         aria-label={`${issue.title}: ${issue.detail}`}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-1"
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary-700 focus:ring-offset-1"
       >
         <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
           <span className="block text-sm font-bold text-gray-950">
@@ -63,11 +63,18 @@ function getLabIssueReadKey(issue: LabIssue) {
   return (hash >>> 0).toString(36);
 }
 
-function countActionableItems(issues: LabIssue[], preparationTasks: number) {
+function countActionableItems(
+  issues: LabIssue[],
+  preparationTasks: number,
+  pendingBorrowingApprovals = 0
+) {
   return (
     issues.length +
     (issues.some((issue) => issue.kind === "preparation")
       ? Math.max(0, preparationTasks - 1)
+      : 0) +
+    (issues.some((issue) => issue.kind === "borrowing-approval")
+      ? Math.max(0, pendingBorrowingApprovals - 1)
       : 0)
   );
 }
@@ -91,23 +98,17 @@ function IssueSummary({
       href: "/operations?view=returns",
     },
     {
-      label: "Returned with issues",
-      count: status.returnedWithIssues,
-      href: "/operations?view=returned-with-issues",
-    },
-    {
-      label: "Broken items",
-      count: status.unresolvedReports,
-      href: "/operations?view=broken",
-    },
-    {
-      label: "General",
-      count: status.generalReports,
-      href: "/operations?view=general",
+      label: "Reported issues",
+      count:
+        status.unresolvedReports +
+        status.incompleteKits +
+        status.generalReports +
+        status.returnedWithIssues,
+      href: "/operations?view=reported-issues",
     },
     {
       label: "Items to prepare",
-      count: status.preparationTasks,
+      count: status.preparationTasks + status.pendingBorrowingApprovals,
       href: "/operations?view=to-prepare",
     },
     {
@@ -137,7 +138,7 @@ function IssueSummary({
         <Link
           key={label}
           to={href}
-          className="flex h-full min-w-0 flex-col rounded-xl bg-gray-50 px-2.5 py-2 transition hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-1 sm:px-3"
+          className="flex h-full min-w-0 flex-col rounded-xl bg-gray-50 px-2.5 py-2 transition hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-primary-700 focus:ring-offset-1 sm:px-3"
         >
           <p className="break-words text-[0.68rem] font-bold uppercase tracking-wide text-gray-500">
             {label}
@@ -163,7 +164,8 @@ export function LabStatusCard({
   const visibleIssues = status.issues.slice(0, 3);
   const actionableItemCount = countActionableItems(
     status.issues,
-    status.preparationTasks
+    status.preparationTasks,
+    status.pendingBorrowingApprovals
   );
   return (
     <section
@@ -183,7 +185,7 @@ export function LabStatusCard({
         <div className="flex shrink-0 items-center gap-3">
           <Link
             to="/operations"
-            className="text-sm font-bold text-red-700 hover:text-red-800 hover:underline focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2"
+            className="text-sm font-bold text-red-700 hover:text-red-800 hover:underline focus:outline-none focus:ring-2 focus:ring-primary-700 focus:ring-offset-2"
           >
             View all
           </Link>
@@ -257,7 +259,7 @@ export function LabStatusCard({
             </div>
             <Link
               to="/operations?view=ready-for-pickup"
-              className="shrink-0 text-sm font-bold text-red-700 hover:underline focus:outline-none focus:ring-2 focus:ring-red-700"
+              className="shrink-0 text-sm font-bold text-red-700 hover:underline focus:outline-none focus:ring-2 focus:ring-primary-700"
             >
               View ready pickups
             </Link>
@@ -310,7 +312,11 @@ export function StaffLabStatusBell({
   }, [readStateKey]);
 
   const currentIssueCount = status
-    ? countActionableItems(status.issues, status.preparationTasks)
+    ? countActionableItems(
+        status.issues,
+        status.preparationTasks,
+        status.pendingBorrowingApprovals
+      )
     : 0;
   const seenIssueKeys =
     seenState.key === readStateKey ? new Set(seenState.issueKeys) : new Set();
@@ -320,7 +326,8 @@ export function StaffLabStatusBell({
     ) ?? [];
   const newIssueCount = countActionableItems(
     newIssues,
-    status?.preparationTasks ?? 0
+    status?.preparationTasks ?? 0,
+    status?.pendingBorrowingApprovals ?? 0
   );
 
   function changeOpen(nextOpen: boolean) {
@@ -355,7 +362,7 @@ export function StaffLabStatusBell({
       label="Open lab status notifications"
       title="Lab status"
       description={description}
-      triggerClassName="flex size-11 cursor-pointer items-center justify-center rounded-xl border border-gray-200 text-gray-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-1 md:size-10"
+      triggerClassName="flex size-11 cursor-pointer items-center justify-center rounded-xl border border-gray-200 text-gray-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-primary-700 focus:ring-offset-1 md:size-10"
       headerIcon={
         status && status.severity !== "healthy" ? (
           <AlertTriangle
@@ -403,7 +410,7 @@ export function StaffLabStatusBell({
       <Link
         to="/operations"
         onClick={() => setIsOpen(false)}
-        className="mt-3 inline-flex items-center text-xs font-bold text-red-700 hover:text-red-800 hover:underline focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2 max-md:min-h-11"
+        className="mt-3 inline-flex items-center text-xs font-bold text-red-700 hover:text-red-800 hover:underline focus:outline-none focus:ring-2 focus:ring-primary-700 focus:ring-offset-2 max-md:min-h-11"
       >
         Open operations
       </Link>

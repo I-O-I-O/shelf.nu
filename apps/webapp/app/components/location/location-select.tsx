@@ -75,6 +75,7 @@ type LocationSelectProps = BulkProps & {
   forceServerSearch?: boolean;
   /** Disable interaction while the containing form is saving. */
   disabled?: boolean;
+  onLocationChange?: (locationId: string) => void;
 };
 
 /**
@@ -93,6 +94,7 @@ export const LocationSelect = ({
   hideExtraContent = false,
   forceServerSearch = false,
   disabled: formDisabled = false,
+  onLocationChange,
   ...restProps
 }: LocationSelectProps) => {
   const navigation = useNavigation();
@@ -131,7 +133,10 @@ export const LocationSelect = ({
           closeOnSelect
           allowClear
           excludeItems={excludeIds}
-          onChange={(value) => setLocationId(value)}
+          onChange={(value) => {
+            setLocationId(value);
+            onLocationChange?.(value ?? "");
+          }}
           popoverZIndexClassName={popoverZIndexClassName}
           extraContent={
             hideExtraContent

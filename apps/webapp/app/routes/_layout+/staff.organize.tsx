@@ -279,7 +279,7 @@ export default function StaffOrganizePage() {
               “Review our development boards and suggest where they should go.”
             </li>
           </ul>
-          <button className="rounded-md bg-red-700 px-4 py-2 text-sm font-semibold text-white">
+          <button className="rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white">
             Analyze
           </button>
         </Form>
@@ -391,7 +391,7 @@ export default function StaffOrganizePage() {
                         </option>
                       ))}
                     </select>
-                    <button className="rounded bg-red-700 px-3 py-2 text-white">
+                    <button className="rounded bg-primary-600 px-3 py-2 text-white">
                       Use this location
                     </button>
                   </Form>
@@ -429,7 +429,7 @@ export default function StaffOrganizePage() {
                       </option>
                     ))}
                   </select>
-                  <button className="rounded bg-red-700 px-3 py-2 text-white">
+                  <button className="rounded bg-primary-600 px-3 py-2 text-white">
                     Use this parent
                   </button>
                 </Form>
@@ -560,7 +560,7 @@ export default function StaffOrganizePage() {
                   />
                   <button
                     disabled={!structureProposal.deletionReview.totalSelected}
-                    className="rounded bg-red-700 px-4 py-2 text-sm font-semibold text-white"
+                    className="rounded bg-primary-600 px-4 py-2 text-sm font-semibold text-white"
                   >
                     Apply approved changes
                   </button>
@@ -768,7 +768,7 @@ export default function StaffOrganizePage() {
                                 ?.action === "CREATE")
                         )
                       }
-                      className="rounded-md bg-red-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                      className="rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
                     >
                       Create all
                     </button>

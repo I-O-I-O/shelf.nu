@@ -269,12 +269,12 @@ export async function action({ context, request }: ActionFunctionArgs) {
         throw new Error(
           `This QR belongs to ${
             scannedAsset?.title ?? "another item"
-          }. Scan a ${requestedAsset?.title ?? "matching Kit"}.`
+          }. Scan a matching item QR code.`
         );
       }
       if (!scannedAsset) {
         throw new Error(
-          "The scanned QR does not resolve to an active Kit unit."
+          "The scanned QR does not resolve to an active individual unit."
         );
       }
       const unitNumber = getPhysicalUnitLabelFromTitle(scannedAsset.title);
@@ -626,7 +626,11 @@ function CheckoutLine({
   const quantity = item.borrowQuantity;
   const maxBorrowDays = item.maxBorrowDays ?? 45;
   const [proposal, setProposal] = useState<PreparedBorrowProposal | null>(null);
-  const offersPreparationChoice = item.requiresStaffPreparation === true;
+  const offersPreparationChoice = Boolean(
+    item.hasKitMembership &&
+      item.type === "INDIVIDUAL" &&
+      item.requiresStaffPreparation === true
+  );
   const [borrowPath, setBorrowPath] = useState<"have" | "prepare">(
     offersPreparationChoice ? "prepare" : "have"
   );
@@ -802,7 +806,8 @@ function CheckoutLine({
   const requiresPhysicalUnit = item.type === "INDIVIDUAL";
   const requestPreparation =
     offersPreparationChoice && borrowPath === "prepare";
-  const needExactUnits = requiresPhysicalUnit && !requestPreparation;
+  const needExactUnits =
+    requiresPhysicalUnit && !requestPreparation && !requiresBorrowApproval;
   const canReviewBorrowing =
     !accessApprovalRequired &&
     (quantity <= dateAvailability || canUseStaffReservationOverlap) &&
@@ -952,7 +957,7 @@ function CheckoutLine({
           <Link
             to={`/ioio/browse/${item.id}`}
             aria-label={`View ${item.title}`}
-            className="shrink-0 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+            className="shrink-0 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700"
           >
             <StudentAssetPlaceholder
               asset={item}
@@ -975,41 +980,32 @@ function CheckoutLine({
             </p>
             {!pendingApproval ? (
               <div className="mt-1">
-                <p
-                  className={`text-sm font-semibold ${
-                    requiresStaffPreparation ||
-                    requiresBorrowApproval ||
-                    accessApprovalRequired
-                      ? "text-amber-900"
-                      : "text-green-800"
-                  }`}
-                >
-                  {availabilityData && availabilityData.staffReservedCount > 0
-                    ? "Overlaps with selected dates"
-                    : dateAvailability <= 0
-                    ? "No physical units available"
-                    : requiresStaffPreparation
-                    ? "Preparation required"
-                    : accessApprovalRequired
-                    ? "IOIO borrowing approval required"
-                    : requiresBorrowApproval
-                    ? "TA approval required"
-                    : "Available now"}
-                </p>
-                {dateAvailability > 0 && requiresStaffPreparation ? (
-                  <p className="text-xs text-gray-600">
-                    A TA will prepare this item for pickup and notify you when
-                    it&apos;s ready.
-                  </p>
-                ) : null}
-                {dateAvailability > 0 &&
-                !requiresStaffPreparation &&
-                !requiresBorrowApproval &&
-                !accessApprovalRequired ? (
-                  <p className="text-xs text-gray-600">
-                    You can take this item immediately after confirming.
-                  </p>
-                ) : null}
+                <div className="flex flex-wrap gap-1.5">
+                  {dateAvailability <= 0 ? (
+                    <span className="text-sm font-semibold text-amber-900">
+                      No physical units available
+                    </span>
+                  ) : null}
+                  {requiresBorrowApproval ? (
+                    <span className="rounded-full border border-primary-200 bg-primary-50 px-2 py-0.5 text-xs font-semibold text-primary-700">
+                      Approval required
+                    </span>
+                  ) : null}
+                  {availabilityData &&
+                  availabilityData.staffReservedCount > 0 ? (
+                    <span className="text-sm font-semibold text-amber-900">
+                      Overlaps with selected dates
+                    </span>
+                  ) : null}
+                  {dateAvailability > 0 &&
+                  !requiresStaffPreparation &&
+                  !requiresBorrowApproval &&
+                  !accessApprovalRequired ? (
+                    <span className="text-sm font-semibold text-green-800">
+                      Available now
+                    </span>
+                  ) : null}
+                </div>
                 <p className="text-xs text-gray-600">
                   Maximum {maxBorrowDays} days · Return by{" "}
                   {proposal
@@ -1108,8 +1104,8 @@ function CheckoutLine({
               <div className="mb-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-950">
                 <p className="font-semibold">
                   {quantity === 1
-                    ? "Correct kit"
-                    : `${selectedUnits.length} of ${quantity} kits confirmed`}
+                    ? "Correct unit"
+                    : `${selectedUnits.length} of ${quantity} units confirmed`}
                 </p>
                 <ul className="mt-1 space-y-1">
                   {selectedUnits.map((unit) => (
@@ -1135,7 +1131,7 @@ function CheckoutLine({
                         className="shrink-0 text-xs font-bold underline"
                         onClick={() => removeSelectedUnit(unit.id)}
                       >
-                        Change kit
+                        Change unit
                       </button>
                     </li>
                   ))}
@@ -1190,7 +1186,7 @@ function CheckoutLine({
               <p className="text-sm font-semibold text-blue-950">
                 {selectedUnits.length
                   ? `${selectedUnits.length} of ${quantity} ${
-                      quantity === 1 ? "kit" : "kits"
+                      quantity === 1 ? "unit" : "units"
                     } confirmed`
                   : "Select each physical unit before borrowing."}
               </p>
@@ -1217,7 +1213,7 @@ function CheckoutLine({
                         className="shrink-0 text-xs font-bold underline"
                         onClick={() => removeSelectedUnit(unit.id)}
                       >
-                        Change kit
+                        Change unit
                       </button>
                     </div>
                   ))}
@@ -1228,7 +1224,9 @@ function CheckoutLine({
                   <p className="mt-3 text-xs text-blue-900">
                     {selectedUnits.length
                       ? `${quantity - selectedUnits.length} more ${
-                          quantity - selectedUnits.length === 1 ? "kit" : "kits"
+                          quantity - selectedUnits.length === 1
+                            ? "unit"
+                            : "units"
                         } needed.`
                       : "Select the required physical units."}
                   </p>
@@ -1238,7 +1236,7 @@ function CheckoutLine({
                       setScanOpen(true);
                       setScanPaused(false);
                     }}
-                    className="mt-3 rounded-xl bg-red-700 px-4 py-2 text-sm font-bold text-white hover:bg-red-800"
+                    className="mt-3 rounded-xl bg-primary-600 px-4 py-2 text-sm font-bold text-white hover:bg-primary-700"
                   >
                     Scan physical unit QR
                   </button>
@@ -1542,8 +1540,7 @@ export default function IoioCheckout() {
     );
     setPendingApprovalIds(pending);
     const completed = successful.filter(
-      (result): result is ConfirmedBorrowResult =>
-        result.kind === "borrow" && result.status !== "pending_approval"
+      (result): result is ConfirmedBorrowResult => result.kind === "borrow"
     );
     const completions = completed.flatMap((result) => {
       const line = preparedLines[result.itemId];
@@ -1553,10 +1550,13 @@ export default function IoioCheckout() {
           itemId: result.itemId,
           title: line.title,
           quantity: result.quantity,
-          dueDate: result.requiresStaffPreparation
-            ? undefined
-            : result.dueDate ?? line.proposal.to.slice(0, 10),
+          dueDate:
+            result.status === "pending_approval" ||
+            result.requiresStaffPreparation
+              ? undefined
+              : result.dueDate ?? line.proposal.to.slice(0, 10),
           requiresStaffPreparation: result.requiresStaffPreparation,
+          approvalRequired: result.status === "pending_approval",
         },
       ];
     });
@@ -1571,6 +1571,22 @@ export default function IoioCheckout() {
         return title ? [title] : [];
       });
       setPreparationRequestTitles((current) => [...current, ...titles]);
+      setCompletedItems((current) => [
+        ...current,
+        ...preparationRequests.flatMap(({ itemId, quantity }) => {
+          const item = items.find((candidate) => candidate.id === itemId);
+          return item
+            ? [
+                {
+                  itemId,
+                  title: item.title,
+                  quantity,
+                  requiresStaffPreparation: true,
+                },
+              ]
+            : [];
+        }),
+      ]);
       setPreparationConfigurations((current) => {
         const next = { ...current };
         preparationRequests.forEach(({ itemId }) => delete next[itemId]);
@@ -1579,9 +1595,7 @@ export default function IoioCheckout() {
       preparationRequests.forEach(({ itemId }) => removeItem(itemId));
     }
     if (
-      pending.size === 0 &&
-      completions.length > 0 &&
-      preparationRequests.length === 0 &&
+      successful.length > 0 &&
       response.results.every((result) => result.ok)
     ) {
       setBorrowingComplete(true);
@@ -1637,16 +1651,18 @@ export default function IoioCheckout() {
         items={completedItems}
         dashboardPath={layoutData?.isIoioStaff ? "/home" : "/ioio"}
         completionPath={
-          completedItems.some((item) => item.requiresStaffPreparation) &&
-          !layoutData?.isIoioStaff
+          completedItems.some(
+            (item) => item.approvalRequired || item.requiresStaffPreparation
+          ) && !layoutData?.isIoioStaff
             ? "/ioio/loans"
             : layoutData?.isIoioStaff
             ? "/home"
             : "/ioio"
         }
         completionLabel={
-          completedItems.some((item) => item.requiresStaffPreparation) &&
-          !layoutData?.isIoioStaff
+          completedItems.some(
+            (item) => item.approvalRequired || item.requiresStaffPreparation
+          ) && !layoutData?.isIoioStaff
             ? "Go to My Loans"
             : "Go to Dashboard"
         }
@@ -1658,7 +1674,7 @@ export default function IoioCheckout() {
     <div>
       <SectionHeading
         title="Borrowing list"
-        text="Choose a borrowing option for each item, then confirm."
+        text="Review your items and confirm your request."
       />
       {preparationRequestTitles.length ? (
         <div
@@ -1749,7 +1765,7 @@ export default function IoioCheckout() {
                     !allItemsReady ||
                     confirmFetcher.state !== "idle"
                   }
-                  className="inline-flex min-h-10 items-center justify-center rounded-xl bg-red-700 px-4 text-sm font-bold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex min-h-10 items-center justify-center rounded-xl bg-primary-600 px-4 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {confirmFetcher.state !== "idle"
                     ? "Confirming borrowing..."

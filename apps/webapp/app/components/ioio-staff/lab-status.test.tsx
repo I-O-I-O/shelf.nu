@@ -22,7 +22,7 @@ function createStatus(count: number): LabStatus {
     severity: "attention",
     title: `Wrong location ${index + 1}`,
     detail: "Shelf B",
-    href: "/operations?view=general",
+    href: "/operations?view=reported-issues",
   }));
 
   return createLabStatus({
@@ -76,6 +76,59 @@ describe("LabStatusCard", () => {
       </MemoryRouter>
     );
     expect(screen.getByText("1 item needs action.")).toBeInTheDocument();
+  });
+
+  it("adds borrowing approvals to Items to prepare without double-counting Needs attention", () => {
+    const status = createStatus(0);
+    status.pendingBorrowingApprovals = 2;
+    status.totalIssues = 1;
+    status.issues = [
+      {
+        id: "borrowing-approvals:pending",
+        kind: "borrowing-approval",
+        severity: "attention",
+        title: "2 borrowing requests need approval",
+        detail: "Review borrowing requests in Items to prepare.",
+        href: "/operations?view=to-prepare",
+      },
+    ];
+
+    render(
+      <MemoryRouter>
+        <LabStatusCard status={status} />
+      </MemoryRouter>
+    );
+
+    expect(
+      screen.getByRole("link", { name: /Items to prepare\s*2/ })
+    ).toHaveAttribute("href", "/operations?view=to-prepare");
+    expect(screen.getByText("2 items need action.")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Borrowing approvals/ })
+    ).not.toBeInTheDocument();
+  });
+
+  it("combines reported issue categories into one summary count", () => {
+    const status = createLabStatus({
+      unresolvedReports: 2,
+      incompleteKits: 1,
+      generalReports: 3,
+      returnedWithIssues: 4,
+    });
+
+    render(
+      <MemoryRouter>
+        <LabStatusCard status={status} />
+      </MemoryRouter>
+    );
+
+    expect(
+      screen.getByRole("link", { name: /Reported issues\s*10/ })
+    ).toHaveAttribute("href", "/operations?view=reported-issues");
+    expect(screen.queryByRole("link", { name: /Broken items/ })).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: /Returned with issues/ })
+    ).toBeNull();
   });
 });
 

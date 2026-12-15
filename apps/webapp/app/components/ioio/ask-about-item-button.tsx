@@ -34,7 +34,7 @@ export function AskAboutItemButton(props: AskAboutItemButtonProps) {
   return (
     <Link
       to={buildAskUrl(props)}
-      className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 shadow-sm transition hover:border-red-300 hover:bg-red-50 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-red-200 focus:ring-offset-2 sm:w-auto"
+      className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 shadow-sm transition hover:border-red-300 hover:bg-red-50 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-primary-200 focus:ring-offset-2 sm:w-auto"
     >
       <MessageCircle aria-hidden="true" className="size-4 shrink-0" />
       Ask IOIO about this item

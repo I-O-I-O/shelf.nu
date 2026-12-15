@@ -20,11 +20,11 @@ export const config: Config = {
   disableSignup: DISABLE_SIGNUP || false,
   disableSSO: DISABLE_SSO || false,
   logoPath: {
-    fullLogo: "/static/images/logo-full-color(x2).png",
-    symbol: "/static/images/shelf-symbol.png",
+    fullLogo: "/static/images/ioio-logo-red.png",
+    symbol: "/static/images/ioio-app-icon.png",
   },
   faviconPath: "/static/favicon.ico",
-  emailPrimaryColor: "#EF6820",
+  emailPrimaryColor: "#E4032E",
   showHowDidYouFindUs: SHOW_HOW_DID_YOU_FIND_US || false,
 };
 ```
@@ -152,8 +152,8 @@ Defines the paths to your application logos. These are used throughout the appli
 
 **Default values:**
 
-- `fullLogo`: `"/static/images/logo-full-color(x2).png"`
-- `symbol`: `"/static/images/shelf-symbol.png"`
+- `fullLogo`: `"/static/images/ioio-logo-red.png"`
+- `symbol`: `"/static/images/ioio-app-icon.png"`
 
 ```ts
 // Custom logo paths
@@ -178,11 +178,11 @@ faviconPath: "/static/my-favicon.ico";
 
 Primary color used in email templates and notifications.
 
-**Default value:** `"#EF6820"` (Shelf orange)
+**Default value:** `"#E4032E"` (IOIO Lab primary red)
 
 ```ts
 // Custom email color
-emailPrimaryColor: "#FF5733";
+emailPrimaryColor: "#BE0027";
 ```
 
 ## Environment Variables

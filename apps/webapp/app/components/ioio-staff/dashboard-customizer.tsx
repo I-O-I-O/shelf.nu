@@ -193,7 +193,7 @@ export function DashboardCustomizer({
                         disabled={isSaving}
                         onChange={() => toggleVisibility(id)}
                         aria-label={`${widget.label} shown`}
-                        className="size-4 accent-red-700"
+                        className="size-4 accent-primary-700"
                       />
                       {isHidden ? "Hidden" : "Shown"}
                     </label>

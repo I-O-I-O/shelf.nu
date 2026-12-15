@@ -1,5 +1,11 @@
 import { createElement } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRoutesStub } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -87,6 +93,12 @@ function renderBorrowingList(
   requiresStaffPreparation: boolean,
   options: {
     itemType?: StudentCheckoutItem["type"];
+    hasKitMembership?: boolean;
+    requiresBorrowApproval?: boolean;
+    title?: string;
+    availableQuantity?: number;
+    maxBorrowDays?: number | null;
+    location?: string | null;
     loadProposal?: boolean;
     reservationWarning?: boolean;
     physicalAvailable?: number;
@@ -95,23 +107,24 @@ function renderBorrowingList(
 ) {
   const itemType = options.itemType ?? "INDIVIDUAL";
   const itemId = itemType === "QUANTITY_TRACKED" ? "motor" : "makey-kit";
-  const itemTitle = itemType === "QUANTITY_TRACKED" ? "Motor" : "Makey Kit";
+  const itemTitle =
+    options.title ?? (itemType === "QUANTITY_TRACKED" ? "Motor" : "Makey Kit");
   const item: StudentCheckoutItem = {
     id: itemId,
     preparationSubmissionToken: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     title: itemTitle,
     type: itemType,
-    isKit: itemType === "INDIVIDUAL",
+    hasKitMembership: options.hasKitMembership ?? itemType === "INDIVIDUAL",
     mainImage: null,
     thumbnailImage: null,
     quantity: 5,
     borrowQuantity: 1,
     assetModel: null,
-    availableQuantity: 5,
-    maxBorrowDays: 45,
-    requiresBorrowApproval: false,
+    availableQuantity: options.availableQuantity ?? 5,
+    maxBorrowDays: options.maxBorrowDays ?? 45,
+    requiresBorrowApproval: options.requiresBorrowApproval ?? false,
     requiresStaffPreparation,
-    location: "Container A1-1",
+    location: options.location ?? "Container A1-1",
     candidateAssetIds: ["makey-kit-unit-001"],
   };
   window.sessionStorage.clear();
@@ -226,7 +239,7 @@ function renderMixedBorrowingList(
       preparationSubmissionToken: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       title: "Makey Kit",
       type: "INDIVIDUAL",
-      isKit: true,
+      hasKitMembership: true,
       mainImage: null,
       thumbnailImage: null,
       quantity: 5,
@@ -244,7 +257,7 @@ function renderMixedBorrowingList(
       preparationSubmissionToken: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
       title: "Motor",
       type: "QUANTITY_TRACKED",
-      isKit: false,
+      hasKitMembership: false,
       mainImage: null,
       thumbnailImage: null,
       quantity: 5,
@@ -253,9 +266,27 @@ function renderMixedBorrowingList(
       availableQuantity: 5,
       maxBorrowDays: 45,
       requiresBorrowApproval: false,
-      requiresStaffPreparation: false,
+      requiresStaffPreparation: true,
       location: "Container B1-1",
       candidateAssetIds: ["motor"],
+    },
+    {
+      id: "rtx-4070",
+      preparationSubmissionToken: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      title: "RTX 4070",
+      type: "INDIVIDUAL",
+      hasKitMembership: false,
+      mainImage: null,
+      thumbnailImage: null,
+      quantity: 3,
+      borrowQuantity: 1,
+      assetModel: null,
+      availableQuantity: 3,
+      maxBorrowDays: 30,
+      requiresBorrowApproval: true,
+      requiresStaffPreparation: true,
+      location: "Storage Room",
+      candidateAssetIds: ["rtx-4070-001", "rtx-4070-002", "rtx-4070-003"],
     },
   ];
   const prepareCounts = new Map<string, number>();
@@ -271,16 +302,17 @@ function renderMixedBorrowingList(
         const intent = formData.get("intent");
         options.onAction?.(String(intent));
         if (intent === "availability") {
+          const assetId = String(formData.get("assetId"));
           const hasOverlap =
-            options.reservationWarning &&
-            formData.get("assetId") === "makey-kit";
+            options.reservationWarning && assetId === "makey-kit";
+          const availableQuantity = assetId === "rtx-4070" ? 3 : 5;
           return {
             ok: true,
             intent: "availability",
-            availableQuantity: hasOverlap ? 0 : 5,
-            totalQuantity: 5,
+            availableQuantity: hasOverlap ? 0 : availableQuantity,
+            totalQuantity: availableQuantity,
             staffReservedCount: hasOverlap ? 5 : 0,
-            availableWithoutStaffReservations: 5,
+            availableWithoutStaffReservations: availableQuantity,
             staffReservationFrom: null,
             staffReservationTo: null,
           };
@@ -341,19 +373,19 @@ function renderMixedBorrowingList(
   return render(createElement(Stub, { initialEntries: ["/ioio/checkout"] }));
 }
 
-it("keeps preparation metadata once and omits global borrowing guidance", async () => {
+it("keeps kit preparation choices without showing a preparation indicator", async () => {
   renderBorrowingList(true);
 
   expect(
     await screen.findByRole("heading", { name: "Makey Kit" })
   ).toBeTruthy();
   expect(screen.getByText("5 available · Container A1-1")).toBeTruthy();
-  expect(screen.getAllByText("Preparation required")).toHaveLength(1);
+  expect(screen.queryByText("Preparation required")).toBeNull();
   expect(
-    screen.getAllByText(
+    screen.queryByText(
       "A TA will prepare this item for pickup and notify you when it's ready."
     )
-  ).toHaveLength(1);
+  ).toBeNull();
   expect(screen.getAllByText(/Maximum 45 days · Return by/)).toHaveLength(1);
   expect(screen.queryByText("Opening hours")).toBeNull();
   expect(screen.queryByText("Preparation & pickup")).toBeNull();
@@ -362,6 +394,137 @@ it("keeps preparation metadata once and omits global borrowing guidance", async 
   expect(screen.getByRole("button", { name: /Prepare for me/ })).toBeTruthy();
   expect(screen.getByText("Quantity")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Remove" })).toBeTruthy();
+});
+
+it("keeps kit choices on genuine kits and uses compact controls for ordinary mixed-basket items", async () => {
+  renderMixedBorrowingList();
+  await screen.findByRole("heading", { name: "Makey Kit" });
+  await screen.findByRole("heading", { name: "Motor" });
+  await screen.findByRole("heading", { name: "RTX 4070" });
+
+  const kitCard = screen
+    .getByRole("heading", { name: "Makey Kit" })
+    .closest("article");
+  const quantityCard = screen
+    .getByRole("heading", { name: "Motor" })
+    .closest("article");
+  const individualCard = screen
+    .getByRole("heading", { name: "RTX 4070" })
+    .closest("article");
+
+  expect(kitCard).not.toBeNull();
+  expect(quantityCard).not.toBeNull();
+  expect(individualCard).not.toBeNull();
+  expect(
+    within(kitCard as HTMLElement).getByRole("button", {
+      name: /I have the kit/,
+    })
+  ).toBeTruthy();
+  expect(
+    within(quantityCard as HTMLElement).queryByText(
+      "How would you like to borrow it?"
+    )
+  ).toBeNull();
+  expect(
+    within(quantityCard as HTMLElement).queryByText("Preparation required")
+  ).toBeNull();
+  expect(
+    within(quantityCard as HTMLElement).queryByText("Approval required")
+  ).toBeNull();
+  expect(
+    within(quantityCard as HTMLElement).getByRole("button", {
+      name: "Remove",
+    })
+  ).toBeTruthy();
+  expect(
+    within(individualCard as HTMLElement).queryByText(
+      "How would you like to borrow it?"
+    )
+  ).toBeNull();
+  expect(
+    within(individualCard as HTMLElement).queryByRole("button", {
+      name: /I have the kit|Prepare for me/,
+    })
+  ).toBeNull();
+  expect(
+    within(individualCard as HTMLElement).getByText("Approval required")
+  ).toBeTruthy();
+  expect(
+    within(individualCard as HTMLElement).queryByText("Preparation required")
+  ).toBeNull();
+  expect(
+    within(individualCard as HTMLElement).getByText(
+      "3 available · Storage Room"
+    )
+  ).toBeTruthy();
+  expect(
+    within(individualCard as HTMLElement).getByText(
+      /Maximum 30 days · Return by/
+    )
+  ).toBeTruthy();
+  expect(
+    within(individualCard as HTMLElement).getByText("Quantity")
+  ).toBeTruthy();
+  expect(
+    within(individualCard as HTMLElement).getByRole("button", {
+      name: "Remove",
+    })
+  ).toBeTruthy();
+  expect(
+    within(individualCard as HTMLElement).queryByText(
+      "Your request will remain pending until Staff approves it."
+    )
+  ).toBeNull();
+  expect(
+    within(individualCard as HTMLElement).queryByText(
+      "A TA will prepare this item for pickup and notify you when it's ready."
+    )
+  ).toBeNull();
+});
+
+it("reproduces RTX 4070 as ordinary QR-tracked equipment with compact requirements", async () => {
+  renderBorrowingList(true, {
+    itemType: "INDIVIDUAL",
+    hasKitMembership: false,
+    requiresBorrowApproval: true,
+    title: "RTX 4070",
+    availableQuantity: 3,
+    maxBorrowDays: 30,
+    location: "Storage Room",
+  });
+  await screen.findByRole("heading", { name: "RTX 4070" });
+
+  const card = screen
+    .getByRole("heading", { name: "RTX 4070" })
+    .closest("article");
+  expect(card).not.toBeNull();
+  expect(
+    within(card as HTMLElement).getByText("3 available · Storage Room")
+  ).toBeTruthy();
+  expect(
+    within(card as HTMLElement).getByText("Approval required")
+  ).toBeTruthy();
+  expect(
+    within(card as HTMLElement).queryByText("Preparation required")
+  ).toBeNull();
+  expect(
+    within(card as HTMLElement).queryByText("How would you like to borrow it?")
+  ).toBeNull();
+  expect(
+    within(card as HTMLElement).queryByRole("button", {
+      name: /I have the kit|Prepare for me/,
+    })
+  ).toBeNull();
+  expect(
+    within(card as HTMLElement).queryByText(
+      "Your request will remain pending until Staff approves it."
+    )
+  ).toBeNull();
+  expect(
+    within(card as HTMLElement).queryByText(
+      "A TA will prepare this item for pickup and notify you when it's ready."
+    )
+  ).toBeNull();
 });
 
 it("shows only one concise availability summary without preparation", async () => {
@@ -373,8 +536,8 @@ it("shows only one concise availability summary without preparation", async () =
   expect(screen.getByText("5 available · Container A1-1")).toBeTruthy();
   expect(screen.getAllByText("Available now")).toHaveLength(1);
   expect(
-    screen.getAllByText("You can take this item immediately after confirming.")
-  ).toHaveLength(1);
+    screen.queryByText("You can take this item immediately after confirming.")
+  ).toBeNull();
   expect(screen.getAllByText(/Maximum 45 days · Return by/)).toHaveLength(1);
   expect(screen.queryByText(/Ready to borrow/)).toBeNull();
   expect(screen.queryByText("Available: 5")).toBeNull();

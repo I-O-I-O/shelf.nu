@@ -18,10 +18,22 @@ export const assetAdvancedSettingsSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  ioioBorrowApprovalOverride: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === "true")),
   requiresStaffPreparation: z
     .string()
     .optional()
     .transform((value) => value === "true"),
+  ioioStaffPreparationOverride: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === "true")),
+  ioioReturnInspectionOverride: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === "true")),
   requiresReturnPhoto: z
     .string()
     .optional()

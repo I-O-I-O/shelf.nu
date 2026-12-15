@@ -83,6 +83,9 @@ export interface UpdateAssetPayload {
   availableToBook?: Asset["availableToBook"];
   requiresBorrowApproval?: Asset["requiresBorrowApproval"];
   requiresStaffPreparation?: Asset["requiresStaffPreparation"];
+  ioioBorrowApprovalOverride?: Asset["ioioBorrowApprovalOverride"];
+  ioioStaffPreparationOverride?: Asset["ioioStaffPreparationOverride"];
+  ioioReturnInspectionOverride?: Asset["ioioReturnInspectionOverride"];
   requiresReturnPhoto?: Asset["requiresReturnPhoto"];
   maxBorrowDays?: Asset["maxBorrowDays"];
   extensionBorrowDays?: Asset["extensionBorrowDays"];

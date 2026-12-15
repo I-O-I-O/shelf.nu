@@ -8,7 +8,7 @@ export function StaffLogo({ compact = false, large = false }: StaffLogoProps) {
   return (
     <div
       data-testid="ioio-staff-logo"
-      className={`flex aspect-[316/129] items-center justify-center overflow-hidden rounded-2xl bg-red-800 p-1.5 ${
+      className={`flex aspect-[316/129] items-center justify-center overflow-hidden rounded-2xl bg-primary-600 p-1.5 ${
         large ? "w-40" : compact ? "w-24" : "w-32"
       }`}
     >

@@ -126,14 +126,14 @@ describe("IOIO physical inventory state", () => {
         ...available,
         issueReportTypes: ["ITEM_DAMAGED"],
       })
-    ).toBe("Broken");
+    ).toBe("Returned with issues");
 
     expect(
       getIoioPhysicalUnitState({
         ...available,
         issueReportTypes: ["ITEM_MISSING"],
       })
-    ).toBe("Broken");
+    ).toBe("Returned with issues");
     expect(
       getIoioPhysicalUnitState({
         ...available,
@@ -157,7 +157,7 @@ describe("IOIO physical inventory state", () => {
         ...available,
         issueReportTypes: ["ITEM_DAMAGED"],
       })
-    ).toBe("Broken");
+    ).toBe("Returned with issues");
 
     expect(
       getIoioPhysicalUnitState({

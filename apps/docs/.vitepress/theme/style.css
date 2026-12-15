@@ -1,20 +1,20 @@
 :root {
   /* Hero title colors */
-  --vp-home-hero-name-color: #ef6820;
-  --vp-home-hero-name-background: linear-gradient(120deg, #ef6820 30%, #ff8a50);
+  --vp-home-hero-name-color: #e4032e;
+  --vp-home-hero-name-background: linear-gradient(120deg, #e4032e 30%, #f65877);
 
   /* Brand colors - these control links and UI elements */
-  --vp-c-brand-1: #ef6820; /* Primary brand color */
-  --vp-c-brand-2: #ff8a50; /* Lighter brand color */
-  --vp-c-brand-3: #d55a1a; /* Darker brand color */
+  --vp-c-brand-1: #e4032e; /* IOIO Lab primary brand color */
+  --vp-c-brand-2: #f65877; /* Lighter brand color */
+  --vp-c-brand-3: #be0027; /* Darker brand color */
 
   /* Button colors */
-  --vp-button-brand-border: #ef6820;
+  --vp-button-brand-border: #e4032e;
   --vp-button-brand-text: #ffffff;
-  --vp-button-brand-bg: #ef6820;
-  --vp-button-brand-hover-border: #d55a1a;
+  --vp-button-brand-bg: #e4032e;
+  --vp-button-brand-hover-border: #be0027;
   --vp-button-brand-hover-text: #ffffff;
-  --vp-button-brand-hover-bg: #d55a1a;
+  --vp-button-brand-hover-bg: #be0027;
 }
 
 /* DON'T override text colors - let VitePress handle light/dark mode */
@@ -22,79 +22,79 @@
 
 /* Content links */
 .vp-doc a {
-  color: #ef6820;
+  color: #e4032e;
   text-decoration: none;
   border-bottom: 1px solid transparent;
   transition: all 0.25s;
 }
 
 .vp-doc a:hover {
-  color: #d55a1a;
-  border-bottom-color: #d55a1a;
+  color: #be0027;
+  border-bottom-color: #be0027;
 }
 
 /* Dark mode link colors */
 .dark .vp-doc a {
-  color: #ff8a50;
+  color: #f65877;
 }
 
 .dark .vp-doc a:hover {
-  color: #ef6820;
-  border-bottom-color: #ef6820;
+  color: #e4032e;
+  border-bottom-color: #e4032e;
 }
 
 /* Navigation links */
 .VPNavBarMenuLink:hover {
-  color: #ef6820 !important;
+  color: #e4032e !important;
 }
 
 .dark .VPNavBarMenuLink:hover {
-  color: #ff8a50 !important;
+  color: #f65877 !important;
 }
 
 /* Sidebar links */
 .VPSidebarItem.is-link:hover .text {
-  color: #ef6820 !important;
+  color: #e4032e !important;
 }
 
 .dark .VPSidebarItem.is-link:hover .text {
-  color: #ff8a50 !important;
+  color: #f65877 !important;
 }
 
 /* Table links */
 .vp-doc table a {
-  color: #ef6820;
+  color: #e4032e;
   font-weight: 500;
 }
 
 .vp-doc table a:hover {
-  color: #d55a1a;
+  color: #be0027;
 }
 
 .dark .vp-doc table a {
-  color: #ff8a50;
+  color: #f65877;
 }
 
 .dark .vp-doc table a:hover {
-  color: #ef6820;
+  color: #e4032e;
 }
 
 /* Code links */
 .vp-doc code a {
-  color: #ef6820;
+  color: #e4032e;
 }
 
 .dark .vp-doc code a {
-  color: #ff8a50;
+  color: #f65877;
 }
 
 /* External link icon */
 .vp-doc a.vp-external-link-icon {
-  color: #ef6820;
+  color: #e4032e;
 }
 
 .dark .vp-doc a.vp-external-link-icon {
-  color: #ff8a50;
+  color: #f65877;
 }
 
 /* Override hero image size at larger screens */

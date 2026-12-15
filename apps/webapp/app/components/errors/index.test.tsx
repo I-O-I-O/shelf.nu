@@ -259,7 +259,7 @@ describe("ErrorContent report-an-issue", () => {
     expect(errorLogo.querySelector("img")?.getAttribute("alt")).toBe(
       "IOIO Lab"
     );
-    expect(errorLogo).toHaveClass("bg-red-800", "rounded-2xl");
+    expect(errorLogo).toHaveClass("bg-primary-600", "rounded-2xl");
     expect(errorLogo).toHaveClass("w-40");
     const image = errorLogo.querySelector("img");
     expect(image?.getAttribute("src")).toBe(

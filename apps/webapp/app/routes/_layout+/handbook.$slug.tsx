@@ -244,7 +244,7 @@ export default function HandbookArticlePage() {
               to={`/handbook/${encodeURIComponent(
                 article.slug
               )}/edit?improve=1`}
-              className="inline-flex h-9 items-center rounded-lg bg-red-700 px-3 text-sm font-semibold text-white hover:bg-red-800"
+              className="inline-flex h-9 items-center rounded-lg bg-primary-600 px-3 text-sm font-semibold text-white hover:bg-primary-700"
             >
               Edit article
             </Link>
@@ -552,7 +552,7 @@ function HandbookNavigationPanel({
           aria-expanded={!collapsed}
           aria-controls={id}
           onClick={toggle}
-          className="flex w-full items-center gap-2 rounded text-left text-xs font-bold uppercase tracking-[0.12em] text-gray-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-700"
+          className="flex w-full items-center gap-2 rounded text-left text-xs font-bold uppercase tracking-[0.12em] text-gray-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-700"
         >
           <ChevronRight
             aria-hidden="true"

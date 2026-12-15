@@ -140,7 +140,7 @@ describe("IOIO asset creation form", () => {
     const period = screen.getByLabelText("Maximum borrowing period");
     const extension = screen.getByLabelText("Extension period");
     const preparation = screen.getByLabelText("Requires preparation");
-    const returns = screen.getByLabelText("Return section for staff check");
+    const returns = screen.getByLabelText("Requires staff return inspection");
     const form = (screen.getByLabelText("Name") as HTMLInputElement).form!;
     fireEvent.change(period, { target: { value: "28" } });
     const submittedSettings = () =>
@@ -192,6 +192,41 @@ describe("IOIO asset creation form", () => {
     expect(screen.getByLabelText("Requires preparation")).toBeChecked();
   });
 
+  it("defaults all three restricted-location settings on and persists independent off overrides", () => {
+    render(
+      <IoioAssetCreateForm
+        title="Soldering station"
+        type="QUANTITY_TRACKED"
+        locationPolicyRestricted
+        showAssetModel={false}
+      />
+    );
+    fireEvent.click(screen.getByText("Advanced options"));
+
+    const approval = screen.getByLabelText("Requires staff approval");
+    const preparation = screen.getByLabelText("Requires preparation");
+    const inspection = screen.getByLabelText(
+      "Requires staff return inspection"
+    );
+    expect(approval).toBeChecked();
+    expect(preparation).toBeChecked();
+    expect(inspection).toBeChecked();
+
+    fireEvent.click(approval);
+    fireEvent.click(inspection);
+
+    const form = (screen.getByLabelText("Name") as HTMLInputElement).form!;
+    const values = new FormData(form);
+    expect(values.get("ioioBorrowApprovalOverride")).toBe("false");
+    expect(values.has("ioioStaffPreparationOverride")).toBe(false);
+    expect(values.get("ioioReturnInspectionOverride")).toBe("false");
+    // The automatic defaults are represented by NULL overrides, not by
+    // rewriting the legacy false values to true.
+    expect(values.get("requiresBorrowApproval")).toBe("false");
+    expect(values.get("requiresStaffPreparation")).toBe("false");
+    expect(values.get("returnHandling")).toBe("RETURN_TO_STORAGE");
+  });
+
   it("starts new assets with the existing quantity and preparation defaults", () => {
     render(<IoioAssetCreateForm showAssetModel={false} />);
 
@@ -200,7 +235,9 @@ describe("IOIO asset creation form", () => {
     ).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(screen.getByText("Advanced options"));
     expect(screen.getByLabelText("Requires preparation")).not.toBeChecked();
-    expect(screen.getByLabelText("Assigned storage location")).toBeChecked();
+    expect(
+      screen.getByLabelText("Requires staff return inspection")
+    ).not.toBeChecked();
   });
 
   it("presets preparation and return handling only when tracking changes to individual", () => {
@@ -212,27 +249,26 @@ describe("IOIO asset creation form", () => {
     fireEvent.click(screen.getByText("Advanced options"));
 
     const preparation = screen.getByLabelText("Requires preparation");
-    const staffReturn = screen.getByLabelText("Return section for staff check");
-    const storageReturn = screen.getByLabelText("Assigned storage location");
+    const staffReturn = screen.getByLabelText(
+      "Requires staff return inspection"
+    );
     expect(preparation).toBeChecked();
     expect(staffReturn).toBeChecked();
-    expect(storageReturn).not.toBeChecked();
 
     fireEvent.click(preparation);
     expect(preparation).not.toBeChecked();
-    fireEvent.click(storageReturn);
+    fireEvent.click(staffReturn);
     expect(staffReturn).not.toBeChecked();
-    expect(storageReturn).toBeChecked();
 
     // Re-selecting an already active value and other form changes preserve overrides.
     fireEvent.click(individualTracking);
     expect(preparation).not.toBeChecked();
-    expect(storageReturn).toBeChecked();
+    expect(staffReturn).not.toBeChecked();
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Edited item title" },
     });
     expect(preparation).not.toBeChecked();
-    expect(storageReturn).toBeChecked();
+    expect(staffReturn).not.toBeChecked();
   });
 
   it("keeps preparation and return handling when individual tracking is turned off", () => {
@@ -247,7 +283,9 @@ describe("IOIO asset creation form", () => {
     fireEvent.click(screen.getByText("Advanced options"));
 
     const preparation = screen.getByLabelText("Requires preparation");
-    const staffReturn = screen.getByLabelText("Return section for staff check");
+    const staffReturn = screen.getByLabelText(
+      "Requires staff return inspection"
+    );
     expect(preparation).toBeChecked();
     expect(staffReturn).toBeChecked();
     fireEvent.click(
@@ -280,12 +318,8 @@ describe("IOIO asset creation form", () => {
         requiresStaffPreparation
       );
       expect(
-        screen.getByLabelText("Return section for staff check")
+        screen.getByLabelText("Requires staff return inspection")
       ).toHaveProperty("checked", returnHandling === "RETURN_TO_RETURN_ZONE");
-      expect(screen.getByLabelText("Assigned storage location")).toHaveProperty(
-        "checked",
-        returnHandling === "RETURN_TO_STORAGE"
-      );
     }
   );
 
@@ -320,13 +354,13 @@ describe("IOIO asset creation form", () => {
     );
     fireEvent.click(screen.getByText("Advanced options"));
     fireEvent.click(screen.getByLabelText("Requires preparation"));
-    fireEvent.click(screen.getByLabelText("Assigned storage location"));
+    fireEvent.click(screen.getByLabelText("Requires staff return inspection"));
 
     const form = (screen.getByLabelText("Name") as HTMLInputElement).form;
     expect(form).toBeInTheDocument();
     const formData = new FormData(form!);
     expect(formData.get("type")).toBe("INDIVIDUAL");
-    expect(formData.get("requiresStaffPreparation")).toBeNull();
+    expect(formData.get("requiresStaffPreparation")).toBe("false");
     expect(formData.get("returnHandling")).toBe("RETURN_TO_STORAGE");
     expect(screen.getByLabelText("Shelf location selector")).toHaveAttribute(
       "data-location-id",
@@ -509,9 +543,11 @@ describe("IOIO asset creation form", () => {
       />
     );
 
-    expect(screen.getByText("Return section")).toBeInTheDocument();
     expect(
-      screen.getByLabelText("Return section for staff check")
+      screen.getByText("Requires staff return inspection")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Requires staff return inspection")
     ).toBeChecked();
   });
 
@@ -581,5 +617,46 @@ describe("IOIO asset creation form", () => {
         category: "uncategorized",
       }).success
     ).toBe(false);
+  });
+
+  it("shows active conversion blockers and disables the conversion action", () => {
+    render(
+      <IoioAssetCreateForm
+        id="asset-18"
+        title="Local conversion fixture"
+        type="QUANTITY_TRACKED"
+        quantity={18}
+        showAssetModel={false}
+        trackingConversionAssessment={{
+          direction: "QUANTITY_TO_INDIVIDUAL",
+          quantity: 18,
+          blockers: [
+            {
+              key: "booking:reserved-1",
+              title: "Booking: Upcoming lab session",
+              detail:
+                "This reserved booking still refers to these asset records. Remove this equipment from the booking or cancel the reservation first.",
+              href: "/bookings/reserved-1",
+            },
+          ],
+        }}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Individual QR tracking/ })
+    );
+
+    expect(
+      screen.getByText(
+        /18 physical units will become 18 individually QR-tracked units/
+      )
+    ).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Booking: Upcoming lab session" })
+    ).toHaveAttribute("href", "/bookings/reserved-1");
+    expect(
+      screen.getByRole("button", { name: "Convert all 18" })
+    ).toBeDisabled();
   });
 });

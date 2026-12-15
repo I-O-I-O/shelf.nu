@@ -405,7 +405,7 @@ function BorrowCard({
           name="intent"
           value="confirm-borrow"
           disabled={isSubmitting}
-          className="min-h-11 rounded-xl bg-red-600 px-4 font-semibold text-white hover:bg-red-700"
+          className="min-h-11 rounded-xl bg-primary-600 px-4 font-semibold text-white hover:bg-primary-600"
         >
           Confirm borrow
         </button>
@@ -472,7 +472,7 @@ function ReturnCard({
           name="intent"
           value="confirm-return"
           disabled={isSubmitting}
-          className="min-h-11 rounded-xl bg-red-600 px-4 font-semibold text-white hover:bg-red-700"
+          className="min-h-11 rounded-xl bg-primary-600 px-4 font-semibold text-white hover:bg-primary-600"
         >
           Confirm return
         </button>
@@ -555,7 +555,7 @@ function ReportCard({
         </select>
       </label>
       <label className="block text-sm font-medium text-gray-800">
-        Description
+        Describe the issue (required)
         <textarea
           name="description"
           defaultValue={proposal.description}
@@ -572,7 +572,7 @@ function ReportCard({
           name="intent"
           value="confirm-report"
           disabled={isSubmitting}
-          className="min-h-11 rounded-xl bg-red-600 px-4 font-semibold text-white hover:bg-red-700"
+          className="min-h-11 rounded-xl bg-primary-600 px-4 font-semibold text-white hover:bg-primary-600"
         >
           Submit report
         </button>
@@ -900,7 +900,7 @@ export default function IoioAsk() {
                   <div
                     className={`max-w-3xl rounded-2xl px-4 py-3 text-sm shadow-sm ${
                       message.role === "user"
-                        ? "rounded-br-md bg-red-600 text-white"
+                        ? "rounded-br-md bg-primary-600 text-white"
                         : "rounded-bl-md border border-gray-200 bg-white text-gray-800"
                     }`}
                   >
@@ -1022,12 +1022,12 @@ export default function IoioAsk() {
                 placeholder="Ask about equipment…"
                 rows={1}
                 disabled={fetcher.state !== "idle"}
-                className="min-h-11 flex-1 resize-none rounded-xl border-0 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-600 disabled:bg-gray-50"
+                className="min-h-11 flex-1 resize-none rounded-xl border-0 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-600 disabled:bg-gray-50"
               />
               <button
                 type="submit"
                 disabled={!draft.trim() || fetcher.state !== "idle"}
-                className="min-h-11 rounded-xl bg-red-600 px-4 font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="min-h-11 rounded-xl bg-primary-600 px-4 font-semibold text-white hover:bg-primary-600 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Send
               </button>

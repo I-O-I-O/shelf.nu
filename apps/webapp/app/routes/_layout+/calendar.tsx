@@ -322,7 +322,7 @@ function CalendarPage() {
         {canManageIoioReservations ? (
           <Link
             to="/calendar/new-reservation"
-            className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-red-700 px-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-red-800 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
+            className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-primary-600 px-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2"
           >
             <Plus className="size-4 shrink-0" aria-hidden="true" />
             New reservation
@@ -363,7 +363,7 @@ function CalendarPage() {
                 currentView={calendarView}
                 onViewChange={handleViewChange}
                 size="xs"
-                activeClassName="!border-red-700 !bg-red-700 !text-white"
+                activeClassName="!border-primary-600 !bg-primary-600 !text-white"
                 className="rounded-lg border border-gray-200 bg-white [&>button]:!h-9 [&>button]:!py-0"
               />
             ) : null}

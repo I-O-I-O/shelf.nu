@@ -16,6 +16,7 @@ import {
 import { z } from "zod";
 import { AssetImage } from "~/components/assets/asset-image";
 import { ASSET_IMAGE_FRAME_CLASSES } from "~/components/assets/asset-image/sizing";
+import { formatBookedQuantityTitle } from "~/components/booking/loan-presentation";
 import {
   formatStudentLabel,
   SectionHeading,
@@ -38,7 +39,7 @@ import {
   getIoioPhysicalUnitDisplayName,
 } from "~/modules/kit/ioio-kit-presentation";
 import { refreshExpiredKitImages } from "~/modules/kit/service.server";
-import { makeShelfError } from "~/utils/error";
+import { makeShelfError, ShelfError } from "~/utils/error";
 import { error, payload } from "~/utils/http.server";
 import { resolveStorageImageUrl } from "~/utils/storage.server";
 
@@ -384,6 +385,18 @@ export async function action({ context, request }: ActionFunctionArgs) {
       ) {
         throw new Error("Choose what is wrong with the item.");
       }
+      if (
+        parsed.issueState === "problem" &&
+        (!parsed.issueComment?.trim() || parsed.issueComment.trim().length < 3)
+      ) {
+        throw new ShelfError({
+          cause: null,
+          message: "Describe the issue in a short comment before continuing.",
+          label: "Report",
+          status: 400,
+          shouldBeCaptured: false,
+        });
+      }
       return data<ReturnActionData>({
         ok: true,
         intent: "return-prepared",
@@ -525,7 +538,7 @@ export default function IoioReturn() {
           <Link
             to={`/ioio/browse/${item.assetId}`}
             aria-label={`View ${formatStudentLabel(displayTitle)}`}
-            className="size-20 shrink-0 overflow-hidden rounded-2xl bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+            className="size-20 shrink-0 overflow-hidden rounded-2xl bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700"
           >
             <AssetImage
               asset={{
@@ -553,14 +566,12 @@ export default function IoioReturn() {
                       : undefined
                   }
                 >
-                  {formatStudentLabel(displayTitle)}
+                  {formatStudentLabel(
+                    formatBookedQuantityTitle(item.quantity, displayTitle)
+                  )}
                 </span>
               </Link>
             </h2>
-            <p className="mt-1 text-sm text-gray-600">
-              {item.quantity} {item.quantity === 1 ? "unit" : "units"} currently
-              borrowed
-            </p>
           </div>
         </div>
 
@@ -604,6 +615,7 @@ export default function IoioReturn() {
                   What is wrong?
                   <select
                     value={reportType}
+                    required
                     onChange={(event) => setReportType(event.target.value)}
                     className="mt-2 min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 font-normal"
                   >
@@ -616,12 +628,13 @@ export default function IoioReturn() {
                   </select>
                 </label>
                 <label className="block text-sm font-bold text-gray-900">
-                  What happened?{" "}
-                  <span className="font-normal text-gray-500">Optional</span>
+                  Describe the issue (required)
                   <textarea
                     value={problemComment}
                     onChange={(event) => setProblemComment(event.target.value)}
                     rows={3}
+                    required
+                    minLength={3}
                     maxLength={1000}
                     className="mt-2 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 font-normal"
                     placeholder="Tell the TAs what they should check."
@@ -650,7 +663,7 @@ export default function IoioReturn() {
                 <button
                   type="submit"
                   disabled={issueState === "problem" && !reportType}
-                  className="w-full rounded-xl bg-red-700 px-4 py-3 font-bold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="w-full rounded-xl bg-primary-600 px-4 py-3 font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Continue
                 </button>
@@ -710,7 +723,7 @@ export default function IoioReturn() {
                   type="submit"
                   name="intent"
                   value="finish-return"
-                  className="flex-1 rounded-xl bg-red-700 px-4 py-3 font-bold text-white hover:bg-red-800 sm:min-w-40"
+                  className="flex-1 rounded-xl bg-primary-600 px-4 py-3 font-bold text-white hover:bg-primary-700 sm:min-w-40"
                 >
                   I&apos;ve placed it there — confirm return
                 </button>

@@ -1,5 +1,5 @@
 import { Img } from "@react-email/components";
-import { ioioBrand } from "~/config/ioio-brand";
+import { IOIO_LOGO_WHITE_PATH, ioioBrand } from "~/config/ioio-brand";
 import { SERVER_URL } from "~/utils/env";
 
 export function LogoForEmail() {
@@ -12,7 +12,7 @@ export function LogoForEmail() {
       }}
     >
       <Img
-        src={`${SERVER_URL}/static/images/ioio-logo-white.png`}
+        src={`${SERVER_URL}${IOIO_LOGO_WHITE_PATH}`}
         alt="IOIO Lab"
         width="128"
         style={{

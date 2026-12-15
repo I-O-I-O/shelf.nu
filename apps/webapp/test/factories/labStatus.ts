@@ -14,6 +14,7 @@ export function createLabStatus(overrides: Partial<LabStatus> = {}): LabStatus {
     incompleteKits: 0,
     importWarnings: 0,
     pendingReservationRequests: 0,
+    pendingBorrowingApprovals: 0,
     returnChecks: 0,
     returnedWithIssues: 0,
     preparationTasks: 0,

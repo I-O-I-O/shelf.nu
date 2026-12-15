@@ -37,7 +37,7 @@ export const IOIO_REPORT_SELECT_OPTIONS = IOIO_REPORT_TYPES.map((value) => ({
 
 export type IoioReportClassification = "equipment-condition" | "general";
 
-/** Only physical-condition reports belong in Broken items. */
+/** Physical-condition reports include equipment damage, missing parts, and faults. */
 export function classifyIoioReport(
   reportType: string | null | undefined
 ): IoioReportClassification {
@@ -192,6 +192,16 @@ export const IOIO_PHYSICAL_UNIT_BLOCKING_REPORT_TYPES: ReadonlySet<IoioReportTyp
     "PART_MISSING",
     "KIT_INCOMPLETE",
   ]);
+
+/** Active equipment reports keep their unit or reported quantity unavailable. */
+export const IOIO_ACTIVE_EQUIPMENT_REPORT_STATUSES = [
+  "SUCCEEDED",
+  "PROCESSING",
+  "BROKEN",
+  "UNDER_MAINTENANCE",
+] as const;
+
+export type IoioEquipmentConditionStatus = "BROKEN" | "UNDER_MAINTENANCE";
 
 /** Unresolved exact-unit reports that must not be submitted a second time. */
 export const IOIO_REPORTED_UNIT_LOCKING_REPORT_TYPES: ReadonlySet<IoioReportType> =

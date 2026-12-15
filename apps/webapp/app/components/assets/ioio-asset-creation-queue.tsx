@@ -46,6 +46,7 @@ type InitialAssetValues = {
   qrId?: string | null;
   categoryId?: string | null;
   locationId?: string | null;
+  locationPolicyRestricted?: boolean;
   sequentialId?: string;
   referer?: string | null;
   customFields?: IoioAssetFormLoaderData["customFields"];

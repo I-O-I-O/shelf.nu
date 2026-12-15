@@ -560,7 +560,7 @@ function GenericReportForm({
           onKeyDown={(event) => {
             if (event.key === "Escape") setShowItemResults(false);
           }}
-          className="mt-1 block min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600"
+          className="mt-1 block min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600"
         />
         {showItemResults ? (
           <ul
@@ -628,7 +628,7 @@ function GenericReportForm({
               required={exactUnitRequired}
               value={unitSelection}
               onChange={(event) => setUnitSelection(event.currentTarget.value)}
-              className="mt-1 block min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600"
+              className="mt-1 block min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600"
             >
               <option value="">
                 {exactUnitRequired ? "Choose a unit" : "Any unit / not sure"}
@@ -670,7 +670,7 @@ function GenericReportForm({
           required
           value={selectedKit}
           onChange={(event) => setSelectedKit(event.currentTarget.value)}
-          className="mt-1 block min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600"
+          className="mt-1 block min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600"
         >
           <option value="">Choose a kit</option>
           {kits.map((kit) => (
@@ -739,7 +739,7 @@ function GenericReportForm({
               }
               setProblemType(nextProblemType);
             }}
-            className="mt-1 block min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600"
+            className="mt-1 block min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600"
           >
             <option value="">Choose an issue</option>
             {IOIO_REPORT_FORM_OPTIONS.map((type) => (
@@ -753,21 +753,21 @@ function GenericReportForm({
         {contextFields}
 
         <label className="block text-sm font-medium text-gray-800">
-          Description
+          Describe the issue (required)
           <textarea
             name="content"
             required
             minLength={3}
             maxLength={2000}
             rows={6}
-            className="mt-1 block w-full rounded-xl border border-gray-300 px-3 py-2 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600"
+            className="mt-1 block w-full rounded-xl border border-gray-300 px-3 py-2 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600"
             placeholder="Tell the TAs what happened."
           />
         </label>
         <button
           type="submit"
           disabled={isSubmitting || selectedUnitReported}
-          className="min-h-11 rounded-xl bg-red-700 px-5 font-semibold text-white hover:bg-red-800 focus:outline-none focus:ring-2 focus:ring-red-600 disabled:cursor-wait disabled:opacity-60"
+          className="min-h-11 rounded-xl bg-primary-600 px-5 font-semibold text-white hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-600 disabled:cursor-wait disabled:opacity-60"
         >
           {isSubmitting
             ? "Submitting report…"
@@ -800,7 +800,7 @@ function ReportLocationHierarchyField({
   const selectedId =
     container?.id ?? shelf?.id ?? section?.id ?? room?.id ?? "";
   const selectClassName =
-    "mt-1 block min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600";
+    "mt-1 block min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600";
   const makeOptions = (items: StudentLocation[]) =>
     items.map((location) => (
       <option key={location.id} value={location.id}>
@@ -966,7 +966,7 @@ function BorrowedProblemForm({
           <select
             name="problemType"
             required
-            className="mt-1 block min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600"
+            className="mt-1 block min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600"
           >
             <option value="">Choose an issue</option>
             {borrowedProblemTypes.map((problemType) => (
@@ -977,14 +977,14 @@ function BorrowedProblemForm({
           </select>
         </label>
         <label className="block text-sm font-medium text-gray-800">
-          Description
+          Describe the issue (required)
           <textarea
             name="content"
             required
             minLength={3}
             maxLength={2000}
             rows={5}
-            className="mt-1 block w-full rounded-xl border border-gray-300 px-3 py-2 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600"
+            className="mt-1 block w-full rounded-xl border border-gray-300 px-3 py-2 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600"
             placeholder="Describe the problem for the TAs."
           />
         </label>
@@ -992,7 +992,7 @@ function BorrowedProblemForm({
           <button
             type="submit"
             disabled={isSubmitting}
-            className="min-h-11 rounded-xl bg-red-700 px-5 font-semibold text-white hover:bg-red-800 focus:outline-none focus:ring-2 focus:ring-red-600 disabled:cursor-wait disabled:opacity-60"
+            className="min-h-11 rounded-xl bg-primary-600 px-5 font-semibold text-white hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-600 disabled:cursor-wait disabled:opacity-60"
           >
             {isSubmitting ? "Submitting report…" : "Submit report"}
           </button>

@@ -1780,7 +1780,7 @@ function StaffImportProposalView({
                               "Unassigned"}
                           </span>
                         ) : proposal.categoryOptions?.length ? (
-                          <label className="relative inline-flex items-center rounded-md focus-within:ring-2 focus-within:ring-red-200">
+                          <label className="relative inline-flex items-center rounded-md focus-within:ring-2 focus-within:ring-primary-200">
                             {selectedCategoryBadge ? (
                               <CategoryBadge category={selectedCategoryBadge} />
                             ) : selectedCategoryOption ? (

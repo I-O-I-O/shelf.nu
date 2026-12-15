@@ -90,7 +90,7 @@ export function RecoverableInventoryList({
                 type="checkbox"
                 checked={allSelected}
                 onChange={(event) => toggleAll(event.target.checked)}
-                className="size-4 rounded border-gray-300 text-red-700 focus:ring-red-700"
+                className="size-4 rounded border-gray-300 text-red-700 focus:ring-primary-700"
                 aria-label="Select all items"
               />
               Select all
@@ -155,7 +155,7 @@ export function RecoverableInventoryList({
                 type="checkbox"
                 checked={selected.has(item.id)}
                 onChange={(event) => toggleItem(item, event.target.checked)}
-                className="size-4 justify-self-center rounded border-gray-300 text-red-700 focus:ring-red-700"
+                className="size-4 justify-self-center rounded border-gray-300 text-red-700 focus:ring-primary-700"
                 aria-label={`Select ${item.name}`}
               />
               {selected.has(item.id)

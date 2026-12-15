@@ -91,7 +91,7 @@ export function LabInventoryActions({
                   event.target.checked ? eligible.map((issue) => issue.id) : []
                 );
               }}
-              className="size-4 accent-red-700"
+              className="size-4 accent-primary-700"
             />
             Select all reported inventory items
           </label>
@@ -144,7 +144,7 @@ export function LabInventoryActions({
                           : ids.filter((id) => id !== issue.id)
                       );
                     }}
-                    className="size-4 accent-red-700"
+                    className="size-4 accent-primary-700"
                   />
                 </label>
                 <DropdownMenu modal={false}>

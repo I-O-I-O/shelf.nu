@@ -29,6 +29,11 @@ export type LoanAssetDisplaySource = {
   logicalProductName?: string | null;
 };
 
+/** Puts the booked line quantity where it stays visible with the equipment name. */
+export function formatBookedQuantityTitle(quantity: number, name: string) {
+  return `${quantity}x ${name}`;
+}
+
 export function getLoanPhysicalUnitNumber({
   title,
   type,

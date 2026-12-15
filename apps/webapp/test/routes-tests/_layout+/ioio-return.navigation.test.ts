@@ -122,6 +122,34 @@ describe("student guided return navigation", () => {
     }
   );
 
+  it("requires a short issue description before preparing a problem return", async () => {
+    const form = new FormData();
+    form.set("intent", "prepare-return");
+    form.set("bookingId", "booking-1");
+    form.set("bookingAssetId", "booking-asset-1");
+    form.set("assetId", "asset-1");
+    form.set("quantity", "1");
+    form.set("issueState", "problem");
+    form.set("reportType", "ITEM_DAMAGED");
+    form.set("issueComment", "  ");
+
+    const response = await action({
+      context: {},
+      request: new Request("http://localhost/ioio/return", {
+        method: "POST",
+        body: form,
+      }),
+    } as never);
+
+    expect(mocks.prepareReturnItem).not.toHaveBeenCalled();
+    expect(response).toMatchObject({
+      data: {
+        ok: false,
+        error: "Describe the issue in a short comment before continuing.",
+      },
+    });
+  });
+
   it("keeps a failed return on the form with its error", async () => {
     mocks.submitReturnItem.mockRejectedValue(
       new Error("Return could not be submitted")

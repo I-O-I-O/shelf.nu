@@ -63,7 +63,7 @@ export function BackToIoioButton({ to }: { to: string }) {
 }
 
 const IOIO_PRIMARY_BUTTON_CLASS =
-  "!border-red-700 !bg-red-700 text-white focus-visible:!ring-red-700 active:!bg-red-800 enabled:hover:!bg-red-800";
+  "!border-red-700 !bg-primary-600 text-white focus-visible:!ring-red-700 active:!bg-red-800 enabled:hover:!bg-red-800";
 
 export type IoioErrorScreenProps = {
   className?: string;

@@ -2,6 +2,7 @@ import { Clock3, MapPin } from "lucide-react";
 import { useRouteLoaderData, Link, useLoaderData } from "react-router";
 import { data, type LoaderFunctionArgs, type MetaFunction } from "react-router";
 import { AssetImage } from "~/components/assets/asset-image";
+import { formatBookedQuantityTitle } from "~/components/booking/loan-presentation";
 import { ErrorContent } from "~/components/errors";
 import { InventoryQrScanner } from "~/components/ioio/inventory-qr-scanner";
 import {
@@ -9,13 +10,17 @@ import {
   getStudentAssetLocationDisplay,
   getStudentLocationPath,
   groupStudentAssets,
+  sortStudentInventoryByRecommendation,
 } from "~/components/ioio-student/inventory-presentation";
 import {
   AssetCard,
+  InventoryViewToggle,
   InventoryFilterControls,
+  StudentAssetListRow,
   formatStudentDateOnly,
   formatStudentLabel,
   formatStudentTitle,
+  useStudentInventoryView,
 } from "~/components/ioio-student/student-ui";
 import { db } from "~/database/db.server";
 import type { ResolvableAssetModelImage } from "~/modules/asset/image-resolution";
@@ -110,10 +115,13 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
               displayPath: getStudentAssetLocationDisplay(location, locations),
             })),
           }));
-          const assets = filterStudentInventory(
+          const groupedAssets = filterStudentInventory(
             groupStudentAssets(assetsWithLocationDisplays),
             { categoryId, itemType }
           );
+          const assets = params.get("q")?.trim()
+            ? groupedAssets
+            : sortStudentInventoryByRecommendation(groupedAssets);
 
           return {
             assets,
@@ -187,6 +195,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
           select: {
             id: true,
             bookingId: true,
+            quantity: true,
             sourceKitId: true,
             booking: { select: { from: true, to: true } },
             asset: {
@@ -262,6 +271,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
           bookingAsset.id,
           {
             loan: bookingAsset.booking,
+            quantity: bookingAsset.quantity,
             item: {
               asset: {
                 ...asset,
@@ -307,6 +317,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
             id: operation.id,
             title: item.kitName ?? item.asset.title,
             displayName,
+            quantity: loanAsset.quantity,
             unitLabel: item.unitLabel,
             asset: {
               id: item.asset.id,
@@ -458,6 +469,7 @@ type ReadyPickupItem = {
   id: string;
   title: string;
   displayName: string;
+  quantity: number;
   unitLabel: string | null;
   pickupLocation: string | null;
   pickupRoomName: string | null;
@@ -490,6 +502,7 @@ export default function IoioHome() {
   const layoutData = useRouteLoaderData<typeof layoutLoader>(
     "routes/_layout+/_layout"
   );
+  const [inventoryView, setInventoryView] = useStudentInventoryView();
   return (
     <div className="space-y-8 sm:space-y-10">
       {returnSubmitted ? (
@@ -518,7 +531,7 @@ export default function IoioHome() {
 
       <section
         aria-labelledby="inventory-heading"
-        className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5"
+        className="mx-auto w-full max-w-[1440px] rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5"
       >
         <div>
           <h2
@@ -546,10 +559,16 @@ export default function IoioHome() {
               locationId={locationId}
               categoryId={categoryId}
               itemType={itemType}
+              viewToggle={
+                <InventoryViewToggle
+                  view={inventoryView}
+                  onChange={setInventoryView}
+                />
+              }
               scanAction={
                 <InventoryQrScanner
                   audience="student"
-                  buttonClassName="min-h-11 shrink-0 flex-row whitespace-nowrap rounded-xl border-gray-300 bg-white px-3 text-sm font-bold text-gray-800 shadow-none hover:border-red-200 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-red-600"
+                  buttonClassName="min-h-11 shrink-0 flex-row whitespace-nowrap rounded-xl border-gray-300 bg-white px-3 text-sm font-bold text-gray-800 shadow-none hover:border-red-200 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-primary-600"
                   buttonLabel="Scan QR"
                   showIcon={false}
                 />
@@ -560,10 +579,24 @@ export default function IoioHome() {
         <p className="mt-4 text-sm text-gray-600" aria-live="polite">
           Showing {assets.length} {assets.length === 1 ? "item" : "items"}
         </p>
-        {assets.length ? (
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 min-[1920px]:grid-cols-6">
+        {assets.length && inventoryView === "grid" ? (
+          <div
+            role="list"
+            aria-label="Equipment grid"
+            className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+          >
             {assets.map((asset) => (
-              <AssetCard key={asset.id} asset={asset} />
+              <AssetCard key={asset.id} asset={asset} role="listitem" />
+            ))}
+          </div>
+        ) : assets.length ? (
+          <div
+            role="list"
+            aria-label="Equipment list"
+            className="mt-4 space-y-3"
+          >
+            {assets.map((asset) => (
+              <StudentAssetListRow key={asset.id} asset={asset} />
             ))}
           </div>
         ) : (
@@ -581,7 +614,7 @@ export default function IoioHome() {
             {hasSearchOrFilters ? (
               <Link
                 to="/ioio"
-                className="mt-4 inline-flex min-h-10 items-center rounded-xl bg-red-700 px-4 text-sm font-bold text-white hover:bg-red-800 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2"
+                className="mt-4 inline-flex min-h-10 items-center rounded-xl bg-primary-600 px-4 text-sm font-bold text-white hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-700 focus:ring-offset-2"
               >
                 Clear search and filters
               </Link>
@@ -661,7 +694,9 @@ function NeedsYourAttention({
                 <span
                   className={item.unitLabel ? "ioio-identifier" : undefined}
                 >
-                  {formatStudentLabel(item.displayName)}
+                  {formatStudentLabel(
+                    formatBookedQuantityTitle(item.quantity, item.displayName)
+                  )}
                 </span>
               </p>
               {item.pickupLocation ? (
@@ -722,8 +757,9 @@ function NeedsYourAttention({
                 Being prepared
               </p>
               <p className="truncate font-semibold text-gray-950">
-                {item.quantity > 1 ? `${item.quantity}× ` : ""}
-                {formatStudentTitle(item.title)}
+                {formatStudentLabel(
+                  formatBookedQuantityTitle(item.quantity, item.title)
+                )}
               </p>
               <p className="text-xs text-gray-700">
                 A TA is preparing your equipment.

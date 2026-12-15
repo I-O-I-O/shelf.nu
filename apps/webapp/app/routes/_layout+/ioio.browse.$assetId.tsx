@@ -150,6 +150,7 @@ export default function IoioAssetDetail() {
       unitLabel={unitLabel}
       tracking={asset.type === "INDIVIDUAL" ? "Individual QR tracking" : null}
       maxBorrowDays={asset.maxBorrowDays}
+      approvalRequired={asset.requiresBorrowApproval}
     />
   );
 }

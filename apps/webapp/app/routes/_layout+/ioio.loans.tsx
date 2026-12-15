@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import {
   Link,
+  Form,
   useActionData,
   useFetcher,
   useLoaderData,
@@ -32,7 +33,10 @@ import {
 import { z } from "zod";
 import { AssetImage } from "~/components/assets/asset-image";
 import type { AssetForThumbnail } from "~/components/assets/asset-image/types";
-import { getLoanStatusLabel } from "~/components/booking/loan-presentation";
+import {
+  formatBookedQuantityTitle,
+  getLoanStatusLabel,
+} from "~/components/booking/loan-presentation";
 import {
   formatStudentDateOnly,
   formatStudentLabel,
@@ -99,6 +103,10 @@ const loanActionSchema = z.discriminatedUnion("intent", [
     operationId: z.string().min(1),
   }),
   z.object({
+    intent: z.literal("cancel-borrow-request"),
+    operationId: z.string().min(1),
+  }),
+  z.object({
     intent: z.literal("prepare-return"),
     bookingId: z.string().min(1),
     bookingAssetId: z.string().min(1),
@@ -130,11 +138,30 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
       includePast: true,
     });
     const [
+      borrowRequests,
       extensionRequests,
       pendingReturnOperations,
       pendingProblemReports,
       preparationOperations,
     ] = await Promise.all([
+      db.ioioWriteOperation.findMany({
+        where: {
+          organizationId,
+          userId,
+          operationType: "BORROW_ITEM",
+          status: { in: ["PENDING_APPROVAL", "REJECTED"] },
+        },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          assetId: true,
+          quantity: true,
+          from: true,
+          to: true,
+          status: true,
+          reviewComment: true,
+        },
+      }),
       db.ioioWriteOperation.findMany({
         where: {
           organizationId,
@@ -557,6 +584,17 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
         pendingProblemReports,
         preparationOperations: preparationWithPickup,
         preparationRequests,
+        borrowRequests: await Promise.all(
+          borrowRequests.map(async (operation) => {
+            const asset = operation.assetId
+              ? await db.asset.findFirst({
+                  where: { id: operation.assetId, organizationId },
+                  select: { title: true },
+                })
+              : null;
+            return { ...operation, title: asset?.title ?? "Equipment" };
+          })
+        ),
         cancelledPreparationHistory: resolvedCancelledPreparationHistory,
         returnZone,
         reportSubmitted:
@@ -646,6 +684,29 @@ export async function action({ context, request }: ActionFunctionArgs) {
           { status: reason.status ?? 400 }
         );
       }
+    }
+    if (parsed.intent === "cancel-borrow-request") {
+      const cancelled = await db.ioioWriteOperation.updateMany({
+        where: {
+          id: parsed.operationId,
+          organizationId: auth.organizationId,
+          userId,
+          operationType: "BORROW_ITEM",
+          status: "PENDING_APPROVAL",
+        },
+        data: {
+          status: "CANCELLED",
+          completedAt: new Date(),
+          reviewComment: "Cancelled by Student.",
+        },
+      });
+      if (cancelled.count !== 1) {
+        throw new Error("This request is no longer waiting for approval.");
+      }
+      return data({
+        ok: true as const,
+        intent: "borrow-request-cancelled" as const,
+      });
     }
     if (parsed.intent === "prepare-return") {
       return data({
@@ -819,6 +880,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
 export default function IoioLoans() {
   const {
     loans,
+    borrowRequests = [],
     pendingExtensions,
     pendingReturns,
     pendingProblemReports,
@@ -1002,6 +1064,84 @@ export default function IoioLoans() {
           {result.error}
         </p>
       ) : null}
+      {view === "current" && borrowRequests.length ? (
+        <section
+          aria-labelledby="borrow-requests-heading"
+          className="mb-6 space-y-3"
+        >
+          <h2
+            id="borrow-requests-heading"
+            className="text-xl font-black text-gray-950"
+          >
+            Borrowing requests
+          </h2>
+          {borrowRequests.map((request) => (
+            <article
+              key={request.id}
+              className="rounded-2xl border border-gray-200 bg-white p-4"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-bold text-gray-950">
+                    {formatStudentLabel(
+                      formatBookedQuantityTitle(
+                        request.quantity ?? 1,
+                        request.title
+                      )
+                    )}
+                  </h3>
+                  <p
+                    className={`mt-1 text-sm font-semibold ${
+                      request.status === "REJECTED"
+                        ? "text-red-800"
+                        : "text-red-800"
+                    }`}
+                  >
+                    {request.status === "REJECTED"
+                      ? "Declined"
+                      : "Pending approval"}
+                  </p>
+                  <p className="mt-1 text-sm text-gray-600">
+                    Borrowing{" "}
+                    {request.from
+                      ? formatStudentDateOnly(request.from)
+                      : "date unavailable"}
+                    {" · "}Return by{" "}
+                    {request.to
+                      ? formatStudentDateOnly(request.to)
+                      : "date unavailable"}
+                  </p>
+                  {request.status === "REJECTED" && request.reviewComment ? (
+                    <p className="mt-2 text-sm text-gray-700">
+                      {request.reviewComment}
+                    </p>
+                  ) : null}
+                </div>
+                {request.status === "PENDING_APPROVAL" ? (
+                  <Form method="post">
+                    <input
+                      type="hidden"
+                      name="intent"
+                      value="cancel-borrow-request"
+                    />
+                    <input
+                      type="hidden"
+                      name="operationId"
+                      value={request.id}
+                    />
+                    <button
+                      type="submit"
+                      className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 hover:border-red-300 hover:text-red-800"
+                    >
+                      Cancel request
+                    </button>
+                  </Form>
+                ) : null}
+              </div>
+            </article>
+          ))}
+        </section>
+      ) : null}
       {view === "current" ? (
         <section aria-labelledby="active-loans-heading">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -1022,7 +1162,7 @@ export default function IoioLoans() {
                       event.target.checked ? selectableIds : []
                     )
                   }
-                  className="size-4 rounded border-gray-300 accent-red-700"
+                  className="size-4 rounded border-gray-300 accent-primary-700"
                 />
                 Select all
               </label>
@@ -1082,7 +1222,7 @@ export default function IoioLoans() {
                                   item.id
                                 )}
                                 onChange={() => toggleLoanAsset(item.id)}
-                                className="size-4 shrink-0 rounded border-gray-300 accent-red-700"
+                                className="size-4 shrink-0 rounded border-gray-300 accent-primary-700"
                               />
                             ) : null}
                             <Link
@@ -1090,7 +1230,7 @@ export default function IoioLoans() {
                               aria-label={`View ${formatStudentLabel(
                                 displayName
                               )}`}
-                              className="size-14 shrink-0 overflow-hidden rounded-lg bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                              className="size-14 shrink-0 overflow-hidden rounded-lg bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700"
                             >
                               <AssetImage
                                 asset={{
@@ -1116,13 +1256,13 @@ export default function IoioLoans() {
                                     : ""
                                 }font-semibold text-gray-950 hover:text-red-800 hover:underline`}
                               >
-                                {formatStudentLabel(displayName)}
+                                {formatStudentLabel(
+                                  formatBookedQuantityTitle(
+                                    item.borrowedQuantity,
+                                    displayName
+                                  )
+                                )}
                               </Link>
-                              {item.asset.type === "QUANTITY_TRACKED" ? (
-                                <span className="ml-2 text-xs text-gray-600">
-                                  {item.borrowedQuantity} borrowed
-                                </span>
-                              ) : null}
                               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                                 <span
                                   className={`rounded-full px-2 py-0.5 font-semibold ${
@@ -1137,11 +1277,16 @@ export default function IoioLoans() {
                                     ? "Ready for pickup"
                                     : preparation?.status ===
                                       "PENDING_PREPARATION"
-                                    ? "Waiting for preparation"
+                                    ? "Preparing for pickup"
                                     : loan.status === "OVERDUE"
                                     ? "Overdue"
                                     : loan.status === "ONGOING"
                                     ? "Borrowed"
+                                    : loan.status === "RESERVED" &&
+                                      loan.description?.includes(
+                                        "IOIO_BORROW_OPERATION:"
+                                      )
+                                    ? "Ready for pickup"
                                     : getLoanStatusLabel(loan.status)}
                                 </span>
                                 {preparation?.status === "READY_FOR_PICKUP" ? (
@@ -1192,7 +1337,7 @@ export default function IoioLoans() {
                                     pickupValidationState.validation.valid
                                   )
                                 }
-                                className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-lg bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-800 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-lg bg-primary-600 px-3 py-2 text-xs font-bold text-white hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-700 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 Pick up item
                               </button>
@@ -1205,7 +1350,7 @@ export default function IoioLoans() {
                                 )}&assetId=${encodeURIComponent(
                                   item.asset.id
                                 )}`}
-                                className="shrink-0 rounded-lg bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-800"
+                                className="shrink-0 rounded-lg bg-primary-600 px-3 py-2 text-xs font-bold text-white hover:bg-primary-700"
                               >
                                 Return item
                               </Link>
@@ -1213,7 +1358,7 @@ export default function IoioLoans() {
                             {preparation ? (
                               <button
                                 type="button"
-                                className="shrink-0 rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                                className="shrink-0 rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
                                 onClick={() => {
                                   setCancelSubmitted(false);
                                   setCancelRequest({
@@ -1593,7 +1738,7 @@ export default function IoioLoans() {
                         )}&bookingAssetId=${encodeURIComponent(
                           item.id
                         )}&assetId=${encodeURIComponent(item.asset.id)}`}
-                        className="shrink-0 rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800"
+                        className="shrink-0 rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700"
                       >
                         Continue return
                       </Link>
@@ -1629,7 +1774,7 @@ export default function IoioLoans() {
                       <Link
                         to={`/ioio/browse/${request.asset.id}`}
                         aria-label={`View ${formatStudentLabel(request.title)}`}
-                        className="size-16 shrink-0 overflow-hidden rounded-xl bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                        className="size-16 shrink-0 overflow-hidden rounded-xl bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700"
                       >
                         <AssetImage
                           asset={request.asset}
@@ -1671,7 +1816,7 @@ export default function IoioLoans() {
                     </p>
                     <button
                       type="button"
-                      className="rounded-md border border-red-200 px-3 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                      className="rounded-md border border-red-200 px-3 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
                       onClick={() => {
                         setCancelSubmitted(false);
                         setCancelRequest({
@@ -1799,7 +1944,7 @@ export default function IoioLoans() {
                         <Link
                           to={`/ioio/browse/${item.asset.id}`}
                           aria-label={`View ${formatStudentLabel(displayName)}`}
-                          className="size-16 shrink-0 overflow-hidden rounded-xl bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                          className="size-16 shrink-0 overflow-hidden rounded-xl bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700"
                         >
                           <AssetImage
                             asset={{
@@ -1827,7 +1972,12 @@ export default function IoioLoans() {
                                     : undefined
                                 }
                               >
-                                {formatStudentLabel(displayName)}
+                                {formatStudentLabel(
+                                  formatBookedQuantityTitle(
+                                    item.borrowedQuantity,
+                                    displayName
+                                  )
+                                )}
                               </span>
                             </Link>
                           </p>
@@ -2267,7 +2417,7 @@ function PastLoansSection({
                       <Link
                         to={`/ioio/browse/${item.asset.id}`}
                         aria-label={`View ${formatStudentLabel(displayName)}`}
-                        className="size-16 shrink-0 overflow-hidden rounded-xl bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                        className="size-16 shrink-0 overflow-hidden rounded-xl bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700"
                       >
                         <AssetImage
                           asset={{
@@ -2295,12 +2445,14 @@ function PastLoansSection({
                                   : undefined
                               }
                             >
-                              {formatStudentLabel(displayName)}
+                              {formatStudentLabel(
+                                formatBookedQuantityTitle(
+                                  item.borrowedQuantity,
+                                  displayName
+                                )
+                              )}
                             </span>
                           </Link>
-                        </p>
-                        <p className="mt-1 text-xs text-gray-600">
-                          Quantity: {item.borrowedQuantity}
                         </p>
                       </div>
                     </li>
@@ -2329,7 +2481,7 @@ function PastLoansSection({
                 <Link
                   to={`/ioio/browse/${request.asset.id}`}
                   aria-label={`View ${formatStudentLabel(request.title)}`}
-                  className="size-12 shrink-0 overflow-hidden rounded-lg bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                  className="size-12 shrink-0 overflow-hidden rounded-lg bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700"
                 >
                   <AssetImage
                     asset={request.asset}
@@ -2412,7 +2564,7 @@ function PickupDisclosure({
 }) {
   return (
     <details className="group border-b border-gray-200 last:border-b-0">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2.5 py-2 text-sm font-semibold text-gray-800 marker:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-700 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2.5 py-2 text-sm font-semibold text-gray-800 marker:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-700 [&::-webkit-details-marker]:hidden">
         <Icon className="size-4 shrink-0 text-gray-500" aria-hidden="true" />
         <span className="min-w-0 flex-1">{title}</span>
         <ChevronDown
@@ -2580,7 +2732,7 @@ function ExtensionRequest({
               <button
                 type="submit"
                 disabled={fetcher.state !== "idle"}
-                className="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50"
               >
                 {fetcher.state === "submitting"
                   ? "Requesting…"
@@ -2663,7 +2815,7 @@ function OpeningHoursHelp() {
         <button
           type="button"
           aria-label="Why opening hours?"
-          className="ml-1 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
+          className="ml-1 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700"
         >
           <CircleHelp className="size-4" aria-hidden="true" />
         </button>

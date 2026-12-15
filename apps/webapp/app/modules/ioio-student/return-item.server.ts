@@ -12,6 +12,10 @@ import { getClientHint } from "~/utils/client-hints";
 import { isLikeShelfError, ShelfError } from "~/utils/error";
 import { Logger } from "~/utils/logger";
 import {
+  getEffectiveIoioAssetPolicy,
+  getIoioLocationBorrowApprovalPolicies,
+} from "./location-approval.server";
+import {
   enforceIoioReturnRateLimit,
   IOIO_RETURN_OPERATION,
 } from "./rate-limit.server";
@@ -22,6 +26,7 @@ import {
   type IoioReportType,
   type PreparedReportProposal,
 } from "./report-problem.server";
+import { isIoioPhysicalUnitBlockingReport } from "./report-problem.shared";
 import { requiresStaffReturnCheck } from "./return-destination";
 import {
   returnProposalSchema,
@@ -256,12 +261,21 @@ async function loadReturnTarget({
               title: true,
               type: true,
               returnHandling: true,
+              requiresBorrowApproval: true,
+              requiresStaffPreparation: true,
+              ioioBorrowApprovalOverride: true,
+              ioioStaffPreparationOverride: true,
+              ioioReturnInspectionOverride: true,
               ioioHidden: true,
               assetModel: {
                 select: { organizationId: true, ioioHidden: true },
               },
               assetLocations: {
-                select: { location: { select: { id: true, name: true } } },
+                select: {
+                  location: {
+                    select: { id: true, name: true, organizationId: true },
+                  },
+                },
                 take: 1,
               },
             },
@@ -365,6 +379,24 @@ async function loadReturnTarget({
     throw returnError("This Shelf asset has already been fully returned.", 409);
   }
 
+  const assetLocations = bookingAsset.asset.assetLocations
+    .map(({ location }) => location)
+    .filter(
+      ({ organizationId: locationOrganizationId }) =>
+        locationOrganizationId === organizationId
+    );
+  const locationPolicies = await getIoioLocationBorrowApprovalPolicies({
+    organizationId,
+    locationIds: assetLocations.map(({ id }) => id),
+  });
+  const locationPolicy = assetLocations
+    .map(({ id }) => locationPolicies.get(id))
+    .find((policy) => policy !== undefined);
+  const effectivePolicy = getEffectiveIoioAssetPolicy({
+    asset: bookingAsset.asset,
+    hasRestrictedLocationPolicy: Boolean(locationPolicy),
+  });
+
   const custody = await db.custody.aggregate({
     where: {
       assetId,
@@ -376,7 +408,13 @@ async function loadReturnTarget({
   const custodyQuantity = custody._sum.quantity ?? 0;
   return {
     booking,
-    bookingAsset,
+    bookingAsset: {
+      ...bookingAsset,
+      asset: {
+        ...bookingAsset.asset,
+        returnHandling: effectivePolicy.returnHandling,
+      },
+    },
     heldQuantity,
     custodyState:
       custodyQuantity > 0
@@ -484,6 +522,23 @@ export async function completeSubmittedReturn(
         status: "SUCCEEDED",
       },
       data: { status: "RESOLVED", completedAt: new Date() },
+    });
+  }
+  if (
+    operation.reportType !== IOIO_RETURN_OPERATION &&
+    keepProblemReportOpen &&
+    isIoioPhysicalUnitBlockingReport(operation.reportType)
+  ) {
+    await db.ioioWriteOperation.updateMany({
+      where: {
+        organizationId: auth.organizationId,
+        operationType: "REPORT_PROBLEM",
+        source: "IOIO_STUDENT_RETURN",
+        bookingAssetId: operation.bookingAssetId,
+        status: "SUCCEEDED",
+        reportType: operation.reportType,
+      },
+      data: { status: "PROCESSING", quantity: operation.quantity },
     });
   }
   return {

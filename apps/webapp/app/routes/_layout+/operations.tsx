@@ -75,6 +75,7 @@ import {
   IOIO_STAFF_RESERVATION_ACKNOWLEDGEMENT,
   IOIO_STAFF_RESERVATION_DESCRIPTION,
 } from "~/modules/ioio-student/availability.server";
+import { isUtcCalendarDateBefore } from "~/modules/ioio-student/date-range";
 import {
   classifyIoioReport,
   IOIO_REPORT_LABELS,
@@ -101,6 +102,7 @@ const VIEWS = [
   "all",
   "overdue",
   "returns",
+  "reported-issues",
   "returned-with-issues",
   "broken",
   "general",
@@ -113,9 +115,7 @@ type OperationsView = (typeof VIEWS)[number];
 const SUMMARY_KEYS = [
   "overdue",
   "returns",
-  "returned-with-issues",
-  "broken",
-  "general",
+  "reported-issues",
   "to-prepare",
   "cancelled-pickups",
   "ready-for-pickup",
@@ -125,9 +125,7 @@ const NAVIGATION_VIEWS = [
   "all",
   "overdue",
   "returns",
-  "returned-with-issues",
-  "broken",
-  "general",
+  "reported-issues",
   "to-prepare",
   "cancelled-pickups",
   "ready-for-pickup",
@@ -183,6 +181,8 @@ type Task = {
   physicalUnit?: boolean;
   cancelledAt?: Date;
   accessApprovalId?: string;
+  borrowingApproval?: boolean;
+  approvalStartDatePassed?: boolean;
 };
 
 function hasAvailabilitySummary(task: Task): task is Task & {
@@ -238,6 +238,7 @@ function getAllSelectionEntry(task: Task): AllSelectionEntry | null {
       reportId = task.returnIssueOperationId;
       break;
     case "to-prepare":
+      if (task.borrowingApproval) return null;
       family = "to-prepare";
       id = task.operationId;
       break;
@@ -315,7 +316,7 @@ function BrokenReportActions({ task }: { task: Task }) {
         <input type="hidden" name="operationId" value={task.operationId} />
         <button
           type="submit"
-          className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+          className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
         >
           Return to service
         </button>
@@ -325,7 +326,7 @@ function BrokenReportActions({ task }: { task: Task }) {
           <button
             type="button"
             aria-label={`More actions for ${task.title}`}
-            className="inline-flex size-9 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-300"
+            className="inline-flex size-9 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 focus:outline-none focus:ring-2 focus:ring-primary-300"
           >
             <MoreHorizontal className="size-4" aria-hidden="true" />
           </button>
@@ -342,7 +343,7 @@ function BrokenReportActions({ task }: { task: Task }) {
               )
             }
           >
-            Keep out of service
+            Confirm broken
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -400,7 +401,7 @@ export function getBrokenItemDestination(
     };
   }
   return {
-    href: "/operations?view=broken",
+    href: "/operations?view=reported-issues",
     actionLabel: "Review report",
   };
 }
@@ -506,6 +507,13 @@ function isAnnualAccessAction(value: unknown): value is {
 }
 
 function getView(value: string | null): OperationsView {
+  if (
+    value === "broken" ||
+    value === "general" ||
+    value === "returned-with-issues"
+  ) {
+    return "reported-issues";
+  }
   return VIEWS.includes(value as OperationsView)
     ? (value as OperationsView)
     : "all";
@@ -571,6 +579,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
       submittedReturns,
       reportOperations,
       preparationOperations,
+      borrowingApprovalOperations,
       cancelledPickupOperations,
       readyPickupOperations,
       workingHours,
@@ -655,6 +664,23 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
           description: true,
         },
         orderBy: [{ from: "asc" }, { id: "asc" }],
+      }),
+      db.ioioWriteOperation.findMany({
+        where: {
+          organizationId,
+          operationType: "BORROW_ITEM",
+          status: "PENDING_APPROVAL",
+        },
+        select: {
+          id: true,
+          userId: true,
+          assetId: true,
+          quantity: true,
+          from: true,
+          to: true,
+          createdAt: true,
+        },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       }),
       db.ioioWriteOperation.findMany({
         where: {
@@ -781,6 +807,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
       ...returnTasks,
       ...reportOperations,
       ...preparationOperations,
+      ...borrowingApprovalOperations,
       ...cancelledPickupOperations,
       ...readyPickupOperations,
     ]
@@ -807,6 +834,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
       ...returnTasks,
       ...reportOperations,
       ...preparationOperations,
+      ...borrowingApprovalOperations,
       ...cancelledPickupOperations,
       ...readyPickupOperations,
     ].map((operation) => operation.userId);
@@ -1343,6 +1371,55 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
           ),
         };
       }),
+      ...borrowingApprovalOperations.map((operation) => {
+        const borrower = userById.get(operation.userId) ?? null;
+        const asset = assetById.get(operation.assetId ?? "");
+        const logicalTitle =
+          asset?.assetModel?.name ??
+          asset?.assetKits[0]?.kit?.name ??
+          (asset?.type === "INDIVIDUAL"
+            ? getPhysicalUnitBaseTitle(asset.title)
+            : asset?.title);
+        return {
+          id: `borrow-approval:${operation.id}`,
+          kind: "to-prepare" as const,
+          title: logicalTitle ?? "Item",
+          detail: "Awaiting approval",
+          createdAt: operation.createdAt,
+          href: "/operations?view=to-prepare",
+          actionLabel: "Review request",
+          operationId: operation.id,
+          borrowerName: displayName(borrower),
+          borrowerEmail: borrower?.email ?? null,
+          borrowerId: borrower?.id,
+          quantity: operation.quantity ?? 1,
+          requestedPeriod:
+            operation.from && operation.to
+              ? formatRequestedPeriod(operation.from, operation.to)
+              : undefined,
+          locationName: formatOperationsLocationPath(
+            asset?.assetLocations.length === 1
+              ? asset.assetLocations[0]?.locationId
+              : undefined,
+            locationById
+          ),
+          assetId: operation.assetId ?? undefined,
+          assetImage: asset
+            ? {
+                id: asset.id,
+                mainImage: asset.mainImage,
+                thumbnailImage: asset.thumbnailImage,
+                assetModel: asset.assetModel,
+                kitImage: asset.assetKits[0]?.kit?.image ?? null,
+                kitThumbnailImage: null,
+              }
+            : undefined,
+          borrowingApproval: true,
+          approvalStartDatePassed: Boolean(
+            operation.from && isUtcCalendarDateBefore(operation.from)
+          ),
+        };
+      }),
       ...cancelledPickupOperations.map((operation) => {
         const asset = assetById.get(operation.assetId ?? "");
         const borrower = userById.get(operation.userId) ?? null;
@@ -1454,22 +1531,20 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
         summary: {
           overdue: labStatus.overdueLoans,
           returns: labStatus.returnChecks,
-          "returned-with-issues": labStatus.returnedWithIssues,
-          broken: new Set(
+          "reported-issues": new Set(
             tasks
               .filter(
                 (task) =>
-                  task.kind === "broken" &&
-                  task.returnToServiceEligible &&
-                  task.physicalUnit &&
-                  task.assetId
+                  task.kind === "broken" ||
+                  task.kind === "general" ||
+                  task.kind === "returned-with-issues"
               )
-              .map((task) => task.assetId)
+              .map((task) => task.id)
           ).size,
           // Derive the Operations counter from the same pending rows rendered
           // below so the count and Items to prepare list cannot drift apart.
-          "to-prepare": preparationOperations.length,
-          general: tasks.filter((task) => task.kind === "general").length,
+          "to-prepare":
+            preparationOperations.length + borrowingApprovalOperations.length,
           "cancelled-pickups": labStatus.cancelledPickups,
           "ready-for-pickup": labStatus.readyForPickup,
           "access-approvals": labStatus.annualAccessApprovals,
@@ -2423,9 +2498,10 @@ const VIEW_LABELS: Record<OperationsView, string> = {
   all: "All",
   overdue: "Overdue loans",
   returns: "Returns to check",
-  "returned-with-issues": "Returned with issues",
-  broken: "Broken items",
-  general: "General",
+  "reported-issues": "Reported issues",
+  "returned-with-issues": "Reported issue",
+  broken: "Reported issue",
+  general: "Reported issue",
   "to-prepare": "Items to prepare",
   "cancelled-pickups": "Cancelled pickups",
   "ready-for-pickup": "Ready for pickup",
@@ -2455,7 +2531,11 @@ function PreparationItemIdentity({
         <span className="block truncate font-bold text-gray-950">
           {task.title}
         </span>
-        {task.kind === "ready-for-pickup" ? (
+        {task.borrowingApproval ? (
+          <span className="mt-1 inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900">
+            Awaiting approval
+          </span>
+        ) : task.kind === "ready-for-pickup" ? (
           <span className="mt-1 inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">
             Ready for pickup
           </span>
@@ -2477,7 +2557,7 @@ function PreparationItemIdentity({
     <Link
       to={`/assets/${task.assetId}`}
       aria-label={`Open asset: ${task.title}`}
-      className={`flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 ${className}`}
+      className={`flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700 ${className}`}
     >
       {content}
     </Link>
@@ -2485,6 +2565,75 @@ function PreparationItemIdentity({
     <div className={`flex min-w-0 items-center gap-3 ${className}`}>
       {content}
     </div>
+  );
+}
+
+function BorrowingApprovalActions({
+  task,
+  className = "",
+}: {
+  task: Task;
+  className?: string;
+}) {
+  const fetcher = useFetcher<{
+    ok?: boolean;
+    error?: { message?: string } | string;
+  }>();
+  const error =
+    fetcher.data && !fetcher.data.ok
+      ? typeof fetcher.data.error === "string"
+        ? fetcher.data.error
+        : fetcher.data.error?.message
+      : null;
+
+  return (
+    <fetcher.Form
+      method="post"
+      action="/calendar/ioio-requests"
+      className={`flex w-full min-w-0 flex-wrap items-center justify-end gap-2 ${className}`}
+    >
+      <input type="hidden" name="operationId" value={task.operationId} />
+      <label className="w-full text-xs font-semibold text-gray-700">
+        Staff comment (optional)
+        <textarea
+          name="comment"
+          rows={2}
+          className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm font-normal"
+          placeholder="Add context for the student"
+        />
+      </label>
+      {task.approvalStartDatePassed ? (
+        <p className="w-full text-xs font-semibold text-red-800">
+          The requested start date has passed. Decline this request and ask the
+          student to submit new dates.
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="w-full text-xs font-semibold text-red-800">
+          {error}
+        </p>
+      ) : null}
+      <button
+        type="submit"
+        name="decision"
+        value="approve"
+        disabled={
+          Boolean(task.approvalStartDatePassed) || fetcher.state !== "idle"
+        }
+        className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        Approve
+      </button>
+      <button
+        type="submit"
+        name="decision"
+        value="reject"
+        disabled={fetcher.state !== "idle"}
+        className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-bold text-gray-700 hover:border-red-300 hover:text-red-800 disabled:opacity-50"
+      >
+        Decline
+      </button>
+    </fetcher.Form>
   );
 }
 
@@ -2562,7 +2711,7 @@ function PreparationTaskActions({
         <button
           type="button"
           onClick={() => setReadyOpen(true)}
-          className="rounded-xl bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+          className="rounded-xl bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
         >
           Mark prepared
         </button>
@@ -2584,7 +2733,7 @@ function PreparationTaskActions({
           <button
             type="button"
             aria-label={`Actions for ${itemName}`}
-            className="inline-flex size-9 items-center justify-center rounded-lg border border-gray-200 text-gray-600 hover:border-red-200 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-red-300"
+            className="inline-flex size-9 items-center justify-center rounded-lg border border-gray-200 text-gray-600 hover:border-red-200 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-primary-300"
           >
             <MoreHorizontal className="size-4" aria-hidden="true" />
           </button>
@@ -2639,7 +2788,7 @@ function PreparationTaskActions({
               <button
                 type="submit"
                 disabled={readyFetcher.state !== "idle"}
-                className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {readyFetcher.state === "submitting"
                   ? "Saving..."
@@ -2681,7 +2830,7 @@ function PreparationTaskActions({
               <textarea
                 name="staffComment"
                 rows={3}
-                className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal outline-none focus:border-red-600 focus:ring-2 focus:ring-red-100"
+                className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-100"
               />
             </label>
             {declineError ? (
@@ -2740,7 +2889,7 @@ function ReturnedIssueActions({ task }: { task: Task }) {
         <button
           type="submit"
           disabled={fetcher.state !== "idle"}
-          className="inline-flex h-10 w-full items-center justify-center whitespace-nowrap rounded-lg bg-red-700 px-4 text-sm font-bold text-white hover:bg-red-800 disabled:opacity-50 md:w-auto"
+          className="inline-flex h-10 w-full items-center justify-center whitespace-nowrap rounded-lg bg-primary-600 px-4 text-sm font-bold text-white hover:bg-primary-700 disabled:opacity-50 md:w-auto"
         >
           Return to service
         </button>
@@ -2805,7 +2954,7 @@ function ReturnedIssueActions({ task }: { task: Task }) {
               <button
                 type="submit"
                 disabled={fetcher.state !== "idle"}
-                className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50"
               >
                 Remove from service
               </button>
@@ -2852,7 +3001,7 @@ function ReadyPickupActions({ task }: { task: Task }) {
           <button
             type="submit"
             disabled={fetcher.state !== "idle"}
-            className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800 disabled:opacity-50"
+            className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700 disabled:opacity-50"
           >
             {fetcher.state === "submitting" ? "Confirming…" : "Confirm pickup"}
           </button>
@@ -2921,7 +3070,7 @@ function ReadyPickupActions({ task }: { task: Task }) {
               <button
                 type="submit"
                 disabled={cancelFetcher.state !== "idle"}
-                className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50"
               >
                 {cancelFetcher.state === "submitting"
                   ? "Cancelling…"
@@ -2951,7 +3100,7 @@ function CancelledPickupActions({ task }: { task: Task }) {
       <button
         type="button"
         onClick={() => setConfirmOpen(true)}
-        className="shrink-0 rounded-xl bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+        className="shrink-0 rounded-xl bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
       >
         Put back
       </button>
@@ -2999,7 +3148,7 @@ function CancelledPickupActions({ task }: { task: Task }) {
               <button
                 type="submit"
                 disabled={fetcher.state !== "idle"}
-                className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {fetcher.state === "submitting" ? "Putting back…" : "Put back"}
               </button>
@@ -3026,7 +3175,7 @@ function ReturnTaskActions({ task }: { task: Task }) {
           />
           <button
             type="submit"
-            className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+            className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
           >
             Mark checked
           </button>
@@ -3059,7 +3208,7 @@ function ReturnTaskActions({ task }: { task: Task }) {
               value={task.operationId ?? ""}
             />
             <p className="text-sm text-gray-700">
-              This item will be moved to Broken items and unavailable for
+              This item will be moved to Reported issues and unavailable for
               borrowing until it is repaired.
             </p>
             <div className="flex justify-end gap-2">
@@ -3072,7 +3221,7 @@ function ReturnTaskActions({ task }: { task: Task }) {
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800"
+                className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700"
               >
                 Remove from service
               </button>
@@ -3231,8 +3380,11 @@ function OperationsPageContent() {
         : []
       : tasksForView.filter(
           (task) =>
-            task.kind === view &&
-            (view !== "broken" || task.kind === "broken") &&
+            (view === "reported-issues"
+              ? task.kind === "broken" ||
+                task.kind === "general" ||
+                task.kind === "returned-with-issues"
+              : task.kind === view) &&
             !(
               task.kind === "to-prepare" &&
               !task.preparationRequest &&
@@ -3288,7 +3440,9 @@ function OperationsPageContent() {
       : []
   );
   const visiblePreparationIds = visibleTasks.flatMap((task) =>
-    task.kind === "to-prepare" && task.operationId ? [task.operationId] : []
+    task.kind === "to-prepare" && !task.borrowingApproval && task.operationId
+      ? [task.operationId]
+      : []
   );
   const visibleBulkReadyIdSet = new Set(visibleBulkReadyIds);
   const selectedBulkReadyIds = selectedPreparationIds.filter((id) =>
@@ -3419,7 +3573,8 @@ function OperationsPageContent() {
     });
   }, [visibleBrokenAssetKey]);
   useEffect(() => {
-    if (view !== "broken") setSelectedBrokenAssetIds([]);
+    if (view !== "reported-issues" && view !== "all")
+      setSelectedBrokenAssetIds([]);
   }, [view]);
   useEffect(() => {
     if (selectAllPreparationsRef.current) {
@@ -3577,7 +3732,7 @@ function OperationsPageContent() {
         aria-label={`Select ${task.title} ${entry.family}`}
         checked={selectedAllRowKeys.includes(entry.key)}
         onChange={() => toggleAllSelection(entry)}
-        className="size-4 shrink-0 rounded border-gray-300 text-red-700 focus:ring-red-700"
+        className="size-4 shrink-0 rounded border-gray-300 text-red-700 focus:ring-primary-700"
       />
     );
   }
@@ -3632,7 +3787,7 @@ function OperationsPageContent() {
                 aria-current={view === item ? "page" : undefined}
                 className={`inline-flex min-h-10 items-center whitespace-nowrap rounded-full border px-4 py-2 text-sm font-semibold transition ${
                   view === item
-                    ? "border-red-700 bg-red-700 text-white"
+                    ? "border-primary-600 bg-primary-600 text-white"
                     : "border-gray-300 bg-white text-gray-700 hover:border-red-300 hover:text-red-800"
                 }`}
               >
@@ -3668,7 +3823,7 @@ function OperationsPageContent() {
                     ? ` ${returnActionResult.failed} need review; details are shown on those rows.`
                     : returnActionResult.intent === "disable-return" ||
                       returnActionResult.intent === "disable-return-bulk"
-                    ? " They were added to Broken items."
+                    ? " They were added to Reported issues."
                     : " The item is available again."}
                 </>
               ) : (
@@ -3854,7 +4009,7 @@ function OperationsPageContent() {
                               : []
                           )
                         }
-                        className="size-4 rounded border-gray-300 text-red-700 focus:ring-red-700"
+                        className="size-4 rounded border-gray-300 text-red-700 focus:ring-primary-700"
                       />
                       Select all
                     </label>
@@ -3872,7 +4027,7 @@ function OperationsPageContent() {
                     <button
                       type="submit"
                       disabled={!selectedVisibleApprovalIds.length}
-                      className="rounded-xl bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="rounded-xl bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       Approve selected
                     </button>
@@ -4016,7 +4171,7 @@ function OperationsPageContent() {
                               />
                               <button
                                 type="submit"
-                                className="rounded-xl bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                                className="rounded-xl bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                               >
                                 Approve
                               </button>
@@ -4101,7 +4256,7 @@ function OperationsPageContent() {
                             />
                             <button
                               type="submit"
-                              className="rounded-xl bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                              className="rounded-xl bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                             >
                               Restore laboratory approval
                             </button>
@@ -4137,7 +4292,7 @@ function OperationsPageContent() {
                               : []
                           )
                         }
-                        className="size-4 rounded border-gray-300 text-red-700 focus:ring-red-700"
+                        className="size-4 rounded border-gray-300 text-red-700 focus:ring-primary-700"
                       />
                       Select all visible
                     </label>
@@ -4166,7 +4321,7 @@ function OperationsPageContent() {
                           ))}
                           <button
                             type="submit"
-                            className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                            className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                           >
                             Resolve selected
                           </button>
@@ -4219,7 +4374,7 @@ function OperationsPageContent() {
                             ))}
                             <button
                               type="submit"
-                              className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                              className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                             >
                               Mark checked
                             </button>
@@ -4259,7 +4414,7 @@ function OperationsPageContent() {
                             ))}
                             <button
                               type="submit"
-                              className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                              className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                             >
                               Return to service
                             </button>
@@ -4293,7 +4448,7 @@ function OperationsPageContent() {
                             ))}
                             <button
                               type="submit"
-                              className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                              className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                             >
                               Mark prepared
                             </button>
@@ -4327,7 +4482,7 @@ function OperationsPageContent() {
                           onClick={() =>
                             setAllConfirmAction("release-cancelled-pickups")
                           }
-                          className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                          className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                         >
                           Release selected units
                         </button>
@@ -4350,7 +4505,7 @@ function OperationsPageContent() {
                             ))}
                             <button
                               type="submit"
-                              className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                              className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                             >
                               Approve selected
                             </button>
@@ -4473,7 +4628,7 @@ function OperationsPageContent() {
                         </button>
                         <button
                           type="submit"
-                          className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800"
+                          className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700"
                         >
                           {allConfirmAction === "release-cancelled-pickups"
                             ? "Release selected units"
@@ -4520,7 +4675,7 @@ function OperationsPageContent() {
                       </span>
                       <button
                         type="submit"
-                        className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         Mark checked
                       </button>
@@ -4582,7 +4737,8 @@ function OperationsPageContent() {
                   ) : null}
                 </div>
               ) : null}
-              {view === "general" && visibleGeneralReportIds.length > 0 ? (
+              {view === "reported-issues" &&
+              visibleGeneralReportIds.length > 0 ? (
                 <Form
                   method="post"
                   className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white p-3"
@@ -4623,7 +4779,7 @@ function OperationsPageContent() {
                       </span>
                       <button
                         type="submit"
-                        className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                        className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                       >
                         Resolve selected
                       </button>
@@ -4638,7 +4794,7 @@ function OperationsPageContent() {
                   ) : null}
                 </Form>
               ) : null}
-              {view === "returned-with-issues" &&
+              {view === "reported-issues" &&
               visibleReturnedIssueIds.length > 0 ? (
                 <Form
                   method="post"
@@ -4693,7 +4849,7 @@ function OperationsPageContent() {
                       </span>
                       <button
                         type="submit"
-                        className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                        className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                       >
                         Return to service
                       </button>
@@ -4715,7 +4871,7 @@ function OperationsPageContent() {
                   ) : null}
                 </Form>
               ) : null}
-              {view === "returned-with-issues" &&
+              {view === "reported-issues" &&
               selectedVisibleReturnedIssueIds.length ? (
                 <DialogPortal>
                   <Dialog
@@ -4771,7 +4927,7 @@ function OperationsPageContent() {
                         </button>
                         <button
                           type="submit"
-                          className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800"
+                          className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700"
                         >
                           Remove from service
                         </button>
@@ -4780,7 +4936,8 @@ function OperationsPageContent() {
                   </Dialog>
                 </DialogPortal>
               ) : null}
-              {view === "broken" && visibleBrokenAssetIds.length > 0 ? (
+              {view === "reported-issues" &&
+              visibleBrokenAssetIds.length > 0 ? (
                 <>
                   <Form
                     method="post"
@@ -4918,7 +5075,7 @@ function OperationsPageContent() {
                         />
                       ))}
                       <p className="text-sm text-gray-700">
-                        These items will move to Broken items and remain
+                        These items will stay in Reported issues and remain
                         unavailable for borrowing until repaired.
                       </p>
                       <div className="flex justify-end gap-2">
@@ -4931,7 +5088,7 @@ function OperationsPageContent() {
                         </button>
                         <button
                           type="submit"
-                          className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800"
+                          className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700"
                         >
                           Remove from service
                         </button>
@@ -4941,7 +5098,9 @@ function OperationsPageContent() {
                 </DialogPortal>
               ) : null}
               {view === "to-prepare" &&
-              visibleTasks.some((task) => task.kind === "to-prepare") ? (
+              visibleTasks.some(
+                (task) => task.kind === "to-prepare" && !task.borrowingApproval
+              ) ? (
                 <>
                   <Form
                     method="post"
@@ -4987,7 +5146,7 @@ function OperationsPageContent() {
                             ) : null}
                             <button
                               type="submit"
-                              className="rounded-xl bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                              className="rounded-xl bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               Mark prepared
                             </button>
@@ -5063,7 +5222,7 @@ function OperationsPageContent() {
                         <button
                           type="button"
                           onClick={() => setBulkPutBackOpen(true)}
-                          className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                          className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                         >
                           Put back selected
                         </button>
@@ -5133,7 +5292,7 @@ function OperationsPageContent() {
                           </button>
                           <button
                             type="submit"
-                            className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800"
+                            className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700"
                           >
                             Put back selected
                           </button>
@@ -5160,13 +5319,14 @@ function OperationsPageContent() {
                               task.assetId &&
                               selectedBrokenAssetIds.includes(task.assetId)) ||
                               (task.kind === "general" &&
-                                view === "general" &&
+                                view === "reported-issues" &&
                                 task.operationId &&
                                 selectedGeneralReportIds.includes(
                                   task.operationId
                                 )) ||
                               (task.operationId &&
                                 ((task.kind === "to-prepare" &&
+                                  !task.borrowingApproval &&
                                   selectedPreparationIds.includes(
                                     task.operationId
                                   )) ||
@@ -5199,10 +5359,12 @@ function OperationsPageContent() {
                               toggleSelectionId(current, task.id)
                             )
                         : task.operationId &&
-                          ((task.kind === "general" && view === "general") ||
+                          ((task.kind === "general" &&
+                            view === "reported-issues") ||
                             (task.kind === "returned-with-issues" &&
-                              view === "returned-with-issues") ||
-                            task.kind === "to-prepare" ||
+                              view === "reported-issues") ||
+                            (task.kind === "to-prepare" &&
+                              !task.borrowingApproval) ||
                             (task.kind === "returns" &&
                               view === "returns" &&
                               task.returnCheckEligible) ||
@@ -5260,7 +5422,7 @@ function OperationsPageContent() {
                           <Link
                             to={`/assets/${task.assetId}`}
                             aria-label={`Open asset: ${task.title}`}
-                            className="size-16 shrink-0 overflow-hidden rounded-lg bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                            className="size-16 shrink-0 overflow-hidden rounded-lg bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700"
                           >
                             <AssetImage
                               asset={task.assetImage}
@@ -5312,6 +5474,11 @@ function OperationsPageContent() {
                       <>
                         {view === "all" ? (
                           allViewCheckbox(task)
+                        ) : task.borrowingApproval ? (
+                          <span
+                            aria-hidden="true"
+                            className="col-start-1 row-start-1 size-4"
+                          />
                         ) : (
                           <input
                             type="checkbox"
@@ -5363,27 +5530,35 @@ function OperationsPageContent() {
                         <p
                           className="col-start-2 row-start-4 flex items-center gap-2 text-xs text-gray-600 md:col-start-3 md:row-start-2 xl:col-auto xl:row-auto"
                           aria-label={
-                            task.preparationRequest && task.requestedPeriod
+                            (task.preparationRequest ||
+                              task.borrowingApproval) &&
+                            task.requestedPeriod
                               ? `Requested period: ${task.requestedPeriod}`
                               : `${
-                                  task.preparationRequest
+                                  task.preparationRequest ||
+                                  task.borrowingApproval
                                     ? "Requested"
                                     : "Prepare by"
                                 }: ${
-                                  task.preparationRequest
+                                  task.preparationRequest ||
+                                  task.borrowingApproval
                                     ? formatOperationsDate(task.createdAt)
                                     : task.prepareBy ?? "Date unavailable"
                                 }`
                           }
                           title={
-                            task.preparationRequest && task.requestedPeriod
+                            (task.preparationRequest ||
+                              task.borrowingApproval) &&
+                            task.requestedPeriod
                               ? `Requested period: ${task.requestedPeriod}`
                               : `${
-                                  task.preparationRequest
+                                  task.preparationRequest ||
+                                  task.borrowingApproval
                                     ? "Requested"
                                     : "Prepare by"
                                 }: ${
-                                  task.preparationRequest
+                                  task.preparationRequest ||
+                                  task.borrowingApproval
                                     ? formatOperationsDate(task.createdAt)
                                     : task.prepareBy ?? "Date unavailable"
                                 }`
@@ -5394,9 +5569,12 @@ function OperationsPageContent() {
                             aria-hidden="true"
                           />
                           <span className="min-w-0 break-words">
-                            {task.preparationRequest && task.requestedPeriod
+                            {(task.preparationRequest ||
+                              task.borrowingApproval) &&
+                            task.requestedPeriod
                               ? task.requestedPeriod
-                              : task.preparationRequest
+                              : task.preparationRequest ||
+                                task.borrowingApproval
                               ? formatOperationsDate(task.createdAt)
                               : task.prepareBy ?? "Date unavailable"}
                           </span>
@@ -5492,7 +5670,7 @@ function OperationsPageContent() {
                                 className="size-4 shrink-0 rounded border-gray-300 text-red-700"
                               />
                             ) : task.kind === "general" &&
-                              view === "general" &&
+                              view === "reported-issues" &&
                               task.operationId ? (
                               <input
                                 type="checkbox"
@@ -5517,7 +5695,7 @@ function OperationsPageContent() {
                               <Link
                                 to={`/assets/${task.assetId}`}
                                 aria-label={`Open unit image: ${task.title}`}
-                                className="size-12 shrink-0 overflow-hidden rounded-lg bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 md:size-14"
+                                className="size-12 shrink-0 overflow-hidden rounded-lg bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700 md:size-14"
                               >
                                 <AssetImage
                                   asset={task.assetImage}
@@ -5597,7 +5775,7 @@ function OperationsPageContent() {
                           <>
                             {view === "all" ? (
                               allViewCheckbox(task)
-                            ) : view === "returned-with-issues" ? (
+                            ) : view === "reported-issues" ? (
                               <input
                                 type="checkbox"
                                 aria-label={`Select ${task.title} returned issue`}
@@ -5696,7 +5874,7 @@ function OperationsPageContent() {
                               <Link
                                 to={`/assets/${task.assetId}`}
                                 aria-label={`Open asset: ${task.title}`}
-                                className="size-12 shrink-0 overflow-hidden rounded-lg bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                                className="size-12 shrink-0 overflow-hidden rounded-lg bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700"
                               >
                                 <AssetImage
                                   asset={task.assetImage}
@@ -5800,7 +5978,7 @@ function OperationsPageContent() {
                               <Link
                                 to={`/assets/${task.assetId}`}
                                 aria-label={`Open asset: ${task.title}`}
-                                className="size-12 shrink-0 overflow-hidden rounded-lg bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                                className="size-12 shrink-0 overflow-hidden rounded-lg bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700"
                               >
                                 <AssetImage
                                   asset={task.assetImage}
@@ -5868,7 +6046,7 @@ function OperationsPageContent() {
                             />
                             <button
                               type="submit"
-                              className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                              className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                             >
                               Resolve report
                             </button>
@@ -5876,10 +6054,17 @@ function OperationsPageContent() {
                         </div>
                       )
                     ) : task.kind === "to-prepare" && task.operationId ? (
-                      <PreparationTaskActions
-                        task={task}
-                        className="col-start-2 row-start-5 justify-self-end md:col-start-4 md:row-span-2 md:row-start-1 xl:col-start-6 xl:row-span-1 xl:row-start-1"
-                      />
+                      task.borrowingApproval ? (
+                        <BorrowingApprovalActions
+                          task={task}
+                          className="col-start-2 row-start-5 justify-self-end md:col-start-4 md:row-span-2 md:row-start-1 xl:col-start-6 xl:row-span-1 xl:row-start-1"
+                        />
+                      ) : (
+                        <PreparationTaskActions
+                          task={task}
+                          className="col-start-2 row-start-5 justify-self-end md:col-start-4 md:row-span-2 md:row-start-1 xl:col-start-6 xl:row-span-1 xl:row-start-1"
+                        />
+                      )
                     ) : task.kind === "ready-for-pickup" ? (
                       <ReadyPickupActions task={task} />
                     ) : (
@@ -5900,8 +6085,8 @@ function OperationsPageContent() {
                 ? "No cancelled pickups need to be put back."
                 : view === "ready-for-pickup"
                 ? "No items are currently ready for pickup."
-                : view === "returned-with-issues"
-                ? "No returned items have reported issues."
+                : view === "reported-issues"
+                ? "No reported issues need review."
                 : "No items need attention."}
             </div>
           )}

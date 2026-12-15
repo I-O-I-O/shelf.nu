@@ -11,6 +11,7 @@ export type IoioPhysicalUnitStateInput = {
   bookingStates: IoioUnitBookingState[];
   preparationStates: string[];
   issueReportTypes: string[];
+  issueReportStatuses?: string[];
   availableAccordingToIoioInventory: boolean;
 };
 
@@ -21,12 +22,23 @@ export function getIoioPhysicalUnitState({
   bookingStates,
   preparationStates,
   issueReportTypes,
+  issueReportStatuses = [],
   availableAccordingToIoioInventory,
 }: IoioPhysicalUnitStateInput) {
   const blockingIssueReportTypes = issueReportTypes.filter(
     isIoioPhysicalUnitBlockingReport
   );
-  if (blockingIssueReportTypes.length) return "Broken";
+  if (issueReportStatuses.includes("UNDER_MAINTENANCE")) {
+    return "Under maintenance";
+  }
+  if (issueReportStatuses.includes("BROKEN")) return "Broken";
+  if (
+    issueReportStatuses.includes("SUCCEEDED") ||
+    issueReportStatuses.includes("PROCESSING")
+  ) {
+    return "Returned with issues";
+  }
+  if (blockingIssueReportTypes.length) return "Returned with issues";
 
   if (preparationStates.includes("READY_FOR_PICKUP")) {
     return "Ready for pickup";

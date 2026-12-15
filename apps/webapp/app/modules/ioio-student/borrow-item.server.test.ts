@@ -4,6 +4,7 @@ const dbMock = vi.hoisted(() => ({
   $transaction: vi.fn(),
   $queryRaw: vi.fn(),
   asset: { findFirst: vi.fn(), findMany: vi.fn() },
+  location: { findMany: vi.fn() },
   qr: { findFirst: vi.fn() },
   bookingAsset: { findMany: vi.fn() },
   teamMember: { findFirst: vi.fn(), create: vi.fn() },
@@ -125,6 +126,7 @@ const to = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 describe("IOIO borrow_item", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    dbMock.location.findMany.mockResolvedValue([]);
     dbMock.ioioWriteOperation.findFirst.mockReset();
     dbMock.ioioWriteOperation.findUnique.mockReset();
     requireIoioBorrowerAccessMock.mockResolvedValue(auth);
@@ -184,6 +186,77 @@ describe("IOIO borrow_item", () => {
       })
     );
     expect(createBookingMock).not.toHaveBeenCalled();
+  });
+
+  it("marks proposals from nested restricted locations for Staff approval", async () => {
+    dbMock.asset.findFirst.mockResolvedValue({
+      ...asset,
+      assetLocations: [
+        {
+          location: {
+            id: "solder-drawer",
+            name: "Drawer 4",
+            organizationId: auth.organizationId,
+          },
+        },
+      ],
+    });
+    dbMock.location.findMany
+      .mockResolvedValueOnce([
+        {
+          id: "solder-drawer",
+          parentId: "soldering-root",
+          ioioBorrowApprovalPolicyKey: null,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: "soldering-root",
+          parentId: null,
+          ioioBorrowApprovalPolicyKey: "SOLDERING",
+        },
+      ]);
+
+    const proposal = await prepareBorrowItem(
+      {
+        asset_id: asset.id,
+        kit_id: null,
+        quantity: 2,
+        from,
+        to,
+      },
+      { context, request }
+    );
+
+    expect(proposal).toMatchObject({
+      requiresApproval: true,
+      approvalReason: "Staff approval required — Soldering location policy.",
+    });
+  });
+
+  it("marks manually approval-required kit equipment for Staff approval", async () => {
+    dbMock.asset.findFirst.mockResolvedValue({
+      ...asset,
+      title: "Breadboard Kit",
+      requiresBorrowApproval: true,
+      assetKits: [{ kit: { name: "Breadboard Kit" } }],
+    });
+
+    const proposal = await prepareBorrowItem(
+      {
+        asset_id: asset.id,
+        kit_id: null,
+        quantity: 1,
+        from,
+        to,
+      },
+      { context, request }
+    );
+
+    expect(proposal).toMatchObject({
+      requiresApproval: true,
+      asset: { title: "Breadboard Kit" },
+    });
   });
 
   it("blocks a direct borrow proposal for a visible non-borrowable multimeter", async () => {
@@ -1533,6 +1606,130 @@ describe("IOIO borrow_item", () => {
         data: { status: "PENDING_APPROVAL", completedAt: null },
       })
     );
+  });
+
+  it.each([
+    { source: "manual approval", manual: true, location: false },
+    { source: "location policy", manual: false, location: true },
+    { source: "both approval requirements", manual: true, location: true },
+  ])(
+    "rechecks $source at confirmation and leaves the request pending for Staff",
+    async ({ source, manual, location }) => {
+      dbMock.asset.findFirst.mockResolvedValue({
+        ...asset,
+        requiresBorrowApproval: manual,
+        assetLocations: location
+          ? [
+              {
+                location: {
+                  id: "soldering-root",
+                  name: "Soldering",
+                  organizationId: auth.organizationId,
+                },
+              },
+            ]
+          : [],
+      });
+      dbMock.ioioWriteOperation.findUnique.mockResolvedValue({
+        id: "op-a",
+        userId: auth.userId,
+        organizationId: auth.organizationId,
+        operationType: "BORROW_ITEM",
+        status: "PREPARED",
+        source: "IOIO_ASSISTANT",
+        assetId: asset.id,
+        kitId: null,
+        quantity: 1,
+        selectedAssetIds: null,
+        from: new Date(from),
+        to: new Date(to),
+        bookingId: null,
+        createdAt: new Date(),
+        failureCode: null,
+        description: null,
+      });
+      if (location) {
+        dbMock.location.findMany.mockResolvedValueOnce([
+          {
+            id: "soldering-root",
+            parentId: null,
+            ioioBorrowApprovalPolicyKey: "SOLDERING",
+          },
+        ]);
+      }
+
+      await expect(
+        borrowItem(
+          { confirmationToken: `${source}-proposal`, quantity: 1 },
+          { context, request }
+        )
+      ).resolves.toMatchObject({
+        status: "pending_approval",
+        operationId: "op-a",
+      });
+      expect(dbMock.ioioWriteOperation.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ status: "PROCESSING" }),
+          data: { status: "PENDING_APPROVAL", completedAt: null },
+        })
+      );
+      expect(createBookingMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it("submits approval requests for individual QR-tracked equipment without a student scan", async () => {
+    dbMock.asset.findFirst.mockResolvedValue({
+      ...asset,
+      id: "rtx-product",
+      title: "RTX 4070",
+      type: "INDIVIDUAL",
+      quantity: null,
+      requiresBorrowApproval: true,
+    });
+    dbMock.ioioWriteOperation.findUnique.mockResolvedValue({
+      id: "rtx-request",
+      userId: auth.userId,
+      organizationId: auth.organizationId,
+      operationType: "BORROW_ITEM",
+      status: "PREPARED",
+      source: "IOIO_ASSISTANT",
+      assetId: "rtx-product",
+      kitId: null,
+      quantity: 1,
+      selectedAssetIds: null,
+      from: new Date(from),
+      to: new Date(to),
+      bookingId: null,
+      createdAt: new Date(),
+      failureCode: null,
+      description: null,
+    });
+    getIoioAvailabilityMock.mockResolvedValue({
+      totalActive: 2,
+      availableCount: 2,
+      availableUnitIds: ["rtx-unit-1", "rtx-unit-2"],
+      availableUnitIdsWithoutStaffReservations: ["rtx-unit-1", "rtx-unit-2"],
+      conflicts: [],
+      staffReservedCount: 0,
+      staffReservationBookingIds: [],
+      availableWithoutStaffReservations: 2,
+    });
+
+    await expect(
+      borrowItem(
+        { confirmationToken: "rtx-approval-proposal", quantity: 1 },
+        { context, request }
+      )
+    ).resolves.toMatchObject({
+      status: "pending_approval",
+      operationId: "rtx-request",
+    });
+    expect(dbMock.ioioWriteOperation.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { status: "PENDING_APPROVAL", completedAt: null },
+      })
+    );
+    expect(createBookingMock).not.toHaveBeenCalled();
   });
 
   it("returns the existing booking for a duplicate confirmation", async () => {

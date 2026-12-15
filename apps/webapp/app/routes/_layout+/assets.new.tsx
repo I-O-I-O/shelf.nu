@@ -34,6 +34,7 @@ import {
 import { getActiveCustomFields } from "~/modules/custom-field/service.server";
 import { getAcademicYear } from "~/modules/ioio-lab-information/service.server";
 import { linkPurchaseItemToAsset } from "~/modules/ioio-staff/purchasing.server";
+import { getIoioLocationBorrowApprovalPolicies } from "~/modules/ioio-student/location-approval.server";
 import { createNote } from "~/modules/note/service.server";
 import { assertWhetherQrBelongsToCurrentOrganization } from "~/modules/qr/service.server";
 import { buildTagsSet } from "~/modules/tag/service.server";
@@ -96,6 +97,7 @@ type NewAssetPageLoaderData = {
   referer: string | null;
   prefillTitle: string;
   prefillQuantity: number | null;
+  locationPolicyRestricted: boolean;
 };
 
 function isNewAssetPageLoaderData(
@@ -112,7 +114,9 @@ function isNewAssetPageLoaderData(
     typeof value.prefillTitle === "string" &&
     "prefillQuantity" in value &&
     (typeof value.prefillQuantity === "number" ||
-      value.prefillQuantity === null)
+      value.prefillQuantity === null) &&
+    "locationPolicyRestricted" in value &&
+    typeof value.locationPolicyRestricted === "boolean"
   );
 }
 
@@ -137,6 +141,19 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
     });
 
     const searchParams = getCurrentSearchParams(request);
+    const policyLocationId = searchParams.get("policyLocationId");
+    if (policyLocationId) {
+      const policies = await getIoioLocationBorrowApprovalPolicies({
+        organizationId,
+        locationIds: [policyLocationId],
+      });
+      const customFields = await getActiveCustomFields({ organizationId });
+      return payload({
+        header,
+        customFields,
+        locationPolicyRestricted: policies.has(policyLocationId),
+      });
+    }
     if (searchParams.get("assetQueueFields") === "1") {
       const customFields = await getActiveCustomFields({
         organizationId,
@@ -155,6 +172,16 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
       rawPrefillQuantity <= 100000
         ? rawPrefillQuantity
         : null;
+    const initialLocationId = searchParams.get("location");
+    const initialLocationPolicies = initialLocationId
+      ? await getIoioLocationBorrowApprovalPolicies({
+          organizationId,
+          locationIds: [initialLocationId],
+        })
+      : new Map();
+    const locationPolicyRestricted = Boolean(
+      initialLocationId && initialLocationPolicies.has(initialLocationId)
+    );
 
     const [
       { categories, totalCategories, tags, locations, totalLocations },
@@ -191,6 +218,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
       nextSequentialId,
       prefillTitle,
       prefillQuantity,
+      locationPolicyRestricted,
       /** Lets Cancel return the user to wherever they opened the form from
        * (assets index, a location, a kit, …). Best-effort: `null` when the
        * Referer header is absent, which the form resolves to its own
@@ -310,6 +338,9 @@ export async function action({ context, request }: LoaderFunctionArgs) {
       unitOfMeasure,
       requiresBorrowApproval,
       requiresStaffPreparation,
+      ioioBorrowApprovalOverride,
+      ioioStaffPreparationOverride,
+      ioioReturnInspectionOverride,
       requiresReturnPhoto,
       maxBorrowDays,
       extensionBorrowDays,
@@ -359,6 +390,9 @@ export async function action({ context, request }: LoaderFunctionArgs) {
         customFieldsValues,
         requiresBorrowApproval,
         requiresStaffPreparation,
+        ioioBorrowApprovalOverride,
+        ioioStaffPreparationOverride,
+        ioioReturnInspectionOverride,
         requiresReturnPhoto,
         maxBorrowDays,
         extensionBorrowDays,
@@ -560,6 +594,9 @@ export async function action({ context, request }: LoaderFunctionArgs) {
         type === AssetType.QUANTITY_TRACKED ? unitOfMeasure : undefined,
       requiresBorrowApproval,
       requiresStaffPreparation,
+      ioioBorrowApprovalOverride,
+      ioioStaffPreparationOverride,
+      ioioReturnInspectionOverride,
       requiresReturnPhoto,
       maxBorrowDays,
       extensionBorrowDays,
@@ -677,6 +714,8 @@ export default function NewAssetPage() {
   const referer = fullPageData?.referer;
   const prefillTitle = fullPageData?.prefillTitle;
   const prefillQuantity = fullPageData?.prefillQuantity;
+  const locationPolicyRestricted =
+    fullPageData?.locationPolicyRestricted ?? false;
   const { customFields } = loaderData;
   const layoutData = useRouteLoaderData<typeof layoutLoader>(
     "routes/_layout+/_layout"
@@ -716,6 +755,7 @@ export default function NewAssetPage() {
               qrId,
               categoryId: categoryFromUrl,
               locationId: searchParams.get("location"),
+              locationPolicyRestricted,
               sequentialId: nextSequentialId,
               referer,
               customFields,
@@ -728,6 +768,7 @@ export default function NewAssetPage() {
             qrId={qrId}
             categoryId={categoryFromUrl}
             locationId={searchParams.get("location")}
+            locationPolicyRestricted={locationPolicyRestricted}
             sequentialId={nextSequentialId}
             bulkMode={bulkMode}
             showAssetModel={false}

@@ -49,6 +49,7 @@ describe("disableReturnedAssetFromUse", () => {
       id: "physical-unit-002",
       title: "Makey Kit #002",
       type: "INDIVIDUAL",
+      quantity: 1,
       status: "AVAILABLE",
       availableToBook: true,
     });
@@ -74,6 +75,7 @@ describe("disableReturnedAssetFromUse", () => {
         id: true,
         title: true,
         type: true,
+        quantity: true,
         status: true,
         availableToBook: true,
       },
@@ -98,7 +100,7 @@ describe("disableReturnedAssetFromUse", () => {
       data: expect.objectContaining({
         operationType: "REPORT_PROBLEM",
         source: "IOIO_STAFF_RETURN_INSPECTION",
-        status: "SUCCEEDED",
+        status: "BROKEN",
         reportType: "ITEM_DAMAGED",
         assetId: "physical-unit-002",
         organizationId: "org-1",
@@ -122,6 +124,30 @@ describe("disableReturnedAssetFromUse", () => {
         userId: "staff-1",
       })
     ).rejects.toThrow("still checked out or assigned");
+
+    expect(mocks.assetUpdate).not.toHaveBeenCalled();
+    expect(mocks.operationCreate).not.toHaveBeenCalled();
+  });
+
+  it("does not mark more pooled units broken than were returned", async () => {
+    mocks.assetFindFirst.mockResolvedValue({
+      id: "asset-pool",
+      title: "Makey Kits",
+      type: "QUANTITY_TRACKED",
+      quantity: 5,
+      status: "AVAILABLE",
+      availableToBook: true,
+    });
+
+    await expect(
+      disableReturnedAssetFromUse({
+        assetId: "asset-pool",
+        organizationId: "org-1",
+        userId: "staff-1",
+        quantity: 3,
+        returnedQuantity: 2,
+      })
+    ).rejects.toThrow("Enter a quantity from 1 to 2");
 
     expect(mocks.assetUpdate).not.toHaveBeenCalled();
     expect(mocks.operationCreate).not.toHaveBeenCalled();

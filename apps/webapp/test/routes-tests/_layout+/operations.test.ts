@@ -1,4 +1,5 @@
 import { createElement, type ComponentProps, type ReactNode } from "react";
+import type { Prisma } from "@prisma/client";
 import {
   cleanup,
   fireEvent,
@@ -7,10 +8,9 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Prisma } from "@prisma/client";
-import { createActionArgs, createLoaderArgs } from "@mocks/remix";
-import { assertIsDataWithResponseInit } from "@helpers/assertions";
 import { createLabStatus } from "@factories";
+import { assertIsDataWithResponseInit } from "@helpers/assertions";
+import { createActionArgs, createLoaderArgs } from "@mocks/remix";
 import { LabStatusCard } from "~/components/ioio-staff/lab-status";
 import OperationsPage, {
   action,
@@ -208,9 +208,7 @@ const views = [
   "all",
   "overdue",
   "returns",
-  "returned-with-issues",
-  "broken",
-  "general",
+  "reported-issues",
   "to-prepare",
   "cancelled-pickups",
   "ready-for-pickup",
@@ -301,6 +299,23 @@ describe("Operations loader", () => {
 
     expect(result.data.view).toBe("all");
   });
+
+  it.each(["broken", "general", "returned-with-issues"])(
+    "routes the legacy %s link to Reported issues",
+    async (legacyView) => {
+      const result = await loader(
+        createLoaderArgs({
+          context: { getSession: () => ({ userId: "user-1" }) } as never,
+          request: new Request(
+            `http://localhost/operations?view=${legacyView}`
+          ),
+        })
+      );
+      assertIsDataWithResponseInit<OperationsLoaderData>(result);
+
+      expect(result.data.view).toBe("reported-issues");
+    }
+  );
 
   it("shows a Student's pending preparation request as an actionable task in the active organization", async () => {
     const request = {
@@ -416,6 +431,82 @@ describe("Operations loader", () => {
           source: { in: ["IOIO_PREPARATION_REQUEST", "IOIO_ASSISTANT"] },
         }),
       })
+    );
+  });
+
+  it("includes pending borrowing approvals in Items to prepare", async () => {
+    const request = {
+      id: "borrow-approval-1",
+      userId: "student-1",
+      assetId: "rtx-4070",
+      quantity: 1,
+      from: new Date("2090-10-12T00:00:00.000Z"),
+      to: new Date("2090-10-16T23:59:59.999Z"),
+      createdAt: new Date("2090-10-09T10:00:00.000Z"),
+    };
+    const product = {
+      id: "rtx-4070",
+      title: "RTX 4070",
+      type: "QUANTITY_TRACKED",
+      sequentialId: null,
+      mainImage: null,
+      thumbnailImage: null,
+      mainImageStoragePath: null,
+      thumbnailImageStoragePath: null,
+      assetModel: null,
+      assetKits: [],
+      assetLocations: [],
+    };
+    mocks.methods.findMany.mockImplementation(
+      (args: {
+        where?: {
+          operationType?: string;
+          userOrganizations?: unknown;
+          id?: { in?: string[] };
+        };
+      }) => {
+        if (args.where?.operationType === "BORROW_ITEM") return [request];
+        if (args.where?.userOrganizations) {
+          return [
+            {
+              id: "student-1",
+              email: "student@example.test",
+              firstName: "Student",
+              lastName: "Borrower",
+              displayName: null,
+            },
+          ];
+        }
+        if (args.where?.id?.in?.includes("rtx-4070")) return [product];
+        return [];
+      }
+    );
+    mocks.resolveAssetImages.mockImplementation(
+      (assets: unknown[]) => assets as never
+    );
+
+    const result = await loader(
+      createLoaderArgs({
+        context: { getSession: () => ({ userId: "staff-1" }) } as never,
+        request: new Request("http://localhost/operations?view=to-prepare"),
+      })
+    );
+    assertIsDataWithResponseInit<OperationsLoaderData>(result);
+
+    expect(result.data.summary["to-prepare"]).toBe(1);
+    expect(result.data.tasks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "borrow-approval:borrow-approval-1",
+          operationId: "borrow-approval-1",
+          kind: "to-prepare",
+          title: "RTX 4070",
+          detail: "Awaiting approval",
+          borrowingApproval: true,
+          requestedPeriod: "Oct 12 – Oct 16, 2090",
+          borrowerName: "Student Borrower",
+        }),
+      ])
     );
   });
 
@@ -573,9 +664,7 @@ describe("Operations loader", () => {
       "All",
       "Overdue loans",
       "Returns to check",
-      "Returned with issues",
-      "Broken items",
-      "General",
+      "Reported issues",
       "Items to prepare",
       "Cancelled pickups",
       "Ready for pickup",
@@ -585,7 +674,7 @@ describe("Operations loader", () => {
       filters.getByRole("link", { name: "All" }).getAttribute("aria-current")
     ).toBe("page");
     expect(filters.getByRole("link", { name: "All" }).className).toContain(
-      "bg-red-700"
+      "bg-primary-600"
     );
     expect(filters.queryByRole("link", { name: "Requests" })).toBeNull();
     expect(screen.getByText("No items need attention.")).toBeTruthy();
@@ -646,7 +735,7 @@ describe("Operations loader", () => {
       name: "All",
     });
     expect(selectedFilter.getAttribute("aria-current")).toBe("page");
-    expect(selectedFilter.className).toContain("bg-red-700");
+    expect(selectedFilter.className).toContain("bg-primary-600");
 
     expect(
       screen
@@ -679,10 +768,78 @@ describe("Operations loader", () => {
     expect(reportGrid?.className).not.toContain("minmax(180px");
   });
 
+  it("shows returned, equipment, and other reports in one queue", () => {
+    mocks.useLoaderData.mockReturnValue({
+      header: { title: "Operations" },
+      view: "reported-issues",
+      summary: {
+        overdue: 0,
+        returns: 0,
+        "reported-issues": 3,
+        "to-prepare": 0,
+        "cancelled-pickups": 0,
+        "ready-for-pickup": 0,
+        "access-approvals": 0,
+      },
+      tasks: [
+        {
+          id: "equipment-report",
+          kind: "broken",
+          title: "RTX 4070",
+          detail: "Damaged",
+          reportLabel: "Item damaged",
+          reportDescription: "The fan is rattling.",
+          createdAt: new Date("2026-10-07T10:00:00Z"),
+          operationId: "report-1",
+          physicalUnit: true,
+          returnToServiceEligible: true,
+          assetId: "rtx-4070",
+          href: "/operations?view=reported-issues",
+          actionLabel: "Resolve report",
+        },
+        {
+          id: "return-report",
+          kind: "returned-with-issues",
+          title: "Makey Kit #002",
+          detail: "Returned with issue",
+          returnIssue: "A cable is missing.",
+          createdAt: new Date("2026-10-07T11:00:00Z"),
+          operationId: "return-1",
+          returnIssueOperationId: "report-2",
+          href: "/operations?view=reported-issues",
+          actionLabel: "Review return",
+        },
+        {
+          id: "other-report",
+          kind: "general",
+          title: "Shelf A1",
+          detail: "Needs review",
+          reportLabel: "Wrong location",
+          reportDescription: "The item is stored on Shelf B.",
+          createdAt: new Date("2026-10-07T12:00:00Z"),
+          operationId: "report-3",
+          href: "/operations?view=reported-issues",
+          actionLabel: "Resolve report",
+        },
+      ],
+      annualAccessApprovals: { pending: [], access: [] },
+    });
+
+    render(createElement(OperationsPage));
+
+    expect(screen.getByText("RTX 4070")).toBeTruthy();
+    expect(screen.getByText("Makey Kit #002")).toBeTruthy();
+    expect(screen.getByText("Shelf A1")).toBeTruthy();
+    expect(
+      screen.getByText("Returned with issue · awaiting TA review")
+    ).toBeTruthy();
+    expect(screen.getByText("Wrong location")).toBeTruthy();
+  });
+
   it("selects only visible General reports and exposes a matching bulk resolve action", () => {
     const generalData = {
       header: { title: "Operations" },
-      view: "general",
+      view: "reported-issues",
       summary: {
         overdue: 0,
         returns: 0,
@@ -704,7 +861,7 @@ describe("Operations loader", () => {
         reporterName: "Student",
         createdAt: new Date("2026-10-07T10:00:00Z"),
         operationId: `op-${id}`,
-        href: "/operations?view=general",
+        href: "/operations?view=reported-issues",
         actionLabel: "Resolve report",
       })),
       annualAccessApprovals: { pending: [], access: [] },
@@ -737,7 +894,7 @@ describe("Operations loader", () => {
     expect(screen.getByText("1 selected")).toBeTruthy();
     mocks.useLoaderData.mockReturnValue({
       ...generalData,
-      view: "broken",
+      view: "reported-issues",
       summary: { ...generalData.summary, general: 0 },
       tasks: [],
     });
@@ -770,7 +927,7 @@ describe("Operations loader", () => {
           reportDescription: "It is in the wrong room.",
           operationId: "same-id",
           createdAt: new Date("2026-10-07T10:00:00Z"),
-          href: "/operations?view=general",
+          href: "/operations?view=reported-issues",
           actionLabel: "Resolve report",
         },
         {
@@ -782,7 +939,7 @@ describe("Operations loader", () => {
           reportDescription: "Shelf B is full.",
           operationId: "general-report-2",
           createdAt: new Date("2026-10-07T10:01:00Z"),
-          href: "/operations?view=general",
+          href: "/operations?view=reported-issues",
           actionLabel: "Resolve report",
         },
         {
@@ -929,7 +1086,7 @@ describe("Operations loader", () => {
   it("selects physical broken units and confirms one bulk return-to-service action", () => {
     mocks.useLoaderData.mockReturnValue({
       header: { title: "Operations" },
-      view: "broken",
+      view: "reported-issues",
       summary: {
         overdue: 0,
         returns: 0,
@@ -992,7 +1149,7 @@ describe("Operations loader", () => {
   it("shows Return to service for a blocking physical-unit report", () => {
     mocks.useLoaderData.mockReturnValue({
       header: { title: "Operations" },
-      view: "broken",
+      view: "reported-issues",
       summary: {
         overdue: 0,
         returns: 0,
@@ -1034,9 +1191,7 @@ describe("Operations loader", () => {
     expect(
       screen.getByRole("button", { name: "More actions for Makey Kit #002" })
     ).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Keep out of service" })
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Confirm broken" }));
     expect(mocks.submit).toHaveBeenCalledWith(
       {
         intent: "resolve-broken-report-out-of-service",
@@ -1055,7 +1210,7 @@ describe("Operations loader", () => {
   it("omits Broken section metadata when no location is configured", () => {
     mocks.useLoaderData.mockReturnValue({
       header: { title: "Operations" },
-      view: "broken",
+      view: "reported-issues",
       summary: {
         overdue: 0,
         returns: 0,
@@ -1139,7 +1294,7 @@ describe("Operations loader", () => {
   it("shows only service resolution actions and the issue report for a returned issue", () => {
     mocks.useLoaderData.mockReturnValue({
       header: { title: "Operations" },
-      view: "returned-with-issues",
+      view: "reported-issues",
       summary: {
         overdue: 0,
         returns: 0,
@@ -1192,7 +1347,7 @@ describe("Operations loader", () => {
       name: "Remove from service",
     });
     expect(returnToService.className).toContain("h-10");
-    expect(returnToService.className).toContain("bg-red-700");
+    expect(returnToService.className).toContain("bg-primary-600");
     expect(removeFromService.className).toContain("h-10");
     expect(removeFromService.className).toContain("border-red-300");
     const actionGroup = returnToService.parentElement?.parentElement;
@@ -1332,7 +1487,7 @@ describe("Operations loader", () => {
     );
     expect(
       screen.getByText(
-        "These items will move to Broken items and remain unavailable for borrowing until repaired."
+        "These items will stay in Reported issues and remain unavailable for borrowing until repaired."
       )
     ).toBeTruthy();
   });
@@ -1490,13 +1645,16 @@ describe("Operations loader", () => {
     const result = await action(
       createActionArgs({
         context: { getSession: () => ({ userId: "staff-1" }) } as never,
-        request: new Request("http://localhost/operations?view=broken", {
-          method: "POST",
-          body: new URLSearchParams({
-            intent: "return-to-service",
-            operationId: "broken-report-1",
-          }),
-        }),
+        request: new Request(
+          "http://localhost/operations?view=reported-issues",
+          {
+            method: "POST",
+            body: new URLSearchParams({
+              intent: "return-to-service",
+              operationId: "broken-report-1",
+            }),
+          }
+        ),
       })
     );
 
@@ -1528,7 +1686,7 @@ describe("Operations loader", () => {
       createActionArgs({
         context: { getSession: () => ({ userId: "staff-1" }) } as never,
         request: new Request(
-          "http://localhost/operations?view=returned-with-issues",
+          "http://localhost/operations?view=reported-issues",
           {
             method: "POST",
             body: new URLSearchParams({
@@ -1611,10 +1769,13 @@ describe("Operations loader", () => {
     const result = await action(
       createActionArgs({
         context: { getSession: () => ({ userId: "staff-1" }) } as never,
-        request: new Request("http://localhost/operations?view=general", {
-          method: "POST",
-          body,
-        }),
+        request: new Request(
+          "http://localhost/operations?view=reported-issues",
+          {
+            method: "POST",
+            body,
+          }
+        ),
       })
     );
 
@@ -1680,14 +1841,17 @@ describe("Operations loader", () => {
     const result = await action(
       createActionArgs({
         context: { getSession: () => ({ userId: "staff-1" }) } as never,
-        request: new Request("http://localhost/operations?view=broken", {
-          method: "POST",
-          body: new URLSearchParams([
-            ["intent", "return-to-service-bulk"],
-            ["assetIds", "physical-2"],
-            ["assetIds", "physical-4"],
-          ]),
-        }),
+        request: new Request(
+          "http://localhost/operations?view=reported-issues",
+          {
+            method: "POST",
+            body: new URLSearchParams([
+              ["intent", "return-to-service-bulk"],
+              ["assetIds", "physical-2"],
+              ["assetIds", "physical-4"],
+            ]),
+          }
+        ),
       })
     );
 
@@ -1769,13 +1933,16 @@ describe("Operations loader", () => {
       action(
         createActionArgs({
           context: { getSession: () => ({ userId: "student-1" }) } as never,
-          request: new Request("http://localhost/operations?view=broken", {
-            method: "POST",
-            body: new URLSearchParams({
-              intent: "return-to-service",
-              operationId: "broken-report-1",
-            }),
-          }),
+          request: new Request(
+            "http://localhost/operations?view=reported-issues",
+            {
+              method: "POST",
+              body: new URLSearchParams({
+                intent: "return-to-service",
+                operationId: "broken-report-1",
+              }),
+            }
+          ),
         })
       )
     ).rejects.toMatchObject({ status: 403 });
@@ -1792,13 +1959,16 @@ describe("Operations loader", () => {
       action(
         createActionArgs({
           context: { getSession: () => ({ userId: "student-1" }) } as never,
-          request: new Request("http://localhost/operations?view=broken", {
-            method: "POST",
-            body: new URLSearchParams({
-              intent: "return-to-service-bulk",
-              assetIds: "physical-2",
-            }),
-          }),
+          request: new Request(
+            "http://localhost/operations?view=reported-issues",
+            {
+              method: "POST",
+              body: new URLSearchParams({
+                intent: "return-to-service-bulk",
+                assetIds: "physical-2",
+              }),
+            }
+          ),
         })
       )
     ).rejects.toMatchObject({ status: 403 });
@@ -1872,6 +2042,59 @@ describe("Operations loader", () => {
     const row = screen.getByText(itemName).closest(".grid");
     expect(row?.className).toContain("md:grid-cols-[auto_minmax(160px");
     expect(row?.className).toContain("xl:grid-cols-[auto_minmax(220px");
+  });
+
+  it("renders borrowing approval actions in the preparation queue", () => {
+    mocks.useLoaderData.mockReturnValue({
+      header: { title: "Operations" },
+      view: "to-prepare",
+      summary: {
+        overdue: 0,
+        returns: 0,
+        "returned-with-issues": 0,
+        broken: 0,
+        "to-prepare": 1,
+        "cancelled-pickups": 0,
+        "ready-for-pickup": 0,
+        "access-approvals": 0,
+      },
+      tasks: [
+        {
+          id: "borrow-approval:borrow-1",
+          kind: "to-prepare",
+          title: "RTX 4070",
+          detail: "Awaiting approval",
+          createdAt: new Date("2090-10-09T08:00:00Z"),
+          operationId: "borrow-1",
+          borrowingApproval: true,
+          approvalStartDatePassed: false,
+          quantity: 2,
+          requestedPeriod: "Oct 12 – Oct 16, 2090",
+          borrowerName: "Student Borrower",
+          locationName: "Storage Room",
+          assetId: "rtx-4070",
+          href: "/operations?view=to-prepare",
+          actionLabel: "Review request",
+        },
+      ],
+      annualAccessApprovals: { pending: [], access: [] },
+    });
+
+    render(createElement(OperationsPage));
+
+    expect(screen.getByText("Awaiting approval")).toBeTruthy();
+    expect(screen.getByText("Oct 12 – Oct 16, 2090")).toBeTruthy();
+    expect(screen.getByText("Storage Room")).toBeTruthy();
+    expect(screen.getByText("Student Borrower")).toBeTruthy();
+    const approveButton = screen.getByRole("button", { name: "Approve" });
+    expect(approveButton).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
+    expect(screen.getByLabelText("Staff comment (optional)")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Mark prepared" })).toBeNull();
+    expect(approveButton.closest("form")?.getAttribute("action")).toBe(
+      "/calendar/ioio-requests"
+    );
+    expect(screen.queryByRole("checkbox", { name: /bulk ready/i })).toBeNull();
   });
 
   it("keeps the preparation card structure and shows a compact unavailable status", () => {
@@ -2008,7 +2231,7 @@ describe("Operations loader", () => {
         new Map()
       )
     ).toEqual({
-      href: "/operations?view=broken",
+      href: "/operations?view=reported-issues",
       actionLabel: "Review report",
     });
   });
@@ -2043,7 +2266,7 @@ describe("Operations loader", () => {
           severity: "attention",
           title: "Broken microscope",
           detail: "A report needs review",
-          href: "/operations?view=broken",
+          href: "/operations?view=reported-issues",
         },
       ],
       readyForPickup: 2,
@@ -2064,7 +2287,7 @@ describe("Operations loader", () => {
     expect(attention.contains(activity)).toBe(false);
   });
 
-  it("keeps Dashboard Lab status compact and links General to Operations", () => {
+  it("keeps Dashboard Lab status compact and links Reported issues to Operations", () => {
     const status = createLabStatus({
       severity: "attention",
       totalIssues: 5,
@@ -2074,7 +2297,7 @@ describe("Operations loader", () => {
         severity: "attention" as const,
         title: `Report ${index}`,
         detail: "Needs review",
-        href: "/operations?view=general",
+        href: "/operations?view=reported-issues",
       })),
       generalReports: 5,
     });
@@ -2084,7 +2307,7 @@ describe("Operations loader", () => {
     expect(screen.getByRole("heading", { name: "Lab status" })).toBeTruthy();
     expect(screen.queryByText("Operations", { selector: "p" })).toBeNull();
     expect(screen.getByText("5").closest("a")?.getAttribute("href")).toBe(
-      "/operations?view=general"
+      "/operations?view=reported-issues"
     );
     expect(
       screen
@@ -2108,7 +2331,7 @@ describe("Operations loader", () => {
           severity: "attention",
           title: "Wrong location",
           detail: "Staff review is required.",
-          href: "/operations?view=general",
+          href: "/operations?view=reported-issues",
         },
         {
           id: "broken-report",
@@ -2116,7 +2339,7 @@ describe("Operations loader", () => {
           severity: "critical",
           title: "Item damaged",
           detail: "Staff review is required.",
-          href: "/operations?view=broken",
+          href: "/operations?view=reported-issues",
         },
         {
           id: "return-check",
@@ -2150,12 +2373,12 @@ describe("Operations loader", () => {
           name: "Wrong location: Staff review is required.",
         })
         .getAttribute("href")
-    ).toBe("/operations?view=general");
+    ).toBe("/operations?view=reported-issues");
     expect(
       within(rows)
         .getByRole("link", { name: "Item damaged: Staff review is required." })
         .getAttribute("href")
-    ).toBe("/operations?view=broken");
+    ).toBe("/operations?view=reported-issues");
     expect(
       within(rows)
         .getByRole("link", {

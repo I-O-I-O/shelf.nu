@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   listCategories: vi.fn(),
   listArticles: vi.fn(),
   createCategory: vi.fn(),
+  deleteCategory: vi.fn(),
   renameCategory: vi.fn(),
   updateArticleNavigation: vi.fn(),
   archiveArticle: vi.fn(),
@@ -23,6 +24,7 @@ vi.mock("~/modules/ioio-staff/access.server", () => ({
 vi.mock("~/modules/ioio-handbook/service.server", () => ({
   HandbookValidationError: class HandbookValidationError extends Error {},
   createHandbookCategory: mocks.createCategory,
+  deleteHandbookCategory: mocks.deleteCategory,
   listHandbookCategoriesForManagement: mocks.listCategories,
   listPublishedHandbookArticles: mocks.listArticles,
   renameHandbookCategory: mocks.renameCategory,
@@ -51,7 +53,11 @@ describe("Handbook categories route", () => {
       currentOrganization: { type: "TEAM" },
     });
     mocks.listCategories.mockResolvedValue([
-      { id: "category-1", name: "Workshop Safety", _count: { articles: 2 } },
+      {
+        id: "category-1",
+        name: "Workshop Safety",
+        _count: { articles: 2, observations: 0 },
+      },
     ]);
     mocks.listArticles.mockResolvedValue([]);
     mocks.createCategory.mockResolvedValue({
@@ -193,6 +199,34 @@ describe("Handbook categories route", () => {
     expect(mocks.renameCategory).not.toHaveBeenCalled();
   });
 
+  it("requires Staff access before deleting a Handbook category", async () => {
+    mocks.requireStaff.mockRejectedValue(
+      new ShelfError({
+        cause: null,
+        message: "Staff only",
+        label: "Permission",
+        status: 403,
+        shouldBeCaptured: false,
+      })
+    );
+    const form = new FormData();
+    form.set("intent", "delete-category");
+    form.set("categoryId", "category-1");
+
+    const result = await action(
+      createActionArgs({
+        context,
+        request: new Request("http://localhost/handbook/manage", {
+          method: "POST",
+          body: form,
+        }),
+      })
+    );
+
+    expect((result as { init: { status: number } }).init.status).toBe(403);
+    expect(mocks.deleteCategory).not.toHaveBeenCalled();
+  });
+
   it("blocks Students from loading category management", async () => {
     mocks.requireStaff.mockRejectedValue(
       new ShelfError({
@@ -227,7 +261,13 @@ describe("Handbook categories route", () => {
                 {
                   id: "category-1",
                   name: "Workshop Safety",
-                  _count: { articles: articleCount },
+                  _count: { articles: articleCount, observations: 0 },
+                  articles: [],
+                },
+                {
+                  id: "category-2",
+                  name: "Lab Safety",
+                  _count: { articles: 1, observations: 0 },
                   articles: [],
                 },
               ],
@@ -257,8 +297,38 @@ describe("Handbook categories route", () => {
         })
       );
       expect(
-        screen.queryByRole("menuitem", { name: "Delete category" })
-      ).toBeNull();
+        screen.getByRole("menuitem", { name: "Delete category" })
+      ).toBeInTheDocument();
+      await user.click(
+        screen.getByRole("menuitem", { name: "Delete category" })
+      );
+      const deleteDialog = screen.getByRole("alertdialog");
+      if (articleCount) {
+        expect(deleteDialog).toHaveTextContent("contains 2 articles");
+        expect(
+          within(deleteDialog).getByLabelText("Move content to")
+        ).toBeInTheDocument();
+        expect(
+          within(deleteDialog).getByRole("button", {
+            name: "Move content and delete category",
+          })
+        ).toBeEnabled();
+      } else {
+        expect(deleteDialog).toHaveTextContent("This category is empty");
+        expect(
+          within(deleteDialog).getByRole("button", {
+            name: "Delete category",
+          })
+        ).toBeEnabled();
+      }
+      await user.click(
+        within(deleteDialog).getByRole("button", { name: "Cancel" })
+      );
+      await user.click(
+        screen.getByRole("button", {
+          name: "Category actions for Workshop Safety",
+        })
+      );
       await user.click(
         screen.getByRole("menuitem", { name: "Rename category" })
       );

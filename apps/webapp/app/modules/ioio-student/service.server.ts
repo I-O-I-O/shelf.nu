@@ -19,6 +19,10 @@ import {
   IOIO_ARCHIVE_ITEM_TYPE,
 } from "~/modules/ioio-staff/archive.server";
 import { getImmediateBorrowingWindow } from "~/modules/ioio-student/date-range";
+import {
+  getEffectiveIoioAssetPolicy,
+  getIoioLocationBorrowApprovalPolicies,
+} from "~/modules/ioio-student/location-approval.server";
 import { isKitAvailableToBook } from "~/modules/kit/availability";
 import { getIoioKitDisplayName } from "~/modules/kit/ioio-kit-presentation";
 import { refreshExpiredKitImages } from "~/modules/kit/service.server";
@@ -50,8 +54,11 @@ const ASSET_SELECT = {
     select: {
       id: true,
       name: true,
+      description: true,
       organizationId: true,
+      importIdentityKey: true,
       ioioHidden: true,
+      ioioFeaturedOrder: true,
       image: true,
       thumbnailImage: true,
       imageStoragePath: true,
@@ -66,6 +73,10 @@ const ASSET_SELECT = {
   extensionBorrowDays: true,
   requiresBorrowApproval: true,
   requiresStaffPreparation: true,
+  returnHandling: true,
+  ioioBorrowApprovalOverride: true,
+  ioioStaffPreparationOverride: true,
+  ioioReturnInspectionOverride: true,
   sequentialId: true,
   category: {
     select: { id: true, name: true, color: true, organizationId: true },
@@ -114,6 +125,8 @@ export type StudentAsset = {
   assetModel: {
     id: string;
     name: string;
+    importIdentityKey?: string | null;
+    ioioFeaturedOrder?: number | null;
     image: string | null;
     thumbnailImage: string | null;
   } | null;
@@ -127,7 +140,9 @@ export type StudentAsset = {
   maxBorrowDays?: number;
   extensionBorrowDays?: number | null;
   requiresBorrowApproval?: boolean;
+  borrowApprovalReason?: string | null;
   requiresStaffPreparation?: boolean;
+  returnHandling?: "RETURN_TO_STORAGE" | "RETURN_TO_RETURN_ZONE";
   sequentialId: string | null;
   category: { id: string; name: string; color: string } | null;
   locations: Array<{
@@ -207,6 +222,15 @@ async function shapeAssets(
     );
   }
 
+  const locationApprovalPolicies = await getIoioLocationBorrowApprovalPolicies({
+    organizationId,
+    locationIds: currentRows.flatMap((asset) =>
+      asset.assetLocations
+        .filter(({ location }) => location.organizationId === organizationId)
+        .map(({ location }) => location.id)
+    ),
+  });
+
   const now = new Date();
   const quantityAssets = currentRows.filter(
     (asset) => asset.type === AssetType.QUANTITY_TRACKED
@@ -274,6 +298,14 @@ async function shapeAssets(
         : null;
     const primaryKit = asset.assetKits[0]?.kit;
     const refreshedPrimaryKit = primaryKit;
+    const borrowApproval = asset.assetLocations
+      .filter(({ location }) => location.organizationId === organizationId)
+      .map(({ location }) => locationApprovalPolicies.get(location.id))
+      .find((policy) => policy !== undefined);
+    const effectivePolicy = getEffectiveIoioAssetPolicy({
+      asset,
+      hasRestrictedLocationPolicy: Boolean(borrowApproval),
+    });
     return {
       id: asset.id,
       title: asset.title,
@@ -286,6 +318,8 @@ async function shapeAssets(
         ? {
             id: assetModel.id,
             name: assetModel.name,
+            importIdentityKey: assetModel.importIdentityKey,
+            ioioFeaturedOrder: assetModel.ioioFeaturedOrder,
             image: assetModel.image,
             thumbnailImage: assetModel.thumbnailImage,
           }
@@ -323,8 +357,10 @@ async function shapeAssets(
         asset.assetKits[0]?.kit.maxBorrowDays ??
         asset.maxBorrowDays ??
         45,
-      requiresBorrowApproval: asset.requiresBorrowApproval,
-      requiresStaffPreparation: asset.requiresStaffPreparation,
+      requiresBorrowApproval: effectivePolicy.requiresBorrowApproval,
+      borrowApprovalReason: borrowApproval?.reason ?? null,
+      requiresStaffPreparation: effectivePolicy.requiresStaffPreparation,
+      returnHandling: effectivePolicy.returnHandling,
       sequentialId: asset.sequentialId,
       category:
         asset.category?.organizationId === organizationId
@@ -920,6 +956,7 @@ export async function getMyStudentLoans({
     select: {
       id: true,
       name: true,
+      description: true,
       status: true,
       from: true,
       to: true,

@@ -10,6 +10,7 @@ import {
   getStudentLocationPath,
   requestsStudentAssistantAssetCards,
   selectStudentAssistantDisplayAssets,
+  sortStudentInventoryByRecommendation,
 } from "./inventory-presentation";
 
 function asset(overrides: Partial<StudentAsset>): StudentAsset {
@@ -38,6 +39,63 @@ function asset(overrides: Partial<StudentAsset>): StudentAsset {
 }
 
 describe("student inventory presentation", () => {
+  it("orders pinned kits, staff featured products, development equipment, and consumables", () => {
+    const products = groupStudentAssets([
+      asset({ id: "battery", title: "AA Batteries" }),
+      asset({
+        id: "tool",
+        title: "Soldering Station",
+        assetModelId: "tool-model",
+        assetModel: {
+          id: "tool-model",
+          name: "Soldering Station",
+          image: null,
+          thumbnailImage: null,
+          ioioFeaturedOrder: 1,
+        },
+      }),
+      asset({ id: "board", title: "Arduino Nano 33 BLE Sense" }),
+      asset({
+        id: "breadboard",
+        title: "Named however staff prefer",
+        assetModelId: "breadboard-model",
+        assetModel: {
+          id: "breadboard-model",
+          name: "Breadboard Kit",
+          image: null,
+          thumbnailImage: null,
+          importIdentityKey:
+            "ioio-import:v1:4054afd1553e95a49b6e5425b08b397f1ec86e3391adb87691dd513fe62a9b02",
+        },
+      }),
+      asset({
+        id: "grove",
+        title: "Grove kit physical unit",
+        assetModelId: "grove-model",
+        assetModel: {
+          id: "grove-model",
+          name: "Grove Kit",
+          image: null,
+          thumbnailImage: null,
+          importIdentityKey:
+            "ioio-import:v1:62d4ff795b61f25f77913ce29782856d735a8a2feacdf06ab9d9f3be884c39a6",
+        },
+      }),
+      asset({ id: "multimeter", title: "Digital Multimeter" }),
+    ]);
+
+    expect(
+      sortStudentInventoryByRecommendation(products).map(({ id }) => id)
+    ).toEqual([
+      "breadboard",
+      "grove",
+      "tool",
+      "board",
+      "multimeter",
+      "battery",
+    ]);
+  });
+
   it("resolves the visible current hierarchy path for nested location filters", () => {
     const locations = [
       {
@@ -137,6 +195,60 @@ describe("student inventory presentation", () => {
 
     expect(grouped).toMatchObject([
       { title: "Sensor Kit", quantity: 2, availableQuantity: 1 },
+    ]);
+  });
+
+  it("uses any model unit's effective approval requirement for the product detail", () => {
+    const grouped = groupStudentAssets([
+      asset({
+        id: "breadboard-1",
+        title: "Breadboard Kit #001",
+        type: "INDIVIDUAL",
+        quantity: null,
+        assetModelId: "breadboard-model",
+        assetModel: {
+          id: "breadboard-model",
+          name: "Breadboard Kit",
+          image: null,
+          thumbnailImage: null,
+        },
+        requiresBorrowApproval: false,
+      }),
+      asset({
+        id: "breadboard-2",
+        title: "Breadboard Kit #002",
+        type: "INDIVIDUAL",
+        quantity: null,
+        assetModelId: "breadboard-model",
+        assetModel: {
+          id: "breadboard-model",
+          name: "Breadboard Kit",
+          image: null,
+          thumbnailImage: null,
+        },
+        requiresBorrowApproval: true,
+      }),
+      asset({
+        id: "grove-1",
+        title: "Grove Kit #001",
+        type: "INDIVIDUAL",
+        quantity: null,
+        assetModelId: "grove-model",
+        assetModel: {
+          id: "grove-model",
+          name: "Grove Kit",
+          image: null,
+          thumbnailImage: null,
+        },
+        // Student service sets this effective flag for model stock when any
+        // assigned unit inherits a location policy.
+        requiresBorrowApproval: true,
+      }),
+    ]);
+
+    expect(grouped).toMatchObject([
+      { title: "Breadboard Kit", requiresBorrowApproval: true },
+      { title: "Grove Kit", requiresBorrowApproval: true },
     ]);
   });
 

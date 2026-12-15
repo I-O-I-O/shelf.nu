@@ -2,6 +2,7 @@ import { BookingStatus } from "@prisma/client";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { data, useLoaderData } from "react-router";
 import {
+  formatBookedQuantityTitle,
   getLoanAssetDisplayName,
   getLoanStatusLabel,
 } from "~/components/booking/loan-presentation";
@@ -193,8 +194,9 @@ export default function IoioStaffLoanDetail() {
               key={item.id}
               className="flex justify-between gap-4 border-b border-gray-100 pb-2 last:border-0"
             >
-              <span>{item.displayName}</span>
-              <span className="font-semibold">x{item.quantity}</span>
+              <span>
+                {formatBookedQuantityTitle(item.quantity, item.displayName)}
+              </span>
             </li>
           ))}
         </ul>

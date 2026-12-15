@@ -261,10 +261,10 @@ export function StaffNavigation({
                     setDraggedPath(null);
                   }}
                   onDragEnd={() => setDraggedPath(null)}
-                  className={`flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-1 md:min-h-9 ${
+                  className={`flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 focus-visible:ring-offset-1 md:min-h-9 ${
                     active
-                      ? "bg-red-50 text-red-800"
-                      : "text-gray-700 hover:bg-red-50 hover:text-red-800"
+                      ? "bg-primary-50 text-primary-800"
+                      : "text-gray-700 hover:bg-primary-50 hover:text-primary-800"
                   } ${draggedPath === to ? "opacity-50" : ""}`}
                 >
                   <Icon aria-hidden="true" className="size-4 shrink-0" />
@@ -279,7 +279,7 @@ export function StaffNavigation({
                   aria-label={`${loansExpanded ? "Collapse" : "Expand"} Loans`}
                   aria-expanded={loansExpanded}
                   onClick={() => setLoansExpanded((expanded) => !expanded)}
-                  className="rounded-lg p-2 text-gray-500 hover:bg-red-50 hover:text-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
+                  className="rounded-lg p-2 text-gray-500 hover:bg-primary-50 hover:text-primary-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-700"
                 >
                   <ChevronDown
                     aria-hidden="true"
@@ -290,7 +290,7 @@ export function StaffNavigation({
                 </button>
               </div>
               {loansExpanded ? (
-                <div className="ml-7 space-y-0.5 border-l border-red-100 pl-2">
+                <div className="ml-7 space-y-0.5 border-l border-primary-100 pl-2">
                   {STAFF_LOAN_NAVIGATION.map((item) => {
                     const isActive = activeLoanSubnavigation?.to === item.to;
                     return (
@@ -299,10 +299,10 @@ export function StaffNavigation({
                         to={item.to}
                         aria-current={isActive ? "page" : undefined}
                         onClick={onNavigate}
-                        className={`block min-h-11 rounded-lg px-3 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-1 md:min-h-9 md:py-1.5 ${
+                        className={`block min-h-11 rounded-lg px-3 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 focus-visible:ring-offset-1 md:min-h-9 md:py-1.5 ${
                           isActive
-                            ? "bg-red-50 text-red-800"
-                            : "text-gray-600 hover:bg-red-50 hover:text-red-800"
+                            ? "bg-primary-50 text-primary-800"
+                            : "text-gray-600 hover:bg-primary-50 hover:text-primary-800"
                         }`}
                       >
                         {item.label}
@@ -340,10 +340,10 @@ export function StaffNavigation({
               setDraggedPath(null);
             }}
             onDragEnd={() => setDraggedPath(null)}
-            className={`flex min-h-11 min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-1 md:min-h-9 ${
+            className={`flex min-h-11 min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 focus-visible:ring-offset-1 md:min-h-9 ${
               active
-                ? "bg-red-50 text-red-800"
-                : "text-gray-700 hover:bg-red-50 hover:text-red-800"
+                ? "bg-primary-50 text-primary-800"
+                : "text-gray-700 hover:bg-primary-50 hover:text-primary-800"
             } ${draggedPath === to ? "opacity-50" : ""}`}
           >
             <Icon aria-hidden="true" className="size-4 shrink-0" />
@@ -391,7 +391,7 @@ function StaffAccountControls({
         <button
           type="submit"
           aria-label="Log out of IOIO Lab Shelf"
-          className={`w-full rounded-xl border border-gray-200 px-3 py-2 text-left text-sm font-semibold text-gray-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2 ${
+          className={`w-full rounded-xl border border-gray-200 px-3 py-2 text-left text-sm font-semibold text-gray-600 transition hover:border-primary-200 hover:bg-primary-50 hover:text-primary-800 focus:outline-none focus:ring-2 focus:ring-primary-700 focus:ring-offset-2 ${
             compact ? "min-h-11" : ""
           }`}
         >
@@ -490,12 +490,12 @@ export default function StaffShell() {
           isLabelGeneratorRoute ? "ioio-label-route-surface" : ""
         }`}
       >
-        <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-red-100 bg-white p-3 md:flex">
+        <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-primary-100 bg-white p-3 md:flex">
           <div className="flex items-center gap-2">
             <Link
               to="/home"
               aria-label="IOIO Lab staff dashboard"
-              className="flex min-w-0 flex-1 items-center justify-center rounded-xl bg-red-800 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2"
+              className="flex min-w-0 flex-1 items-center justify-center rounded-xl bg-primary-600 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-700 focus:ring-offset-2"
             >
               <StaffLogo />
             </Link>

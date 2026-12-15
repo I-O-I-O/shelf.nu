@@ -9,7 +9,12 @@ import {
   SHOW_HOW_DID_YOU_FIND_US,
 } from "~/utils/env";
 import { Config } from "./types";
-import { IOIO_FAVICON_PATH, ioioBrand } from "./ioio-brand";
+import {
+  IOIO_FAVICON_PATH,
+  IOIO_LOGO_RED_PATH,
+  IOIO_SYMBOL_PATH,
+  ioioBrand,
+} from "./ioio-brand";
 
 export const config: Config = {
   sendOnboardingEmail: SEND_ONBOARDING_EMAIL || false,
@@ -22,8 +27,8 @@ export const config: Config = {
   enableScim: ENABLE_SCIM || false,
 
   logoPath: {
-    fullLogo: "/static/images/logo-full-color(x2).png",
-    symbol: "/static/images/shelf-symbol.png",
+    fullLogo: IOIO_LOGO_RED_PATH,
+    symbol: IOIO_SYMBOL_PATH,
   },
   faviconPath: IOIO_FAVICON_PATH,
   emailPrimaryColor: ioioBrand.DEFAULT,

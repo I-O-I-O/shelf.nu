@@ -24,6 +24,7 @@ type AssetDetailInformationProps = {
   tracking?: string | null;
   status?: string | null;
   maxBorrowDays?: number | null;
+  approvalRequired?: boolean;
   additionalFields?: AssetDetailField[];
 };
 
@@ -52,6 +53,7 @@ export function AssetDetailInformation({
   tracking,
   status,
   maxBorrowDays,
+  approvalRequired = false,
   additionalFields = [],
 }: AssetDetailInformationProps) {
   const usefulLocations = locations.filter((location) =>
@@ -77,8 +79,27 @@ export function AssetDetailInformation({
       label: "Category",
       value: categoryName || "Uncategorized",
     },
-    ...(availableToBook && maxBorrowDays != null
-      ? [{ label: "Maximum borrowing period", value: `${maxBorrowDays} days` }]
+    ...((availableToBook && maxBorrowDays != null) || approvalRequired
+      ? [
+          {
+            label:
+              availableToBook && maxBorrowDays != null
+                ? "Maximum borrowing period"
+                : "Borrowing",
+            value: (
+              <span className="inline-flex flex-wrap items-center gap-2">
+                {availableToBook && maxBorrowDays != null ? (
+                  <span>{maxBorrowDays} days</span>
+                ) : null}
+                {approvalRequired ? (
+                  <span className="rounded-full border border-primary-100 bg-primary-50 px-2 py-0.5 text-xs font-semibold text-primary-600">
+                    Approval required
+                  </span>
+                ) : null}
+              </span>
+            ),
+          },
+        ]
       : []),
     ...(tracking
       ? [

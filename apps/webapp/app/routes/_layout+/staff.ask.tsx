@@ -344,7 +344,7 @@ function BorrowCard({
           type="submit"
           name="intent"
           value="confirm-borrow"
-          className="min-h-11 rounded-xl bg-red-600 px-4 font-semibold text-white hover:bg-red-700"
+          className="min-h-11 rounded-xl bg-primary-600 px-4 font-semibold text-white hover:bg-primary-700"
         >
           Confirm borrow
         </button>
@@ -402,7 +402,7 @@ function ReturnCard({
           type="submit"
           name="intent"
           value="confirm-return"
-          className="min-h-11 rounded-xl bg-red-600 px-4 font-semibold text-white hover:bg-red-700"
+          className="min-h-11 rounded-xl bg-primary-600 px-4 font-semibold text-white hover:bg-primary-700"
         >
           Confirm return
         </button>
@@ -483,7 +483,7 @@ function ReportCard({
         </select>
       </label>
       <label className="block text-sm font-medium text-gray-800">
-        Description
+        Describe the issue (required)
         <textarea
           name="description"
           defaultValue={proposal.description}
@@ -499,7 +499,7 @@ function ReportCard({
           type="submit"
           name="intent"
           value="confirm-report"
-          className="min-h-11 rounded-xl bg-red-600 px-4 font-semibold text-white hover:bg-red-700"
+          className="min-h-11 rounded-xl bg-primary-600 px-4 font-semibold text-white hover:bg-primary-700"
         >
           Submit report
         </button>
@@ -530,7 +530,7 @@ function StaffAssetCard({
       <div className="flex flex-1 flex-col p-3">
         <Link
           to={`/assets/${asset.id}`}
-          className="line-clamp-2 font-bold leading-5 text-gray-950 hover:text-red-800 hover:underline focus:outline-none focus:ring-2 focus:ring-red-700"
+          className="line-clamp-2 font-bold leading-5 text-gray-950 hover:text-red-800 hover:underline focus:outline-none focus:ring-2 focus:ring-primary-700"
         >
           {formatStudentLabel(asset.title)}
         </Link>
@@ -875,7 +875,7 @@ export default function StaffAsk() {
                   <div
                     className={`max-w-3xl rounded-2xl px-4 py-3 text-sm shadow-sm ${
                       message.role === "user"
-                        ? "rounded-br-md bg-red-600 text-white"
+                        ? "rounded-br-md bg-primary-600 text-white"
                         : "rounded-bl-md border border-gray-200 bg-white text-gray-800"
                     }`}
                   >
@@ -981,12 +981,12 @@ export default function StaffAsk() {
                 placeholder="Ask about inventory, loans, reports..."
                 rows={1}
                 disabled={fetcher.state !== "idle"}
-                className="min-h-11 flex-1 resize-none rounded-xl border-0 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-600 disabled:bg-gray-50"
+                className="min-h-11 flex-1 resize-none rounded-xl border-0 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-600 disabled:bg-gray-50"
               />
               <button
                 type="submit"
                 disabled={!draft.trim() || fetcher.state !== "idle"}
-                className="min-h-11 rounded-xl bg-red-600 px-4 font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="min-h-11 rounded-xl bg-primary-600 px-4 font-semibold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Send
               </button>
