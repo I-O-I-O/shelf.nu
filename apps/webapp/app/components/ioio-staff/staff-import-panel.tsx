@@ -78,6 +78,7 @@ type StaffImportActionResponse =
       };
     }
   | { error: null; kind: "import-result"; result: StaffImportResult }
+  | { error: null; kind: "import-job-queued"; operationId: string }
   | { error: null; kind: "import-draft-saved"; operationId: string }
   | { error: null; kind: "import-in-progress"; operationId: string }
   | {
@@ -96,6 +97,19 @@ type StaffImportActionResponse =
       kind: "import-cancelled";
       result: { operationId: string; cancelled: true };
     }
+  | { error: { message: string } };
+
+type ImportJob = {
+  operationId: string;
+  state: string;
+  attempt: number;
+  filename: string;
+  createdAt: string;
+  proposal: StaffImportProposal | null;
+  failureMessage: string | null;
+};
+type ImportJobResponse =
+  | { error: null; job: ImportJob }
   | { error: { message: string } };
 
 const IMPORT_REVIEW_PAGE_SIZE = 50;
@@ -216,12 +230,14 @@ export function StaffImportPanel({
   actionPath,
   initialProposal = null,
   initialNotice = null,
+  initialJob = null,
   canCreateCategory = true,
   savedDrafts = [],
 }: {
   actionPath: string;
   initialProposal?: StaffImportProposal | null;
   initialNotice?: string | null;
+  initialJob?: ImportJob | null;
   canCreateCategory?: boolean;
   savedDrafts?: Array<{
     operationId: string;
@@ -235,7 +251,20 @@ export function StaffImportPanel({
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fetcher = useFetcher<StaffImportActionResponse>();
+  const jobFetcher = useFetcher<ImportJobResponse>();
+  const { load: loadJobStatus } = jobFetcher;
+  const cancelFetcher = useFetcher<{ error: { message: string } | null }>();
+  const jobStatusRef = useRef<ImportJobResponse | undefined>(undefined);
+  const previousPollRef = useRef<{
+    state: string;
+    data: ImportJobResponse | undefined;
+  }>({ state: "idle", data: undefined });
+  const [jobPollFailure, setJobPollFailure] = useState<string | null>(null);
+  jobStatusRef.current = jobFetcher.data;
   const response = fetcher.data;
+  const [jobProposal, setJobProposal] = useState<StaffImportProposal | null>(
+    initialJob?.proposal ?? null
+  );
   const responseProposal =
     response?.error === null &&
     (response.kind === "import-proposal" ||
@@ -255,10 +284,19 @@ export function StaffImportPanel({
   const requestedOperationId = new URLSearchParams(location.search).get(
     "importOperation"
   );
+  const requestedJobId = new URLSearchParams(location.search).get("importJob");
+  const activeJob =
+    jobFetcher.data?.error === null &&
+    jobFetcher.data.job.operationId === requestedJobId
+      ? jobFetcher.data.job
+      : requestedJobId === initialJob?.operationId
+      ? initialJob
+      : null;
   const storedProposal =
-    initialProposal?.operationId === requestedOperationId
+    jobProposal ??
+    (initialProposal?.operationId === requestedOperationId
       ? initialProposal
-      : responseProposal ?? initialProposal;
+      : responseProposal ?? initialProposal);
   const proposal =
     dismissedOperationId === "__pending__" ||
     storedProposal?.operationId === dismissedOperationId
@@ -297,6 +335,115 @@ export function StaffImportPanel({
       responseProposal?.operationId,
     ]
   );
+
+  useEffect(() => {
+    if (response?.error !== null || response.kind !== "import-job-queued")
+      return;
+    const params = new URLSearchParams(location.search);
+    params.delete("importOperation");
+    params.set("importJob", response.operationId);
+    const nextSearch = params.toString();
+    void navigate(
+      `${location.pathname}${nextSearch ? `?${nextSearch}` : ""}${
+        location.hash
+      }`,
+      { replace: true }
+    );
+  }, [location, navigate, response]);
+
+  useEffect(() => {
+    if (
+      requestedJobId ||
+      !initialJob ||
+      !["QUEUED", "EXTRACTING", "ANALYZING"].includes(initialJob.state)
+    )
+      return;
+    const params = new URLSearchParams(location.search);
+    params.set("importJob", initialJob.operationId);
+    const nextSearch = params.toString();
+    void navigate(
+      `${location.pathname}${nextSearch ? `?${nextSearch}` : ""}${
+        location.hash
+      }`,
+      { replace: true }
+    );
+  }, [initialJob, location, navigate, requestedJobId]);
+
+  useEffect(() => {
+    if (!requestedJobId) return;
+    const poll = () =>
+      loadJobStatus(
+        `/api/ioio-staff-import-job?operationId=${encodeURIComponent(
+          requestedJobId
+        )}`
+      );
+    void poll();
+    const timer = window.setInterval(() => {
+      const currentStatus = jobStatusRef.current;
+      const state =
+        currentStatus?.error === null ? currentStatus.job.state : null;
+      if (state && !["QUEUED", "EXTRACTING", "ANALYZING"].includes(state))
+        return;
+      void poll();
+    }, 2_500);
+    return () => window.clearInterval(timer);
+  }, [loadJobStatus, requestedJobId]);
+
+  useEffect(() => {
+    if (
+      !requestedJobId ||
+      cancelFetcher.data?.error !== null ||
+      !cancelFetcher.data
+    )
+      return;
+    void loadJobStatus(
+      `/api/ioio-staff-import-job?operationId=${encodeURIComponent(
+        requestedJobId
+      )}`
+    );
+  }, [cancelFetcher.data, loadJobStatus, requestedJobId]);
+
+  useEffect(() => {
+    const previous = previousPollRef.current;
+    if (
+      requestedJobId &&
+      previous.state !== "idle" &&
+      jobFetcher.state === "idle" &&
+      previous.data === jobFetcher.data
+    ) {
+      setJobPollFailure(
+        "Progress could not be refreshed. Shelf is still available; retrying automatically."
+      );
+    } else if (jobFetcher.data !== previous.data) {
+      setJobPollFailure(null);
+    }
+    previousPollRef.current = {
+      state: jobFetcher.state,
+      data: jobFetcher.data,
+    };
+  }, [jobFetcher.data, jobFetcher.state, requestedJobId]);
+
+  useEffect(() => {
+    if (activeJob?.state === "READY" && activeJob.proposal) {
+      setJobProposal(activeJob.proposal);
+      setNotice(null);
+      setDismissedError(false);
+    }
+  }, [activeJob]);
+
+  useEffect(() => {
+    if (!jobProposal || activeJob?.state !== "READY") return;
+    const params = new URLSearchParams(location.search);
+    params.delete("importJob");
+    params.set("importOperation", jobProposal.operationId);
+    const nextSearch = params.toString();
+    void navigate(
+      `${location.pathname}${nextSearch ? `?${nextSearch}` : ""}${
+        location.hash
+      }`,
+      { replace: true }
+    );
+  }, [activeJob?.state, jobProposal, location, navigate]);
 
   const displayedResponseRef = useRef<StaffImportProposal | null>(null);
   useEffect(() => {
@@ -382,6 +529,7 @@ export function StaffImportPanel({
             className="sr-only"
             onChange={(event) => {
               pendingUploadPreviousProposalRef.current = storedProposal;
+              setJobProposal(null);
               setDismissedOperationId("__pending__");
               setNotice(null);
               setDismissedError(false);
@@ -397,7 +545,78 @@ export function StaffImportPanel({
 
       {fetcher.state !== "idle" ? (
         <p className="mt-3 text-sm text-gray-500" role="status">
-          Preparing a Shelf review proposal...
+          Saving the uploaded PDF...
+        </p>
+      ) : null}
+      {activeJob &&
+      ["QUEUED", "EXTRACTING", "ANALYZING"].includes(activeJob.state) ? (
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-900">
+          <span role="status">
+            {activeJob.state === "QUEUED"
+              ? "PDF queued for analysis. You can keep using Shelf while it runs."
+              : activeJob.state === "EXTRACTING"
+              ? "Extracting document text. You can keep using Shelf while it runs."
+              : "Analyzing the PDF. This can take a few minutes; you can keep using Shelf."}
+          </span>
+          <cancelFetcher.Form
+            method="post"
+            action="/api/ioio-staff-import-job"
+            className="ml-auto"
+          >
+            <input
+              type="hidden"
+              name="operationId"
+              value={activeJob.operationId}
+            />
+            <button
+              type="submit"
+              className="rounded-lg border border-blue-300 px-3 py-1.5 font-semibold hover:bg-blue-100"
+            >
+              Cancel analysis
+            </button>
+          </cancelFetcher.Form>
+        </div>
+      ) : null}
+      {activeJob?.state === "FAILED" ? (
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-red-700">
+          <p role="alert">
+            {activeJob.failureMessage ??
+              "PDF analysis failed. Upload the document to try again."}
+          </p>
+          {activeJob.attempt < 3 ? (
+            <cancelFetcher.Form
+              method="post"
+              action="/api/ioio-staff-import-job"
+            >
+              <input type="hidden" name="intent" value="retry" />
+              <input
+                type="hidden"
+                name="operationId"
+                value={activeJob.operationId}
+              />
+              <button
+                type="submit"
+                className="rounded-lg border border-red-300 px-3 py-1.5 font-semibold hover:bg-red-50"
+              >
+                Retry failed analysis
+              </button>
+            </cancelFetcher.Form>
+          ) : null}
+        </div>
+      ) : null}
+      {activeJob?.state === "CANCELLED" ? (
+        <p className="mt-3 text-sm text-gray-600" role="status">
+          PDF analysis was cancelled.
+        </p>
+      ) : null}
+      {jobFetcher.data?.error || jobPollFailure ? (
+        <p className="mt-3 text-sm text-amber-800" role="status">
+          {jobFetcher.data?.error?.message ?? jobPollFailure}
+        </p>
+      ) : null}
+      {cancelFetcher.data?.error ? (
+        <p className="mt-3 text-sm text-amber-800" role="status">
+          {cancelFetcher.data.error.message}
         </p>
       ) : null}
       {visibleErrorMessage ? (

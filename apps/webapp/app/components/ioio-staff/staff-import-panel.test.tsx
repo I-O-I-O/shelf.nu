@@ -22,7 +22,18 @@ function renderPanel(
     rowCount: number;
     createdAt: string;
     status?: string;
-  }> = []
+  }> = [],
+  initialJob?: {
+    operationId: string;
+    state: string;
+    attempt: number;
+    filename: string;
+    createdAt: string;
+    proposal: StaffImportProposal | null;
+    failureMessage: string | null;
+  } | null,
+  initialUrl = "/staff/import",
+  jobLoader?: (proposal: StaffImportProposal) => Promise<unknown>
 ) {
   const proposal = {
     version: 1,
@@ -79,16 +90,114 @@ function renderPanel(
             initialProposal={startEmpty ? null : proposal}
             canCreateCategory={canCreateCategory}
             savedDrafts={savedDrafts}
+            initialJob={initialJob}
           />
         ),
       },
+      {
+        path: "/api/ioio-staff-import-job",
+        loader: jobLoader ? () => jobLoader(proposal) : undefined,
+      },
     ],
-    { initialEntries: ["/staff/import"] }
+    { initialEntries: [initialUrl] }
   );
   return { ...render(<RouterProvider router={router} />), router, proposal };
 }
 
 describe("StaffImportPanel review gate", () => {
+  it("restores an active analysis after reloading the import route", () => {
+    renderPanel(
+      {},
+      true,
+      {},
+      undefined,
+      true,
+      [],
+      {
+        operationId: "job-reload",
+        state: "ANALYZING",
+        attempt: 1,
+        filename: "inventory.pdf",
+        createdAt: new Date().toISOString(),
+        proposal: null,
+        failureMessage: null,
+      },
+      "/staff/import?importJob=job-reload"
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Analyzing the PDF");
+  });
+
+  it("keeps progress visible and reports polling failures inline", async () => {
+    renderPanel(
+      {},
+      true,
+      {},
+      undefined,
+      true,
+      [],
+      {
+        operationId: "job-poll-error",
+        state: "ANALYZING",
+        attempt: 1,
+        filename: "inventory.pdf",
+        createdAt: new Date().toISOString(),
+        proposal: null,
+        failureMessage: null,
+      },
+      "/staff/import?importJob=job-poll-error",
+      () =>
+        Promise.resolve({ error: { message: "Status request interrupted" } })
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Analyzing the PDF"
+    );
+    expect(
+      await screen.findByText(/Status request interrupted/)
+    ).toBeInTheDocument();
+  });
+
+  it("opens the review proposal automatically when background analysis becomes ready", async () => {
+    const rendered = renderPanel(
+      {},
+      true,
+      {},
+      undefined,
+      true,
+      [],
+      {
+        operationId: "job-ready",
+        state: "ANALYZING",
+        attempt: 1,
+        filename: "inventory.pdf",
+        createdAt: new Date().toISOString(),
+        proposal: null,
+        failureMessage: null,
+      },
+      "/staff/import?importJob=job-ready",
+      (panelProposal) =>
+        Promise.resolve({
+          error: null,
+          job: {
+            operationId: "job-ready",
+            state: "READY",
+            attempt: 1,
+            filename: "inventory.pdf",
+            createdAt: new Date().toISOString(),
+            proposal: panelProposal,
+            failureMessage: null,
+          },
+        })
+    );
+    expect(
+      await screen.findByRole("heading", { name: /Pending review/ })
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(rendered.router.state.location.search).toContain(
+        "importOperation=operation-1"
+      )
+    );
+  });
+
   it("keeps saved import filenames compact and exposes full filename and metadata", () => {
     const filename =
       "inventory-import-for-the-long-autumn-semester-electronics-workshop.pdf";

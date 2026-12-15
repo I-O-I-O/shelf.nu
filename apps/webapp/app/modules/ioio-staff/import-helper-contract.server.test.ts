@@ -8,6 +8,7 @@ import {
   parseAndValidateImportHelperResponse,
   validateImportHelperResponse,
   type ImportHelperRequest,
+  type ImportHelperResponse,
 } from "./import-helper-contract.server";
 import {
   inventorySourceRows,
@@ -785,6 +786,39 @@ describe("import helper contract", () => {
         JSON.stringify(invalidEvidence),
         makeRequest()
       )
+    ).toThrow("evidence that cannot be verified");
+  });
+
+  it("accepts only whitespace and typographic hyphen variants and restores source evidence", () => {
+    const request = makeRequest();
+    request.document.pages = [
+      {
+        sourceRef: "page-1",
+        page: 1,
+        text: "Item 713-101010001\tArduino  Nano\nquantity 5",
+      },
+    ];
+    const response = makeResponse();
+    response.rows[0]!.evidence = [
+      {
+        sourceRef: "page-1",
+        text: "Item 713–101010001 Arduino Nano quantity 5",
+      },
+    ];
+    const validated = parseAndValidateImportHelperResponse(
+      JSON.stringify(response),
+      request
+    );
+    if (!("rows" in validated)) throw new Error("Expected proposal rows");
+    expect(
+      (validated.rows[0] as ImportHelperResponse["rows"][number]).evidence[0]!
+        .text
+    ).toBe("Item 713-101010001\tArduino  Nano\nquantity 5");
+
+    const invented = structuredClone(response);
+    invented.rows[0]!.evidence[0]!.text = "Item 713–101010001 Arduino invented";
+    expect(() =>
+      parseAndValidateImportHelperResponse(JSON.stringify(invented), request)
     ).toThrow("evidence that cannot be verified");
   });
 

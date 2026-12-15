@@ -13,6 +13,11 @@ import {
 export const INVENTORY_CHUNK_ROWS = 20;
 export const INVENTORY_CHUNK_CHARACTERS = 12_000;
 const RETENTION_MS = 15 * 60_000;
+export const MAX_INVENTORY_CHUNK_ATTEMPTS = 3;
+export type InventoryChunkStore = {
+  get(key: string): Promise<ImportHelperResponse | null>;
+  set(key: string, proposal: ImportHelperResponse): Promise<void>;
+};
 // Bounded process-local retry cache. Keys include the entire authorized request,
 // including allowlists, so results cannot cross organization/context boundaries.
 const completed = new Map<
@@ -105,7 +110,8 @@ export function splitInventoryDocument(
  * their slot rather than appending rows. Nothing here applies inventory writes. */
 export async function analyzeInventoryChunks(
   request: ImportHelperRequest,
-  analyze: (request: ImportHelperRequest) => Promise<ImportHelperClientResult>
+  analyze: (request: ImportHelperRequest) => Promise<ImportHelperClientResult>,
+  store?: InventoryChunkStore
 ): Promise<ImportHelperClientResult> {
   const chunks = splitInventoryDocument(request);
   const sources = parseExplicitInventorySources(request.document.pages);
@@ -120,7 +126,6 @@ export async function analyzeInventoryChunks(
     chunkingUsed: chunks.length > 1,
     chunkCount: chunks.length,
   });
-  if (chunks.length === 1) return analyze(chunks[0]);
   for (const [key, value] of completed)
     if (value.expires <= Date.now()) completed.delete(key);
   const fingerprint = createHash("sha256")
@@ -129,10 +134,34 @@ export async function analyzeInventoryChunks(
   const results: ImportHelperResponse[] = [];
   for (const [index, chunk] of chunks.entries()) {
     const key = `${fingerprint}:${index}`;
-    const cached = completed.get(key);
-    const result = cached
-      ? { status: "ready" as const, proposal: cached.proposal }
-      : await analyze(chunk);
+    const cached = !store && chunks.length > 1 ? completed.get(key) : undefined;
+    const persisted = cached?.proposal ?? (await store?.get(key));
+    let result: ImportHelperClientResult = persisted
+      ? { status: "ready", proposal: persisted }
+      : { status: "manual", reason: "invalid_response" };
+    if (!persisted) {
+      for (
+        let attempt = 1;
+        attempt <= MAX_INVENTORY_CHUNK_ATTEMPTS;
+        attempt++
+      ) {
+        result = await analyze(chunk);
+        if (
+          result.status === "ready" ||
+          ![
+            "network_error",
+            "timeout",
+            "processing_timeout",
+            "helper_inference_502",
+            "helper_busy_503",
+            "helper_http_error",
+          ].includes(result.reason) ||
+          attempt === MAX_INVENTORY_CHUNK_ATTEMPTS
+        )
+          break;
+        await new Promise((resolve) => setTimeout(resolve, attempt * 1_000));
+      }
+    }
     const sections = [
       ...new Set(
         parseExplicitInventorySources(chunk.document.pages).map(
@@ -153,6 +182,7 @@ export async function analyzeInventoryChunks(
         chunkCount: chunks.length,
         reason: result.reason,
       });
+      if (chunks.length === 1) return result;
       return { ...result, diagnostic };
     }
     if ("mode" in result.proposal)
@@ -197,10 +227,13 @@ export async function analyzeInventoryChunks(
       proposal = { ...proposal, rows };
     }
     results.push(proposal);
-    if (!cached) {
-      while (completed.size >= 128)
-        completed.delete(completed.keys().next().value!);
-      completed.set(key, { expires: Date.now() + RETENTION_MS, proposal });
+    if (!persisted) {
+      if (!store) {
+        while (completed.size >= 128)
+          completed.delete(completed.keys().next().value!);
+        completed.set(key, { expires: Date.now() + RETENTION_MS, proposal });
+      }
+      await store?.set(key, proposal);
     }
   }
   return {

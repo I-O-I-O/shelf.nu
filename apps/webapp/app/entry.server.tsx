@@ -14,12 +14,14 @@ import { registerAuditWorkers } from "./modules/audit/worker.server";
 import { registerBookingWorkers } from "./modules/booking/worker.server";
 import { startBulkImageWorker } from "./modules/ioio-staff/bulk-image-queue.server";
 import { processBulkImageJob } from "./modules/ioio-staff/bulk-image-worker.server";
+import { startInventoryImportWorker } from "./modules/ioio-staff/inventory-import-worker.server";
 import { ShelfError } from "./utils/error";
 import { Logger } from "./utils/logger";
 import * as schedulerService from "./utils/scheduler.server";
 export * from "../server";
 
 startBulkImageWorker(processBulkImageJob);
+startInventoryImportWorker();
 
 // === start: register scheduler and workers ===
 schedulerService

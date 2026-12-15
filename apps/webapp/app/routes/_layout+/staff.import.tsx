@@ -13,12 +13,16 @@ import {
   undoStaffImport,
 } from "~/modules/ioio-staff/import-undo.server";
 import {
+  enqueueStaffInventoryImport,
+  findActiveStaffInventoryImportJob,
+  readStaffInventoryImportJob,
+} from "~/modules/ioio-staff/inventory-import-jobs.server";
+import {
   applyStaffInventoryImport,
   cancelStaffInventoryImport,
   skipStaffInventoryImportRow,
   getStaffInventoryImportDrafts,
   getStaffInventoryImportProposal,
-  prepareStaffInventoryImport,
   saveStaffInventoryImportDraft,
 } from "~/modules/ioio-staff/inventory-import.server";
 import type { StaffImportProposal } from "~/modules/ioio-staff/inventory-import.server";
@@ -85,12 +89,36 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
     canCreateCategory = false;
   }
   const operationId = new URL(request.url).searchParams.get("importOperation");
+  const importJobId = new URL(request.url).searchParams.get("importJob");
+  let importNotice: string | null = null;
+  let importJob: Awaited<
+    ReturnType<typeof readStaffInventoryImportJob>
+  > | null = null;
+  if (importJobId) {
+    try {
+      importJob = await readStaffInventoryImportJob({
+        context,
+        request,
+        operationId: importJobId,
+      });
+    } catch (cause) {
+      const reason = makeShelfError(cause);
+      importNotice = reason.message;
+    }
+  } else if (!operationId) {
+    try {
+      importJob = await findActiveStaffInventoryImportJob({ context, request });
+    } catch {
+      importNotice = "Import progress is temporarily unavailable.";
+    }
+  }
   const allSavedDrafts = await getStaffInventoryImportDrafts({
     context,
     request,
   });
   let importProposal = null;
-  let importNotice = null;
+  importNotice = importJob?.failureMessage ?? importNotice;
+  if (importJob?.proposal) importProposal = importJob.proposal;
   if (operationId) {
     try {
       importProposal = await getStaffInventoryImportProposal({
@@ -112,6 +140,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
     header: { title: "Import inventory" },
     importProposal: importProposal ? reviewProposal(importProposal) : null,
     importNotice,
+    importJob,
     canCreateCategory,
     savedDrafts: allSavedDrafts.filter(
       (draft) => draft.operationId !== operationId
@@ -147,14 +176,14 @@ export async function action({ context, request }: ActionFunctionArgs) {
           shouldBeCaptured: false,
         });
       }
-      const prepared = await prepareStaffInventoryImport({
+      const job = await enqueueStaffInventoryImport({
         context,
         request,
         file,
       });
       return payload({
-        kind: "import-proposal" as const,
-        proposal: reviewProposal(prepared.proposal),
+        kind: "import-job-queued" as const,
+        operationId: job.operationId,
       });
     }
 
@@ -349,8 +378,13 @@ export const handle = {
 };
 
 export default function StaffImportPage() {
-  const { importProposal, importNotice, canCreateCategory, savedDrafts } =
-    useLoaderData<typeof loader>();
+  const {
+    importProposal,
+    importNotice,
+    importJob,
+    canCreateCategory,
+    savedDrafts,
+  } = useLoaderData<typeof loader>();
   return (
     <div>
       <Header hideQuickFind />
@@ -359,6 +393,7 @@ export default function StaffImportPage() {
           actionPath="/staff/import"
           initialProposal={importProposal}
           initialNotice={importNotice}
+          initialJob={importJob}
           canCreateCategory={canCreateCategory}
           savedDrafts={savedDrafts}
         />

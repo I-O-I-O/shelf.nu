@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   getStaffSystemStatus: vi.fn(),
   countPendingHandbookReviews: vi.fn(),
   applyStaffInventoryImport: vi.fn(),
-  prepareStaffInventoryImport: vi.fn(),
+  enqueueStaffInventoryImport: vi.fn(),
   skipStaffInventoryImportRow: vi.fn(),
   getStaffInventoryImportProposal: vi.fn(),
 }));
@@ -59,7 +59,10 @@ vi.mock("~/modules/ioio-staff/inventory-import.server", () => ({
   skipStaffInventoryImportRow: mocks.skipStaffInventoryImportRow,
   cancelStaffInventoryImport: vi.fn(),
   getStaffInventoryImportProposal: mocks.getStaffInventoryImportProposal,
-  prepareStaffInventoryImport: mocks.prepareStaffInventoryImport,
+}));
+// why: the route test verifies legacy upload dispatch without persisting PDFs or starting background inference.
+vi.mock("~/modules/ioio-staff/inventory-import-jobs.server", () => ({
+  enqueueStaffInventoryImport: mocks.enqueueStaffInventoryImport,
 }));
 
 // why: the dashboard loader delegates the canonical database count to Handbook;
@@ -199,17 +202,10 @@ describe("IOIO staff dashboard loader", () => {
   });
 
   it.each([1, 2, 20])(
-    "returns a review proposal for a %s-item dashboard upload without Apply",
+    "queues a %s-item dashboard upload without waiting for inference",
     async (count) => {
-      const proposal = {
-        operationId: "draft",
-        rows: Array.from({ length: count }, (_, index) => ({
-          rowNumber: index + 1,
-        })),
-      };
-      mocks.prepareStaffInventoryImport.mockResolvedValue({
-        status: "PREPARED",
-        proposal,
+      mocks.enqueueStaffInventoryImport.mockResolvedValue({
+        operationId: "analysis-job",
       });
       const form = new FormData();
       form.set("intent", "analyze-file");
@@ -225,7 +221,10 @@ describe("IOIO staff dashboard loader", () => {
           }),
         })
       );
-      expect(response).toMatchObject({ kind: "import-proposal", proposal });
+      expect(response).toMatchObject({
+        kind: "import-job-queued",
+        operationId: "analysis-job",
+      });
       expect(mocks.applyStaffInventoryImport).not.toHaveBeenCalled();
     }
   );
