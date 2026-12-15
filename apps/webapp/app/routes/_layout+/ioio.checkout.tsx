@@ -269,12 +269,12 @@ export async function action({ context, request }: ActionFunctionArgs) {
         throw new Error(
           `This QR belongs to ${
             scannedAsset?.title ?? "another item"
-          }. Scan a ${requestedAsset?.title ?? "matching Kit"}.`
+          }. Scan a matching item QR code.`
         );
       }
       if (!scannedAsset) {
         throw new Error(
-          "The scanned QR does not resolve to an active Kit unit."
+          "The scanned QR does not resolve to an active individual unit."
         );
       }
       const unitNumber = getPhysicalUnitLabelFromTitle(scannedAsset.title);
@@ -626,7 +626,11 @@ function CheckoutLine({
   const quantity = item.borrowQuantity;
   const maxBorrowDays = item.maxBorrowDays ?? 45;
   const [proposal, setProposal] = useState<PreparedBorrowProposal | null>(null);
-  const offersPreparationChoice = item.requiresStaffPreparation === true;
+  const offersPreparationChoice = Boolean(
+    item.hasKitMembership &&
+      item.type === "INDIVIDUAL" &&
+      item.requiresStaffPreparation === true
+  );
   const [borrowPath, setBorrowPath] = useState<"have" | "prepare">(
     offersPreparationChoice ? "prepare" : "have"
   );
@@ -975,46 +979,37 @@ function CheckoutLine({
             </p>
             {!pendingApproval ? (
               <div className="mt-1">
-                <p
-                  className={`text-sm font-semibold ${
-                    requiresStaffPreparation ||
-                    requiresBorrowApproval ||
-                    accessApprovalRequired
-                      ? "text-amber-900"
-                      : "text-green-800"
-                  }`}
-                >
-                  {availabilityData && availabilityData.staffReservedCount > 0
-                    ? "Overlaps with selected dates"
-                    : dateAvailability <= 0
-                    ? "No physical units available"
-                    : requiresStaffPreparation
-                    ? "Preparation required"
-                    : accessApprovalRequired
-                    ? "IOIO borrowing approval required"
-                    : requiresBorrowApproval
-                    ? "Staff approval required"
-                    : "Available now"}
-                </p>
-                {dateAvailability > 0 && requiresBorrowApproval ? (
-                  <p className="text-xs text-gray-600">
-                    Your request will remain pending until Staff approves it.
-                  </p>
-                ) : null}
-                {dateAvailability > 0 && requiresStaffPreparation ? (
-                  <p className="text-xs text-gray-600">
-                    A TA will prepare this item for pickup and notify you when
-                    it&apos;s ready.
-                  </p>
-                ) : null}
-                {dateAvailability > 0 &&
-                !requiresStaffPreparation &&
-                !requiresBorrowApproval &&
-                !accessApprovalRequired ? (
-                  <p className="text-xs text-gray-600">
-                    You can take this item immediately after confirming.
-                  </p>
-                ) : null}
+                <div className="flex flex-wrap gap-1.5">
+                  {dateAvailability <= 0 ? (
+                    <span className="text-sm font-semibold text-amber-900">
+                      No physical units available
+                    </span>
+                  ) : null}
+                  {accessApprovalRequired || requiresBorrowApproval ? (
+                    <span className="rounded-full border border-primary-200 bg-primary-50 px-2 py-0.5 text-xs font-semibold text-primary-700">
+                      Approval required
+                    </span>
+                  ) : null}
+                  {requiresStaffPreparation ? (
+                    <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                      Preparation required
+                    </span>
+                  ) : null}
+                  {availabilityData &&
+                  availabilityData.staffReservedCount > 0 ? (
+                    <span className="text-sm font-semibold text-amber-900">
+                      Overlaps with selected dates
+                    </span>
+                  ) : null}
+                  {dateAvailability > 0 &&
+                  !requiresStaffPreparation &&
+                  !requiresBorrowApproval &&
+                  !accessApprovalRequired ? (
+                    <span className="text-sm font-semibold text-green-800">
+                      Available now
+                    </span>
+                  ) : null}
+                </div>
                 <p className="text-xs text-gray-600">
                   Maximum {maxBorrowDays} days · Return by{" "}
                   {proposal
@@ -1113,8 +1108,8 @@ function CheckoutLine({
               <div className="mb-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-950">
                 <p className="font-semibold">
                   {quantity === 1
-                    ? "Correct kit"
-                    : `${selectedUnits.length} of ${quantity} kits confirmed`}
+                    ? "Correct unit"
+                    : `${selectedUnits.length} of ${quantity} units confirmed`}
                 </p>
                 <ul className="mt-1 space-y-1">
                   {selectedUnits.map((unit) => (
@@ -1140,7 +1135,7 @@ function CheckoutLine({
                         className="shrink-0 text-xs font-bold underline"
                         onClick={() => removeSelectedUnit(unit.id)}
                       >
-                        Change kit
+                        Change unit
                       </button>
                     </li>
                   ))}
@@ -1195,7 +1190,7 @@ function CheckoutLine({
               <p className="text-sm font-semibold text-blue-950">
                 {selectedUnits.length
                   ? `${selectedUnits.length} of ${quantity} ${
-                      quantity === 1 ? "kit" : "kits"
+                      quantity === 1 ? "unit" : "units"
                     } confirmed`
                   : "Select each physical unit before borrowing."}
               </p>
@@ -1222,7 +1217,7 @@ function CheckoutLine({
                         className="shrink-0 text-xs font-bold underline"
                         onClick={() => removeSelectedUnit(unit.id)}
                       >
-                        Change kit
+                        Change unit
                       </button>
                     </div>
                   ))}
@@ -1233,7 +1228,9 @@ function CheckoutLine({
                   <p className="mt-3 text-xs text-blue-900">
                     {selectedUnits.length
                       ? `${quantity - selectedUnits.length} more ${
-                          quantity - selectedUnits.length === 1 ? "kit" : "kits"
+                          quantity - selectedUnits.length === 1
+                            ? "unit"
+                            : "units"
                         } needed.`
                       : "Select the required physical units."}
                   </p>

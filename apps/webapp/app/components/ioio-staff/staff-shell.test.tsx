@@ -80,7 +80,7 @@ const staffBorrowableItem: StudentCheckoutItemDraft = {
   id: "motor-1",
   title: "Motor",
   type: "QUANTITY_TRACKED",
-  isKit: false,
+  hasKitMembership: false,
   mainImage: null,
   thumbnailImage: null,
   quantity: 5,

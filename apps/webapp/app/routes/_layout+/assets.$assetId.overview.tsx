@@ -1265,7 +1265,7 @@ export default function AssetOverview() {
                 id: asset.id,
                 title: inventoryDetailTitle,
                 type: asset.type,
-                isKit: asset.assetKits.length > 0,
+                hasKitMembership: asset.assetKits.length > 0,
                 mainImage: inventoryImage.mainImage,
                 thumbnailImage: inventoryImage.thumbnailImage,
                 quantity: individualProductSummary

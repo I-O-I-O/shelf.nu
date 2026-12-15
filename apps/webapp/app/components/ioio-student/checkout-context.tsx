@@ -9,7 +9,7 @@ export type StudentCheckoutItem = {
   preparationSubmissionToken: string;
   title: string;
   type: StudentAsset["type"];
-  isKit: boolean;
+  hasKitMembership: boolean;
   mainImage: string | null;
   thumbnailImage: string | null;
   kitImage?: string | null;
@@ -107,7 +107,10 @@ function normalizeSavedItem(value: unknown): StudentCheckoutItem | null {
       : createPreparationSubmissionToken(),
     title: item.title,
     type: isAssetType(item.type) ? item.type : "QUANTITY_TRACKED",
-    isKit: item.isKit === true,
+    hasKitMembership:
+      typeof item.hasKitMembership === "boolean"
+        ? item.hasKitMembership
+        : item.isKit === true,
     mainImage: typeof item.mainImage === "string" ? item.mainImage : null,
     thumbnailImage:
       typeof item.thumbnailImage === "string" ? item.thumbnailImage : null,
@@ -145,7 +148,7 @@ function checkoutItemFromAsset(
     preparationSubmissionToken: createPreparationSubmissionToken(),
     title: asset.title,
     type: asset.type,
-    isKit: asset.kits.length > 0,
+    hasKitMembership: asset.kits.length > 0,
     mainImage: asset.mainImage,
     thumbnailImage: asset.thumbnailImage,
     kitImage: asset.kitImage ?? null,
