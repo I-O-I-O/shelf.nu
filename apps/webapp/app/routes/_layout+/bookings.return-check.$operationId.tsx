@@ -689,7 +689,7 @@ export default function ReturnCheckPage() {
             </AlertDialogTitle>
             <AlertDialogDescription>
               The return will be checked and this item will be marked broken,
-              removed from borrowing, and added to Broken items.
+              removed from borrowing, and added to Reported issues.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <Form method="post" className="space-y-4">

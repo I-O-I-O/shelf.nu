@@ -274,7 +274,7 @@ describe("IOIO Student report form", () => {
     fireEvent.change(screen.getByLabelText("Which kit?"), {
       target: { value: "grove-kit" },
     });
-    fireEvent.change(screen.getByLabelText("Description"), {
+    fireEvent.change(screen.getByLabelText("Describe the issue (required)"), {
       target: { value: "One sensor is missing." },
     });
     const form = new FormData(document.querySelector("form")!);
@@ -338,7 +338,7 @@ describe("IOIO Student report form", () => {
     ).toBeTruthy();
     fireEvent.change(issueSelect, { target: { value: "OTHER" } });
 
-    expect(screen.getByLabelText("Description")).toBeTruthy();
+    expect(screen.getByLabelText("Describe the issue (required)")).toBeTruthy();
     expect(document.querySelector('[name="productId"]')).toBeNull();
     expect(document.querySelector('[name="unitId"]')).toBeNull();
     expect(document.querySelector('[name="locationId"]')).toBeNull();
@@ -400,7 +400,7 @@ describe("IOIO Student report form", () => {
     fireEvent.change(screen.getByLabelText("What happened?"), {
       target: { value: "LOCATION_FULL" },
     });
-    fireEvent.change(screen.getByLabelText("Description"), {
+    fireEvent.change(screen.getByLabelText("Describe the issue (required)"), {
       target: { value: "This location is full." },
     });
 
@@ -1039,7 +1039,7 @@ describe("IOIO Student report form", () => {
     fireEvent.change(await screen.findByLabelText("Which unit?"), {
       target: { value: "makey-unit-002" },
     });
-    fireEvent.change(screen.getByLabelText("Description"), {
+    fireEvent.change(screen.getByLabelText("Describe the issue (required)"), {
       target: { value: "The case is cracked." },
     });
     await act(async () => {
@@ -1110,7 +1110,7 @@ describe("IOIO Student report form", () => {
     fireEvent.change(await screen.findByLabelText("Which unit?"), {
       target: { value: "makey-unit-002" },
     });
-    fireEvent.change(screen.getByLabelText("Description"), {
+    fireEvent.change(screen.getByLabelText("Describe the issue (required)"), {
       target: { value: "The case is cracked." },
     });
     fireEvent.click(screen.getByRole("button", { name: "Submit report" }));
@@ -1141,7 +1141,7 @@ describe("IOIO Student report form", () => {
       target: { value: "makey-unit-001" },
     });
     chooseShelfLocation();
-    fireEvent.change(screen.getByLabelText("Description"), {
+    fireEvent.change(screen.getByLabelText("Describe the issue (required)"), {
       target: { value: "It is on Shelf A1." },
     });
 
@@ -1170,7 +1170,7 @@ describe("IOIO Student report form", () => {
       target: { value: "makey-unit-001" },
     });
     chooseShelfLocation();
-    fireEvent.change(screen.getByLabelText("Description"), {
+    fireEvent.change(screen.getByLabelText("Describe the issue (required)"), {
       target: { value: "It is on Shelf A1." },
     });
     await act(async () => {
@@ -1184,7 +1184,7 @@ describe("IOIO Student report form", () => {
     expect(screen.getByRole("alert")).toHaveClass("bg-red-50", "text-red-800");
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByText(/Place the item in/)).toBeNull();
-    expect(screen.getByLabelText("Description")).toHaveValue(
+    expect(screen.getByLabelText("Describe the issue (required)")).toHaveValue(
       "It is on Shelf A1."
     );
   });

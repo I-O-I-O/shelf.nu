@@ -98,19 +98,13 @@ function IssueSummary({
       href: "/operations?view=returns",
     },
     {
-      label: "Returned with issues",
-      count: status.returnedWithIssues,
-      href: "/operations?view=returned-with-issues",
-    },
-    {
-      label: "Broken items",
-      count: status.unresolvedReports,
-      href: "/operations?view=broken",
-    },
-    {
-      label: "General",
-      count: status.generalReports,
-      href: "/operations?view=general",
+      label: "Reported issues",
+      count:
+        status.unresolvedReports +
+        status.incompleteKits +
+        status.generalReports +
+        status.returnedWithIssues,
+      href: "/operations?view=reported-issues",
     },
     {
       label: "Items to prepare",

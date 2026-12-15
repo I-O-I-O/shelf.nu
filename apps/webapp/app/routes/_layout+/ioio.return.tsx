@@ -39,7 +39,7 @@ import {
   getIoioPhysicalUnitDisplayName,
 } from "~/modules/kit/ioio-kit-presentation";
 import { refreshExpiredKitImages } from "~/modules/kit/service.server";
-import { makeShelfError } from "~/utils/error";
+import { makeShelfError, ShelfError } from "~/utils/error";
 import { error, payload } from "~/utils/http.server";
 import { resolveStorageImageUrl } from "~/utils/storage.server";
 
@@ -385,6 +385,18 @@ export async function action({ context, request }: ActionFunctionArgs) {
       ) {
         throw new Error("Choose what is wrong with the item.");
       }
+      if (
+        parsed.issueState === "problem" &&
+        (!parsed.issueComment?.trim() || parsed.issueComment.trim().length < 3)
+      ) {
+        throw new ShelfError({
+          cause: null,
+          message: "Describe the issue in a short comment before continuing.",
+          label: "Report",
+          status: 400,
+          shouldBeCaptured: false,
+        });
+      }
       return data<ReturnActionData>({
         ok: true,
         intent: "return-prepared",
@@ -603,6 +615,7 @@ export default function IoioReturn() {
                   What is wrong?
                   <select
                     value={reportType}
+                    required
                     onChange={(event) => setReportType(event.target.value)}
                     className="mt-2 min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 font-normal"
                   >
@@ -615,12 +628,13 @@ export default function IoioReturn() {
                   </select>
                 </label>
                 <label className="block text-sm font-bold text-gray-900">
-                  What happened?{" "}
-                  <span className="font-normal text-gray-500">Optional</span>
+                  Describe the issue (required)
                   <textarea
                     value={problemComment}
                     onChange={(event) => setProblemComment(event.target.value)}
                     rows={3}
+                    required
+                    minLength={3}
                     maxLength={1000}
                     className="mt-2 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 font-normal"
                     placeholder="Tell the TAs what they should check."

@@ -102,6 +102,7 @@ const VIEWS = [
   "all",
   "overdue",
   "returns",
+  "reported-issues",
   "returned-with-issues",
   "broken",
   "general",
@@ -114,9 +115,7 @@ type OperationsView = (typeof VIEWS)[number];
 const SUMMARY_KEYS = [
   "overdue",
   "returns",
-  "returned-with-issues",
-  "broken",
-  "general",
+  "reported-issues",
   "to-prepare",
   "cancelled-pickups",
   "ready-for-pickup",
@@ -126,9 +125,7 @@ const NAVIGATION_VIEWS = [
   "all",
   "overdue",
   "returns",
-  "returned-with-issues",
-  "broken",
-  "general",
+  "reported-issues",
   "to-prepare",
   "cancelled-pickups",
   "ready-for-pickup",
@@ -404,7 +401,7 @@ export function getBrokenItemDestination(
     };
   }
   return {
-    href: "/operations?view=broken",
+    href: "/operations?view=reported-issues",
     actionLabel: "Review report",
   };
 }
@@ -510,6 +507,13 @@ function isAnnualAccessAction(value: unknown): value is {
 }
 
 function getView(value: string | null): OperationsView {
+  if (
+    value === "broken" ||
+    value === "general" ||
+    value === "returned-with-issues"
+  ) {
+    return "reported-issues";
+  }
   return VIEWS.includes(value as OperationsView)
     ? (value as OperationsView)
     : "all";
@@ -1527,23 +1531,20 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
         summary: {
           overdue: labStatus.overdueLoans,
           returns: labStatus.returnChecks,
-          "returned-with-issues": labStatus.returnedWithIssues,
-          broken: new Set(
+          "reported-issues": new Set(
             tasks
               .filter(
                 (task) =>
-                  task.kind === "broken" &&
-                  task.returnToServiceEligible &&
-                  task.physicalUnit &&
-                  task.assetId
+                  task.kind === "broken" ||
+                  task.kind === "general" ||
+                  task.kind === "returned-with-issues"
               )
-              .map((task) => task.assetId)
+              .map((task) => task.id)
           ).size,
           // Derive the Operations counter from the same pending rows rendered
           // below so the count and Items to prepare list cannot drift apart.
           "to-prepare":
             preparationOperations.length + borrowingApprovalOperations.length,
-          general: tasks.filter((task) => task.kind === "general").length,
           "cancelled-pickups": labStatus.cancelledPickups,
           "ready-for-pickup": labStatus.readyForPickup,
           "access-approvals": labStatus.annualAccessApprovals,
@@ -2497,9 +2498,10 @@ const VIEW_LABELS: Record<OperationsView, string> = {
   all: "All",
   overdue: "Overdue loans",
   returns: "Returns to check",
-  "returned-with-issues": "Returned with issues",
-  broken: "Broken items",
-  general: "General",
+  "reported-issues": "Reported issues",
+  "returned-with-issues": "Reported issue",
+  broken: "Reported issue",
+  general: "Reported issue",
   "to-prepare": "Items to prepare",
   "cancelled-pickups": "Cancelled pickups",
   "ready-for-pickup": "Ready for pickup",
@@ -3206,7 +3208,7 @@ function ReturnTaskActions({ task }: { task: Task }) {
               value={task.operationId ?? ""}
             />
             <p className="text-sm text-gray-700">
-              This item will be moved to Broken items and unavailable for
+              This item will be moved to Reported issues and unavailable for
               borrowing until it is repaired.
             </p>
             <div className="flex justify-end gap-2">
@@ -3378,8 +3380,11 @@ function OperationsPageContent() {
         : []
       : tasksForView.filter(
           (task) =>
-            task.kind === view &&
-            (view !== "broken" || task.kind === "broken") &&
+            (view === "reported-issues"
+              ? task.kind === "broken" ||
+                task.kind === "general" ||
+                task.kind === "returned-with-issues"
+              : task.kind === view) &&
             !(
               task.kind === "to-prepare" &&
               !task.preparationRequest &&
@@ -3568,7 +3573,8 @@ function OperationsPageContent() {
     });
   }, [visibleBrokenAssetKey]);
   useEffect(() => {
-    if (view !== "broken") setSelectedBrokenAssetIds([]);
+    if (view !== "reported-issues" && view !== "all")
+      setSelectedBrokenAssetIds([]);
   }, [view]);
   useEffect(() => {
     if (selectAllPreparationsRef.current) {
@@ -3817,7 +3823,7 @@ function OperationsPageContent() {
                     ? ` ${returnActionResult.failed} need review; details are shown on those rows.`
                     : returnActionResult.intent === "disable-return" ||
                       returnActionResult.intent === "disable-return-bulk"
-                    ? " They were added to Broken items."
+                    ? " They were added to Reported issues."
                     : " The item is available again."}
                 </>
               ) : (
@@ -4731,7 +4737,8 @@ function OperationsPageContent() {
                   ) : null}
                 </div>
               ) : null}
-              {view === "general" && visibleGeneralReportIds.length > 0 ? (
+              {view === "reported-issues" &&
+              visibleGeneralReportIds.length > 0 ? (
                 <Form
                   method="post"
                   className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white p-3"
@@ -4787,7 +4794,7 @@ function OperationsPageContent() {
                   ) : null}
                 </Form>
               ) : null}
-              {view === "returned-with-issues" &&
+              {view === "reported-issues" &&
               visibleReturnedIssueIds.length > 0 ? (
                 <Form
                   method="post"
@@ -4864,7 +4871,7 @@ function OperationsPageContent() {
                   ) : null}
                 </Form>
               ) : null}
-              {view === "returned-with-issues" &&
+              {view === "reported-issues" &&
               selectedVisibleReturnedIssueIds.length ? (
                 <DialogPortal>
                   <Dialog
@@ -4929,7 +4936,8 @@ function OperationsPageContent() {
                   </Dialog>
                 </DialogPortal>
               ) : null}
-              {view === "broken" && visibleBrokenAssetIds.length > 0 ? (
+              {view === "reported-issues" &&
+              visibleBrokenAssetIds.length > 0 ? (
                 <>
                   <Form
                     method="post"
@@ -5067,7 +5075,7 @@ function OperationsPageContent() {
                         />
                       ))}
                       <p className="text-sm text-gray-700">
-                        These items will move to Broken items and remain
+                        These items will stay in Reported issues and remain
                         unavailable for borrowing until repaired.
                       </p>
                       <div className="flex justify-end gap-2">
@@ -5311,7 +5319,7 @@ function OperationsPageContent() {
                               task.assetId &&
                               selectedBrokenAssetIds.includes(task.assetId)) ||
                               (task.kind === "general" &&
-                                view === "general" &&
+                                view === "reported-issues" &&
                                 task.operationId &&
                                 selectedGeneralReportIds.includes(
                                   task.operationId
@@ -5351,9 +5359,10 @@ function OperationsPageContent() {
                               toggleSelectionId(current, task.id)
                             )
                         : task.operationId &&
-                          ((task.kind === "general" && view === "general") ||
+                          ((task.kind === "general" &&
+                            view === "reported-issues") ||
                             (task.kind === "returned-with-issues" &&
-                              view === "returned-with-issues") ||
+                              view === "reported-issues") ||
                             (task.kind === "to-prepare" &&
                               !task.borrowingApproval) ||
                             (task.kind === "returns" &&
@@ -5661,7 +5670,7 @@ function OperationsPageContent() {
                                 className="size-4 shrink-0 rounded border-gray-300 text-red-700"
                               />
                             ) : task.kind === "general" &&
-                              view === "general" &&
+                              view === "reported-issues" &&
                               task.operationId ? (
                               <input
                                 type="checkbox"
@@ -5766,7 +5775,7 @@ function OperationsPageContent() {
                           <>
                             {view === "all" ? (
                               allViewCheckbox(task)
-                            ) : view === "returned-with-issues" ? (
+                            ) : view === "reported-issues" ? (
                               <input
                                 type="checkbox"
                                 aria-label={`Select ${task.title} returned issue`}
@@ -6076,8 +6085,8 @@ function OperationsPageContent() {
                 ? "No cancelled pickups need to be put back."
                 : view === "ready-for-pickup"
                 ? "No items are currently ready for pickup."
-                : view === "returned-with-issues"
-                ? "No returned items have reported issues."
+                : view === "reported-issues"
+                ? "No reported issues need review."
                 : "No items need attention."}
             </div>
           )}

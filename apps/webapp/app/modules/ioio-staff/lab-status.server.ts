@@ -45,13 +45,13 @@ export type LabIssue = {
 };
 
 const LAB_ISSUE_OPERATIONS_VIEWS: Partial<Record<LabIssueKind, string>> = {
-  report: "broken",
-  "incomplete-kit": "broken",
-  "general-report": "general",
+  report: "reported-issues",
+  "general-report": "reported-issues",
+  "incomplete-kit": "reported-issues",
+  "returned-with-issue": "reported-issues",
   "overdue-loan": "overdue",
   "borrowing-approval": "to-prepare",
   "return-check": "returns",
-  "returned-with-issue": "returned-with-issues",
   preparation: "to-prepare",
   "cancelled-pickup": "cancelled-pickups",
   "ready-for-pickup": "ready-for-pickup",
@@ -1385,20 +1385,26 @@ export async function getLabStatus({
     ),
   };
 
-  // Keep the most recent open report for each reference/type so repeated
-  // submissions do not inflate the status count or notification list.
+  // Keep the most recent open report per reference/type. Physical equipment
+  // condition reports share one queue entry per unit, matching Operations.
   const seenReportKeys = new Set<string>();
   const reportIssues: LabIssue[] = [];
   for (const operation of reportOperationsForBrokenItems) {
+    const classification = classifyIoioReport(operation.reportType);
+    const asset = operation.assetId
+      ? reportAssetById.get(operation.assetId)
+      : undefined;
     const referenceId =
       operation.assetId ??
       operation.kitId ??
       operation.locationId ??
       "unscoped";
-    const key = `${operation.reportType}:${referenceId}`;
+    const key =
+      asset?.type === "INDIVIDUAL" && classification === "equipment-condition"
+        ? `physical-unit:${referenceId}`
+        : `${operation.reportType}:${referenceId}`;
     if (seenReportKeys.has(key)) continue;
     seenReportKeys.add(key);
-    const classification = classifyIoioReport(operation.reportType);
     const label =
       IOIO_REPORT_LABELS[
         operation.reportType as keyof typeof IOIO_REPORT_LABELS
@@ -1415,9 +1421,6 @@ export async function getLabStatus({
           ? "incomplete-kit"
           : "report"
         : "general-report";
-    const asset = operation.assetId
-      ? reportAssetById.get(operation.assetId)
-      : undefined;
     reportIssues.push({
       id: `report:${operation.id}`,
       kind,

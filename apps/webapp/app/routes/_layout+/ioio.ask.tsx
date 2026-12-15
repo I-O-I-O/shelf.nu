@@ -555,7 +555,7 @@ function ReportCard({
         </select>
       </label>
       <label className="block text-sm font-medium text-gray-800">
-        Description
+        Describe the issue (required)
         <textarea
           name="description"
           defaultValue={proposal.description}

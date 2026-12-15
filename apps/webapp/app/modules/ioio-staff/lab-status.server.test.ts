@@ -333,7 +333,7 @@ describe("getLabStatus", () => {
       kind: "general-report",
       title: "Wrong location: Shelf B",
       severity: "attention",
-      href: "/operations?view=general",
+      href: "/operations?view=reported-issues",
     });
   });
 
@@ -412,7 +412,7 @@ describe("getLabStatus", () => {
         expect.objectContaining({
           kind: "incomplete-kit",
           title: "Kit incomplete: Grove Kit",
-          href: "/operations?view=broken",
+          href: "/operations?view=reported-issues",
           targetUnavailable: false,
         }),
       ],
@@ -574,7 +574,7 @@ describe("getLabStatus", () => {
     );
   });
 
-  it("counts a damaged return inspection in Broken items", async () => {
+  it("counts a damaged return inspection in Reported issues", async () => {
     database.ioioWriteOperation.findMany.mockImplementation(({ where }) =>
       Promise.resolve(
         where.operationType === "REPORT_PROBLEM"
@@ -602,12 +602,62 @@ describe("getLabStatus", () => {
         id: "report:broken-return-1",
         kind: "report",
         title: "Item damaged",
-        href: "/operations?view=broken",
+        href: "/operations?view=reported-issues",
       })
     );
   });
 
-  it("shows a Not working student report in Staff Broken items", async () => {
+  it("counts one physical unit once when it has multiple equipment-condition reports", async () => {
+    database.ioioWriteOperation.findMany.mockImplementation(({ where }) =>
+      Promise.resolve(
+        where.operationType === "REPORT_PROBLEM"
+          ? [
+              {
+                id: "unit-report-newest",
+                source: "IOIO_STUDENT_REPORT",
+                userId: "student-1",
+                reportType: "ITEM_NOT_WORKING",
+                assetId: "unit-1",
+                kitId: null,
+                locationId: null,
+                bookingAssetId: null,
+              },
+              {
+                id: "unit-report-older",
+                source: "IOIO_STUDENT_REPORT",
+                userId: "student-1",
+                reportType: "ITEM_DAMAGED",
+                assetId: "unit-1",
+                kitId: null,
+                locationId: null,
+                bookingAssetId: null,
+              },
+            ]
+          : []
+      )
+    );
+    database.asset.findMany.mockResolvedValue([
+      {
+        id: "unit-1",
+        title: "RTX 4070 #001",
+        type: "INDIVIDUAL",
+        quantity: 1,
+        availableToBook: false,
+      },
+    ]);
+
+    const status = await getLabStatus({ organizationId: "org-1" });
+
+    expect(status.unresolvedReports).toBe(1);
+    expect(
+      status.issues.filter((issue) => issue.kind === "report")
+    ).toHaveLength(1);
+    expect(status.issues).toContainEqual(
+      expect.objectContaining({ id: "report:unit-report-newest" })
+    );
+  });
+
+  it("shows a Not working student report in Staff Reported issues", async () => {
     database.ioioWriteOperation.findMany.mockImplementation(({ where }) =>
       Promise.resolve(
         where.operationType === "REPORT_PROBLEM"
@@ -634,12 +684,12 @@ describe("getLabStatus", () => {
         id: "report:not-working-report-1",
         kind: "report",
         title: "Item not working",
-        href: "/operations?view=broken",
+        href: "/operations?view=reported-issues",
       })
     );
   });
 
-  it("shows Found something in the existing Staff general report queue", async () => {
+  it("shows Found something in the existing Staff Reported issues queue", async () => {
     database.ioioWriteOperation.findMany.mockImplementation(({ where }) =>
       Promise.resolve(
         where.operationType === "REPORT_PROBLEM"
@@ -666,7 +716,7 @@ describe("getLabStatus", () => {
         id: "report:found-report-1",
         kind: "general-report",
         title: "Found something",
-        href: "/operations?view=general",
+        href: "/operations?view=reported-issues",
       })
     );
   });
@@ -675,10 +725,10 @@ describe("getLabStatus", () => {
     const cases = [
       ["overdue-loan", "/operations?view=overdue"],
       ["return-check", "/operations?view=returns"],
-      ["returned-with-issue", "/operations?view=returned-with-issues"],
-      ["report", "/operations?view=broken"],
-      ["incomplete-kit", "/operations?view=broken"],
-      ["general-report", "/operations?view=general"],
+      ["returned-with-issue", "/operations?view=reported-issues"],
+      ["report", "/operations?view=reported-issues"],
+      ["incomplete-kit", "/operations?view=reported-issues"],
+      ["general-report", "/operations?view=reported-issues"],
       ["preparation", "/operations?view=to-prepare"],
       ["borrowing-approval", "/operations?view=to-prepare"],
       ["cancelled-pickup", "/operations?view=cancelled-pickups"],

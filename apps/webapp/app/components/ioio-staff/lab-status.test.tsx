@@ -22,7 +22,7 @@ function createStatus(count: number): LabStatus {
     severity: "attention",
     title: `Wrong location ${index + 1}`,
     detail: "Shelf B",
-    href: "/operations?view=general",
+    href: "/operations?view=reported-issues",
   }));
 
   return createLabStatus({
@@ -106,6 +106,29 @@ describe("LabStatusCard", () => {
     expect(
       screen.queryByRole("link", { name: /Borrowing approvals/ })
     ).not.toBeInTheDocument();
+  });
+
+  it("combines reported issue categories into one summary count", () => {
+    const status = createLabStatus({
+      unresolvedReports: 2,
+      incompleteKits: 1,
+      generalReports: 3,
+      returnedWithIssues: 4,
+    });
+
+    render(
+      <MemoryRouter>
+        <LabStatusCard status={status} />
+      </MemoryRouter>
+    );
+
+    expect(
+      screen.getByRole("link", { name: /Reported issues\s*10/ })
+    ).toHaveAttribute("href", "/operations?view=reported-issues");
+    expect(screen.queryByRole("link", { name: /Broken items/ })).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: /Returned with issues/ })
+    ).toBeNull();
   });
 });
 

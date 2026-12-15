@@ -5,7 +5,7 @@ import { recordEvent } from "~/modules/activity-event/service.server";
 import { createNote } from "~/modules/note/service.server";
 import { createReport } from "~/modules/report-found/service.server";
 
-/** Mark a returned asset unavailable and create its normal Broken items report. */
+/** Mark a returned asset unavailable and create its normal report record. */
 export async function disableReturnedAssetFromUse({
   assetId,
   organizationId,

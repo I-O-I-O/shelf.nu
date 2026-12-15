@@ -753,7 +753,7 @@ function GenericReportForm({
         {contextFields}
 
         <label className="block text-sm font-medium text-gray-800">
-          Description
+          Describe the issue (required)
           <textarea
             name="content"
             required
@@ -977,7 +977,7 @@ function BorrowedProblemForm({
           </select>
         </label>
         <label className="block text-sm font-medium text-gray-800">
-          Description
+          Describe the issue (required)
           <textarea
             name="content"
             required

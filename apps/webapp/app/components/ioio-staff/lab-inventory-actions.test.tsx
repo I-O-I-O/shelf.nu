@@ -16,7 +16,7 @@ function inventoryIssue(
     severity: "critical",
     title: `Equipment report ${index}`,
     detail: "Staff review is required.",
-    href: "/operations?view=broken",
+    href: "/operations?view=reported-issues",
     inventoryTarget: {
       assetId: `asset-${index}`,
       title: `Equipment ${index}`,

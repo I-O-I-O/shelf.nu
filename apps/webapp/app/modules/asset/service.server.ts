@@ -2380,10 +2380,7 @@ async function getTrackingConversionOperationalBlockers({
       detail: `${status}${quantity}. Finish the staff assessment in Operations before changing tracking.${
         issue.description ? ` Note: ${issue.description}` : ""
       }`,
-      href:
-        issue.source === "IOIO_STUDENT_RETURN"
-          ? "/operations?view=returned-with-issues"
-          : "/operations?view=broken",
+      href: "/operations?view=reported-issues",
     });
   }
 

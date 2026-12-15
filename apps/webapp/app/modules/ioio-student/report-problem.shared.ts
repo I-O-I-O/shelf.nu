@@ -37,7 +37,7 @@ export const IOIO_REPORT_SELECT_OPTIONS = IOIO_REPORT_TYPES.map((value) => ({
 
 export type IoioReportClassification = "equipment-condition" | "general";
 
-/** Only physical-condition reports belong in Broken items. */
+/** Physical-condition reports include equipment damage, missing parts, and faults. */
 export function classifyIoioReport(
   reportType: string | null | undefined
 ): IoioReportClassification {

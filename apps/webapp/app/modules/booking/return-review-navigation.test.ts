@@ -7,14 +7,23 @@ import {
 
 describe("return review navigation", () => {
   it("preserves a known Operations filter", () => {
-    const returnTo = buildOperationsReturnTo("returned-with-issues");
-    expect(returnTo).toBe("/operations?view=returned-with-issues");
+    const returnTo = buildOperationsReturnTo("reported-issues");
+    expect(returnTo).toBe("/operations?view=reported-issues");
     expect(
       new URL(
         withReturnTo("/bookings/return-check/op-1", returnTo),
         "http://ioio.local"
       ).searchParams.get("returnTo")
     ).toBe(returnTo);
+  });
+
+  it("canonicalizes legacy issue filters to Reported issues", () => {
+    expect(buildOperationsReturnTo("broken")).toBe(
+      "/operations?view=reported-issues"
+    );
+    expect(getSafeReturnTo("/operations?view=general")).toBe(
+      "/operations?view=reported-issues"
+    );
   });
 
   it("allows the Loans list as an internal origin", () => {
