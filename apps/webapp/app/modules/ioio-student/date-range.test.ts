@@ -4,6 +4,8 @@ import {
   addCalendarMonthLocal,
   assertConfiguredBorrowingPeriod,
   getImmediateBorrowingWindow,
+  isSameUtcCalendarDate,
+  isUtcCalendarDateBefore,
   isWithinOneCalendarMonth,
 } from "./date-range";
 
@@ -59,5 +61,18 @@ describe("IOIO borrowing date rules", () => {
     const window = getImmediateBorrowingWindow(14, now);
     expect(window.from).toEqual(now);
     expect(window.to.toISOString()).toBe("2026-10-03T23:59:59.999Z");
+  });
+
+  it("compares borrowing dates by UTC calendar day", () => {
+    const now = new Date("2026-12-15T16:30:00.000Z");
+    expect(
+      isSameUtcCalendarDate(new Date("2026-12-15T00:00:00.000Z"), now)
+    ).toBe(true);
+    expect(
+      isUtcCalendarDateBefore(new Date("2026-12-15T00:00:00.000Z"), now)
+    ).toBe(false);
+    expect(
+      isUtcCalendarDateBefore(new Date("2026-12-14T23:59:59.999Z"), now)
+    ).toBe(true);
   });
 });

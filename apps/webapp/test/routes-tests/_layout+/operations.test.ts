@@ -419,6 +419,82 @@ describe("Operations loader", () => {
     );
   });
 
+  it("includes pending borrowing approvals in Items to prepare", async () => {
+    const request = {
+      id: "borrow-approval-1",
+      userId: "student-1",
+      assetId: "rtx-4070",
+      quantity: 1,
+      from: new Date("2090-10-12T00:00:00.000Z"),
+      to: new Date("2090-10-16T23:59:59.999Z"),
+      createdAt: new Date("2090-10-09T10:00:00.000Z"),
+    };
+    const product = {
+      id: "rtx-4070",
+      title: "RTX 4070",
+      type: "QUANTITY_TRACKED",
+      sequentialId: null,
+      mainImage: null,
+      thumbnailImage: null,
+      mainImageStoragePath: null,
+      thumbnailImageStoragePath: null,
+      assetModel: null,
+      assetKits: [],
+      assetLocations: [],
+    };
+    mocks.methods.findMany.mockImplementation(
+      (args: {
+        where?: {
+          operationType?: string;
+          userOrganizations?: unknown;
+          id?: { in?: string[] };
+        };
+      }) => {
+        if (args.where?.operationType === "BORROW_ITEM") return [request];
+        if (args.where?.userOrganizations) {
+          return [
+            {
+              id: "student-1",
+              email: "student@example.test",
+              firstName: "Student",
+              lastName: "Borrower",
+              displayName: null,
+            },
+          ];
+        }
+        if (args.where?.id?.in?.includes("rtx-4070")) return [product];
+        return [];
+      }
+    );
+    mocks.resolveAssetImages.mockImplementation(
+      (assets: unknown[]) => assets as never
+    );
+
+    const result = await loader(
+      createLoaderArgs({
+        context: { getSession: () => ({ userId: "staff-1" }) } as never,
+        request: new Request("http://localhost/operations?view=to-prepare"),
+      })
+    );
+    assertIsDataWithResponseInit<OperationsLoaderData>(result);
+
+    expect(result.data.summary["to-prepare"]).toBe(1);
+    expect(result.data.tasks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "borrow-approval:borrow-approval-1",
+          operationId: "borrow-approval-1",
+          kind: "to-prepare",
+          title: "RTX 4070",
+          detail: "Awaiting approval",
+          borrowingApproval: true,
+          requestedPeriod: "Oct 12 – Oct 16, 2090",
+          borrowerName: "Student Borrower",
+        }),
+      ])
+    );
+  });
+
   it("opens the only authorized Team preparation queue when Staff lands in Personal", async () => {
     mocks.requirePermission.mockResolvedValue({
       organizationId: "personal-1",
@@ -1870,6 +1946,59 @@ describe("Operations loader", () => {
     const row = screen.getByText(itemName).closest(".grid");
     expect(row?.className).toContain("md:grid-cols-[auto_minmax(160px");
     expect(row?.className).toContain("xl:grid-cols-[auto_minmax(220px");
+  });
+
+  it("renders borrowing approval actions in the preparation queue", () => {
+    mocks.useLoaderData.mockReturnValue({
+      header: { title: "Operations" },
+      view: "to-prepare",
+      summary: {
+        overdue: 0,
+        returns: 0,
+        "returned-with-issues": 0,
+        broken: 0,
+        "to-prepare": 1,
+        "cancelled-pickups": 0,
+        "ready-for-pickup": 0,
+        "access-approvals": 0,
+      },
+      tasks: [
+        {
+          id: "borrow-approval:borrow-1",
+          kind: "to-prepare",
+          title: "RTX 4070",
+          detail: "Awaiting approval",
+          createdAt: new Date("2090-10-09T08:00:00Z"),
+          operationId: "borrow-1",
+          borrowingApproval: true,
+          approvalStartDatePassed: false,
+          quantity: 2,
+          requestedPeriod: "Oct 12 – Oct 16, 2090",
+          borrowerName: "Student Borrower",
+          locationName: "Storage Room",
+          assetId: "rtx-4070",
+          href: "/operations?view=to-prepare",
+          actionLabel: "Review request",
+        },
+      ],
+      annualAccessApprovals: { pending: [], access: [] },
+    });
+
+    render(createElement(OperationsPage));
+
+    expect(screen.getByText("Awaiting approval")).toBeTruthy();
+    expect(screen.getByText("Oct 12 – Oct 16, 2090")).toBeTruthy();
+    expect(screen.getByText("Storage Room")).toBeTruthy();
+    expect(screen.getByText("Student Borrower")).toBeTruthy();
+    const approveButton = screen.getByRole("button", { name: "Approve" });
+    expect(approveButton).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
+    expect(screen.getByLabelText("Staff comment (optional)")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Mark prepared" })).toBeNull();
+    expect(approveButton.closest("form")?.getAttribute("action")).toBe(
+      "/calendar/ioio-requests"
+    );
+    expect(screen.queryByRole("checkbox", { name: /bulk ready/i })).toBeNull();
   });
 
   it("keeps the preparation card structure and shows a compact unavailable status", () => {

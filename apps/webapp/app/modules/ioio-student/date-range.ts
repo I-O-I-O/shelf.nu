@@ -91,6 +91,32 @@ export function dateOnlyToUtcEnd(value: string) {
   return new Date(`${value}T23:59:59.999Z`);
 }
 
+/** Compares date-only borrowing days without treating today's midnight as past. */
+export function isUtcCalendarDateBefore(
+  date: Date,
+  referenceDate = new Date()
+) {
+  const dateDay = Date.UTC(
+    date.getUTCFullYear(),
+    date.getUTCMonth(),
+    date.getUTCDate()
+  );
+  const referenceDay = Date.UTC(
+    referenceDate.getUTCFullYear(),
+    referenceDate.getUTCMonth(),
+    referenceDate.getUTCDate()
+  );
+  return dateDay < referenceDay;
+}
+
+export function isSameUtcCalendarDate(first: Date, second: Date) {
+  return (
+    first.getUTCFullYear() === second.getUTCFullYear() &&
+    first.getUTCMonth() === second.getUTCMonth() &&
+    first.getUTCDate() === second.getUTCDate()
+  );
+}
+
 /**
  * Adds whole calendar days to a canonical UTC date-only due date and returns
  * the end of the resulting calendar day. Loan due dates are stored this way,

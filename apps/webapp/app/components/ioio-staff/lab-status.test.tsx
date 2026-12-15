@@ -78,18 +78,18 @@ describe("LabStatusCard", () => {
     expect(screen.getByText("1 item needs action.")).toBeInTheDocument();
   });
 
-  it("shows borrowing approvals in the existing summary without double-counting Needs attention", () => {
+  it("adds borrowing approvals to Items to prepare without double-counting Needs attention", () => {
     const status = createStatus(0);
-    status.pendingReservationRequests = 2;
+    status.pendingBorrowingApprovals = 2;
     status.totalIssues = 1;
     status.issues = [
       {
-        id: "reservation-requests:pending",
-        kind: "reservation-request",
+        id: "borrowing-approvals:pending",
+        kind: "borrowing-approval",
         severity: "attention",
-        title: "2 IOIO requests need review",
-        detail: "Open the IOIO request queue to approve or reject them.",
-        href: "/calendar/ioio-requests",
+        title: "2 borrowing requests need approval",
+        detail: "Review borrowing requests in Items to prepare.",
+        href: "/operations?view=to-prepare",
       },
     ];
 
@@ -100,11 +100,11 @@ describe("LabStatusCard", () => {
     );
 
     expect(
-      screen.getByRole("link", { name: /Borrowing approvals\s*2/ })
-    ).toHaveAttribute("href", "/calendar/ioio-requests");
-    expect(screen.getByText("1 item needs action.")).toBeInTheDocument();
+      screen.getByRole("link", { name: /Items to prepare\s*2/ })
+    ).toHaveAttribute("href", "/operations?view=to-prepare");
+    expect(screen.getByText("2 items need action.")).toBeInTheDocument();
     expect(
-      screen.queryByText("2 borrowing requests need approval")
+      screen.queryByRole("link", { name: /Borrowing approvals/ })
     ).not.toBeInTheDocument();
   });
 });

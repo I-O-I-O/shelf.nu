@@ -31,7 +31,10 @@ import {
   IOIO_STAFF_RESERVATION_DESCRIPTION,
   isIoioExtensionAvailable,
 } from "~/modules/ioio-student/availability.server";
-import { addCalendarDaysUtcEnd } from "~/modules/ioio-student/date-range";
+import {
+  addCalendarDaysUtcEnd,
+  isUtcCalendarDateBefore,
+} from "~/modules/ioio-student/date-range";
 import { sendLoanEmail } from "~/modules/ioio-student/loan-email.server";
 import {
   getEffectiveIoioAssetPolicy,
@@ -122,7 +125,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
   const operations = await db.ioioWriteOperation.findMany({
     where: {
       organizationId: auth.organizationId,
-      operationType: { in: ["BORROW_ITEM", "IOIO_EXTENSION_REQUEST"] },
+      operationType: "IOIO_EXTENSION_REQUEST",
       status: "PENDING_APPROVAL",
     },
     orderBy: { createdAt: "asc" },
@@ -883,6 +886,11 @@ export async function action({ context, request }: ActionFunctionArgs) {
     }
     const borrowFrom = operation.from;
     const borrowTo = operation.to;
+    if (isUtcCalendarDateBefore(borrowFrom)) {
+      throw new Error(
+        "The requested start date has passed. Decline this request and ask the Student to submit new dates."
+      );
+    }
     const locationIds = asset.assetLocations
       .filter(({ location }) => location.organizationId === auth.organizationId)
       .map(({ locationId }) => locationId);
@@ -970,6 +978,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
       isSelfServiceOrBase: false,
       tags: [],
       userId: auth.userId,
+      allowImmediateStart: true,
     });
     const bookingAssets = await db.bookingAsset.findMany({
       where: { bookingId: booking.id },
@@ -1190,7 +1199,7 @@ export default function IoioRequests() {
       {requests.length ? (
         <section className="space-y-3">
           <h2 className="text-xl font-black text-gray-950">
-            Borrowing approvals
+            Extension requests
           </h2>
           {requests.map((request) => (
             <article
@@ -1377,7 +1386,7 @@ export default function IoioRequests() {
         </section>
       ) : returnChecks.length ? null : (
         <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-8 text-center text-sm text-gray-600">
-          No borrowing approvals or return checks need review.
+          No extension requests or return checks need review.
         </div>
       )}
     </div>

@@ -100,6 +100,10 @@ import { createConsumptionLog } from "~/modules/consumption-log/service.server";
 import { getResolvedEmailTemplate } from "~/modules/email-templates/service.server";
 import { assertAnnualAccessApproved } from "~/modules/ioio-student/annual-access.server";
 import {
+  isSameUtcCalendarDate,
+  isUtcCalendarDateBefore,
+} from "~/modules/ioio-student/date-range";
+import {
   getEffectiveIoioAssetPolicy,
   getIoioLocationBorrowApprovalPolicies,
   type LocationPolicyReader,
@@ -2337,8 +2341,16 @@ export async function reserveBooking({
       });
     }
 
-    /** Make sure that the start date is in future */
-    if (from && isBefore(from, new Date()) && !allowImmediateStart) {
+    /**
+     * Date-only IOIO requests that start today remain valid even though the
+     * submitted timestamp may be earlier than this reservation attempt. The
+     * immediate-start exception never permits a start date before today.
+     */
+    const now = new Date();
+    const startDateIsPast = from && isUtcCalendarDateBefore(from, now);
+    const startTimeHasPassedToday =
+      from && isBefore(from, now) && isSameUtcCalendarDate(from, now);
+    if (startDateIsPast || (startTimeHasPassedToday && !allowImmediateStart)) {
       throw new ShelfError({
         cause: null,
         label,

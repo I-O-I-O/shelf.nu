@@ -25,6 +25,7 @@ export type LabIssueKind =
   | "overdue-loan"
   | "import-warning"
   | "reservation-request"
+  | "borrowing-approval"
   | "return-check"
   | "returned-with-issue"
   | "preparation"
@@ -48,6 +49,7 @@ const LAB_ISSUE_OPERATIONS_VIEWS: Partial<Record<LabIssueKind, string>> = {
   "incomplete-kit": "broken",
   "general-report": "general",
   "overdue-loan": "overdue",
+  "borrowing-approval": "to-prepare",
   "return-check": "returns",
   "returned-with-issue": "returned-with-issues",
   preparation: "to-prepare",
@@ -71,6 +73,7 @@ export type LabStatus = {
   incompleteKits: number;
   importWarnings: number;
   pendingReservationRequests: number;
+  pendingBorrowingApprovals: number;
   returnChecks: number;
   returnedWithIssues: number;
   preparationTasks: number;
@@ -1084,6 +1087,7 @@ export async function getLabStatus({
     reportOperations,
     importOperations,
     pendingReservationRequestCount,
+    pendingBorrowingApprovalCount,
     submittedReturnOperations,
     archivedMarkers,
     preparationTaskRows,
@@ -1142,7 +1146,14 @@ export async function getLabStatus({
     db.ioioWriteOperation.count({
       where: {
         organizationId,
-        operationType: { in: ["BORROW_ITEM", "IOIO_EXTENSION_REQUEST"] },
+        operationType: "IOIO_EXTENSION_REQUEST",
+        status: "PENDING_APPROVAL",
+      },
+    }),
+    db.ioioWriteOperation.count({
+      where: {
+        organizationId,
+        operationType: "BORROW_ITEM",
         status: "PENDING_APPROVAL",
       },
     }),
@@ -1467,11 +1478,25 @@ export async function getLabStatus({
           id: "reservation-requests:pending",
           kind: "reservation-request",
           severity: "attention",
-          title: `${pendingReservationRequestCount} IOIO request${
+          title: `${pendingReservationRequestCount} extension request${
             pendingReservationRequestCount === 1 ? "" : "s"
           } need review`,
-          detail: "Open the IOIO request queue to approve or reject them.",
+          detail: "Open extension requests to review them.",
           href: "/calendar/ioio-requests",
+        },
+      ]
+    : [];
+  const borrowingApprovalIssues: LabIssue[] = pendingBorrowingApprovalCount
+    ? [
+        {
+          id: "borrowing-approvals:pending",
+          kind: "borrowing-approval",
+          severity: "attention",
+          title: `${pendingBorrowingApprovalCount} borrowing request${
+            pendingBorrowingApprovalCount === 1 ? "" : "s"
+          } need approval`,
+          detail: "Review borrowing requests in Items to prepare.",
+          href: getLabIssueOperationsHref("borrowing-approval")!,
         },
       ]
     : [];
@@ -1576,6 +1601,7 @@ export async function getLabStatus({
     ...overdueIssues,
     ...importIssues,
     ...reservationIssues,
+    ...borrowingApprovalIssues,
     ...preparationIssues,
     ...cancelledPickupIssues,
     ...annualAccessIssues,
@@ -1607,6 +1633,7 @@ export async function getLabStatus({
     incompleteKits,
     importWarnings,
     pendingReservationRequests: pendingReservationRequestCount,
+    pendingBorrowingApprovals: pendingBorrowingApprovalCount,
     returnChecks: returnCheckIssues.length,
     returnedWithIssues: returnedWithIssueItems.length,
     preparationTasks: preparationTaskCount,

@@ -63,11 +63,18 @@ function getLabIssueReadKey(issue: LabIssue) {
   return (hash >>> 0).toString(36);
 }
 
-function countActionableItems(issues: LabIssue[], preparationTasks: number) {
+function countActionableItems(
+  issues: LabIssue[],
+  preparationTasks: number,
+  pendingBorrowingApprovals = 0
+) {
   return (
     issues.length +
     (issues.some((issue) => issue.kind === "preparation")
       ? Math.max(0, preparationTasks - 1)
+      : 0) +
+    (issues.some((issue) => issue.kind === "borrowing-approval")
+      ? Math.max(0, pendingBorrowingApprovals - 1)
       : 0)
   );
 }
@@ -107,7 +114,7 @@ function IssueSummary({
     },
     {
       label: "Items to prepare",
-      count: status.preparationTasks,
+      count: status.preparationTasks + status.pendingBorrowingApprovals,
       href: "/operations?view=to-prepare",
     },
     {
@@ -124,11 +131,6 @@ function IssueSummary({
       label: "Student access approvals",
       count: status.annualAccessApprovals,
       href: "/operations?view=access-approvals",
-    },
-    {
-      label: "Borrowing approvals",
-      count: status.pendingReservationRequests,
-      href: "/calendar/ioio-requests",
     },
     {
       label: "Handbook reviews",
@@ -168,7 +170,8 @@ export function LabStatusCard({
   const visibleIssues = status.issues.slice(0, 3);
   const actionableItemCount = countActionableItems(
     status.issues,
-    status.preparationTasks
+    status.preparationTasks,
+    status.pendingBorrowingApprovals
   );
   return (
     <section
@@ -315,7 +318,11 @@ export function StaffLabStatusBell({
   }, [readStateKey]);
 
   const currentIssueCount = status
-    ? countActionableItems(status.issues, status.preparationTasks)
+    ? countActionableItems(
+        status.issues,
+        status.preparationTasks,
+        status.pendingBorrowingApprovals
+      )
     : 0;
   const seenIssueKeys =
     seenState.key === readStateKey ? new Set(seenState.issueKeys) : new Set();
@@ -325,7 +332,8 @@ export function StaffLabStatusBell({
     ) ?? [];
   const newIssueCount = countActionableItems(
     newIssues,
-    status?.preparationTasks ?? 0
+    status?.preparationTasks ?? 0,
+    status?.pendingBorrowingApprovals ?? 0
   );
 
   function changeOpen(nextOpen: boolean) {

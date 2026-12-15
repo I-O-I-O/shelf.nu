@@ -75,6 +75,7 @@ import {
   IOIO_STAFF_RESERVATION_ACKNOWLEDGEMENT,
   IOIO_STAFF_RESERVATION_DESCRIPTION,
 } from "~/modules/ioio-student/availability.server";
+import { isUtcCalendarDateBefore } from "~/modules/ioio-student/date-range";
 import {
   classifyIoioReport,
   IOIO_REPORT_LABELS,
@@ -183,6 +184,8 @@ type Task = {
   physicalUnit?: boolean;
   cancelledAt?: Date;
   accessApprovalId?: string;
+  borrowingApproval?: boolean;
+  approvalStartDatePassed?: boolean;
 };
 
 function hasAvailabilitySummary(task: Task): task is Task & {
@@ -238,6 +241,7 @@ function getAllSelectionEntry(task: Task): AllSelectionEntry | null {
       reportId = task.returnIssueOperationId;
       break;
     case "to-prepare":
+      if (task.borrowingApproval) return null;
       family = "to-prepare";
       id = task.operationId;
       break;
@@ -571,6 +575,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
       submittedReturns,
       reportOperations,
       preparationOperations,
+      borrowingApprovalOperations,
       cancelledPickupOperations,
       readyPickupOperations,
       workingHours,
@@ -655,6 +660,23 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
           description: true,
         },
         orderBy: [{ from: "asc" }, { id: "asc" }],
+      }),
+      db.ioioWriteOperation.findMany({
+        where: {
+          organizationId,
+          operationType: "BORROW_ITEM",
+          status: "PENDING_APPROVAL",
+        },
+        select: {
+          id: true,
+          userId: true,
+          assetId: true,
+          quantity: true,
+          from: true,
+          to: true,
+          createdAt: true,
+        },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       }),
       db.ioioWriteOperation.findMany({
         where: {
@@ -781,6 +803,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
       ...returnTasks,
       ...reportOperations,
       ...preparationOperations,
+      ...borrowingApprovalOperations,
       ...cancelledPickupOperations,
       ...readyPickupOperations,
     ]
@@ -807,6 +830,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
       ...returnTasks,
       ...reportOperations,
       ...preparationOperations,
+      ...borrowingApprovalOperations,
       ...cancelledPickupOperations,
       ...readyPickupOperations,
     ].map((operation) => operation.userId);
@@ -1343,6 +1367,55 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
           ),
         };
       }),
+      ...borrowingApprovalOperations.map((operation) => {
+        const borrower = userById.get(operation.userId) ?? null;
+        const asset = assetById.get(operation.assetId ?? "");
+        const logicalTitle =
+          asset?.assetModel?.name ??
+          asset?.assetKits[0]?.kit?.name ??
+          (asset?.type === "INDIVIDUAL"
+            ? getPhysicalUnitBaseTitle(asset.title)
+            : asset?.title);
+        return {
+          id: `borrow-approval:${operation.id}`,
+          kind: "to-prepare" as const,
+          title: logicalTitle ?? "Item",
+          detail: "Awaiting approval",
+          createdAt: operation.createdAt,
+          href: "/operations?view=to-prepare",
+          actionLabel: "Review request",
+          operationId: operation.id,
+          borrowerName: displayName(borrower),
+          borrowerEmail: borrower?.email ?? null,
+          borrowerId: borrower?.id,
+          quantity: operation.quantity ?? 1,
+          requestedPeriod:
+            operation.from && operation.to
+              ? formatRequestedPeriod(operation.from, operation.to)
+              : undefined,
+          locationName: formatOperationsLocationPath(
+            asset?.assetLocations.length === 1
+              ? asset.assetLocations[0]?.locationId
+              : undefined,
+            locationById
+          ),
+          assetId: operation.assetId ?? undefined,
+          assetImage: asset
+            ? {
+                id: asset.id,
+                mainImage: asset.mainImage,
+                thumbnailImage: asset.thumbnailImage,
+                assetModel: asset.assetModel,
+                kitImage: asset.assetKits[0]?.kit?.image ?? null,
+                kitThumbnailImage: null,
+              }
+            : undefined,
+          borrowingApproval: true,
+          approvalStartDatePassed: Boolean(
+            operation.from && isUtcCalendarDateBefore(operation.from)
+          ),
+        };
+      }),
       ...cancelledPickupOperations.map((operation) => {
         const asset = assetById.get(operation.assetId ?? "");
         const borrower = userById.get(operation.userId) ?? null;
@@ -1468,7 +1541,8 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
           ).size,
           // Derive the Operations counter from the same pending rows rendered
           // below so the count and Items to prepare list cannot drift apart.
-          "to-prepare": preparationOperations.length,
+          "to-prepare":
+            preparationOperations.length + borrowingApprovalOperations.length,
           general: tasks.filter((task) => task.kind === "general").length,
           "cancelled-pickups": labStatus.cancelledPickups,
           "ready-for-pickup": labStatus.readyForPickup,
@@ -2455,7 +2529,11 @@ function PreparationItemIdentity({
         <span className="block truncate font-bold text-gray-950">
           {task.title}
         </span>
-        {task.kind === "ready-for-pickup" ? (
+        {task.borrowingApproval ? (
+          <span className="mt-1 inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900">
+            Awaiting approval
+          </span>
+        ) : task.kind === "ready-for-pickup" ? (
           <span className="mt-1 inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">
             Ready for pickup
           </span>
@@ -2485,6 +2563,75 @@ function PreparationItemIdentity({
     <div className={`flex min-w-0 items-center gap-3 ${className}`}>
       {content}
     </div>
+  );
+}
+
+function BorrowingApprovalActions({
+  task,
+  className = "",
+}: {
+  task: Task;
+  className?: string;
+}) {
+  const fetcher = useFetcher<{
+    ok?: boolean;
+    error?: { message?: string } | string;
+  }>();
+  const error =
+    fetcher.data && !fetcher.data.ok
+      ? typeof fetcher.data.error === "string"
+        ? fetcher.data.error
+        : fetcher.data.error?.message
+      : null;
+
+  return (
+    <fetcher.Form
+      method="post"
+      action="/calendar/ioio-requests"
+      className={`flex w-full min-w-0 flex-wrap items-center justify-end gap-2 ${className}`}
+    >
+      <input type="hidden" name="operationId" value={task.operationId} />
+      <label className="w-full text-xs font-semibold text-gray-700">
+        Staff comment (optional)
+        <textarea
+          name="comment"
+          rows={2}
+          className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm font-normal"
+          placeholder="Add context for the student"
+        />
+      </label>
+      {task.approvalStartDatePassed ? (
+        <p className="w-full text-xs font-semibold text-red-800">
+          The requested start date has passed. Decline this request and ask the
+          student to submit new dates.
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="w-full text-xs font-semibold text-red-800">
+          {error}
+        </p>
+      ) : null}
+      <button
+        type="submit"
+        name="decision"
+        value="approve"
+        disabled={
+          Boolean(task.approvalStartDatePassed) || fetcher.state !== "idle"
+        }
+        className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        Approve
+      </button>
+      <button
+        type="submit"
+        name="decision"
+        value="reject"
+        disabled={fetcher.state !== "idle"}
+        className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-bold text-gray-700 hover:border-red-300 hover:text-red-800 disabled:opacity-50"
+      >
+        Decline
+      </button>
+    </fetcher.Form>
   );
 }
 
@@ -3288,7 +3435,9 @@ function OperationsPageContent() {
       : []
   );
   const visiblePreparationIds = visibleTasks.flatMap((task) =>
-    task.kind === "to-prepare" && task.operationId ? [task.operationId] : []
+    task.kind === "to-prepare" && !task.borrowingApproval && task.operationId
+      ? [task.operationId]
+      : []
   );
   const visibleBulkReadyIdSet = new Set(visibleBulkReadyIds);
   const selectedBulkReadyIds = selectedPreparationIds.filter((id) =>
@@ -4941,7 +5090,9 @@ function OperationsPageContent() {
                 </DialogPortal>
               ) : null}
               {view === "to-prepare" &&
-              visibleTasks.some((task) => task.kind === "to-prepare") ? (
+              visibleTasks.some(
+                (task) => task.kind === "to-prepare" && !task.borrowingApproval
+              ) ? (
                 <>
                   <Form
                     method="post"
@@ -5167,6 +5318,7 @@ function OperationsPageContent() {
                                 )) ||
                               (task.operationId &&
                                 ((task.kind === "to-prepare" &&
+                                  !task.borrowingApproval &&
                                   selectedPreparationIds.includes(
                                     task.operationId
                                   )) ||
@@ -5202,7 +5354,8 @@ function OperationsPageContent() {
                           ((task.kind === "general" && view === "general") ||
                             (task.kind === "returned-with-issues" &&
                               view === "returned-with-issues") ||
-                            task.kind === "to-prepare" ||
+                            (task.kind === "to-prepare" &&
+                              !task.borrowingApproval) ||
                             (task.kind === "returns" &&
                               view === "returns" &&
                               task.returnCheckEligible) ||
@@ -5312,6 +5465,11 @@ function OperationsPageContent() {
                       <>
                         {view === "all" ? (
                           allViewCheckbox(task)
+                        ) : task.borrowingApproval ? (
+                          <span
+                            aria-hidden="true"
+                            className="col-start-1 row-start-1 size-4"
+                          />
                         ) : (
                           <input
                             type="checkbox"
@@ -5363,27 +5521,35 @@ function OperationsPageContent() {
                         <p
                           className="col-start-2 row-start-4 flex items-center gap-2 text-xs text-gray-600 md:col-start-3 md:row-start-2 xl:col-auto xl:row-auto"
                           aria-label={
-                            task.preparationRequest && task.requestedPeriod
+                            (task.preparationRequest ||
+                              task.borrowingApproval) &&
+                            task.requestedPeriod
                               ? `Requested period: ${task.requestedPeriod}`
                               : `${
-                                  task.preparationRequest
+                                  task.preparationRequest ||
+                                  task.borrowingApproval
                                     ? "Requested"
                                     : "Prepare by"
                                 }: ${
-                                  task.preparationRequest
+                                  task.preparationRequest ||
+                                  task.borrowingApproval
                                     ? formatOperationsDate(task.createdAt)
                                     : task.prepareBy ?? "Date unavailable"
                                 }`
                           }
                           title={
-                            task.preparationRequest && task.requestedPeriod
+                            (task.preparationRequest ||
+                              task.borrowingApproval) &&
+                            task.requestedPeriod
                               ? `Requested period: ${task.requestedPeriod}`
                               : `${
-                                  task.preparationRequest
+                                  task.preparationRequest ||
+                                  task.borrowingApproval
                                     ? "Requested"
                                     : "Prepare by"
                                 }: ${
-                                  task.preparationRequest
+                                  task.preparationRequest ||
+                                  task.borrowingApproval
                                     ? formatOperationsDate(task.createdAt)
                                     : task.prepareBy ?? "Date unavailable"
                                 }`
@@ -5394,9 +5560,12 @@ function OperationsPageContent() {
                             aria-hidden="true"
                           />
                           <span className="min-w-0 break-words">
-                            {task.preparationRequest && task.requestedPeriod
+                            {(task.preparationRequest ||
+                              task.borrowingApproval) &&
+                            task.requestedPeriod
                               ? task.requestedPeriod
-                              : task.preparationRequest
+                              : task.preparationRequest ||
+                                task.borrowingApproval
                               ? formatOperationsDate(task.createdAt)
                               : task.prepareBy ?? "Date unavailable"}
                           </span>
@@ -5876,10 +6045,17 @@ function OperationsPageContent() {
                         </div>
                       )
                     ) : task.kind === "to-prepare" && task.operationId ? (
-                      <PreparationTaskActions
-                        task={task}
-                        className="col-start-2 row-start-5 justify-self-end md:col-start-4 md:row-span-2 md:row-start-1 xl:col-start-6 xl:row-span-1 xl:row-start-1"
-                      />
+                      task.borrowingApproval ? (
+                        <BorrowingApprovalActions
+                          task={task}
+                          className="col-start-2 row-start-5 justify-self-end md:col-start-4 md:row-span-2 md:row-start-1 xl:col-start-6 xl:row-span-1 xl:row-start-1"
+                        />
+                      ) : (
+                        <PreparationTaskActions
+                          task={task}
+                          className="col-start-2 row-start-5 justify-self-end md:col-start-4 md:row-span-2 md:row-start-1 xl:col-start-6 xl:row-span-1 xl:row-start-1"
+                        />
+                      )
                     ) : task.kind === "ready-for-pickup" ? (
                       <ReadyPickupActions task={task} />
                     ) : (

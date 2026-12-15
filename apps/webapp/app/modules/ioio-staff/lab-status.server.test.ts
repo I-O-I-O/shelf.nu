@@ -195,6 +195,37 @@ describe("getLabStatus", () => {
     });
   });
 
+  it("routes borrowing approvals to Items to prepare and keeps extensions separate", async () => {
+    database.ioioWriteOperation.count.mockImplementation(({ where }) =>
+      Promise.resolve(
+        where.operationType === "BORROW_ITEM" &&
+          where.status === "PENDING_APPROVAL"
+          ? 2
+          : where.operationType === "IOIO_EXTENSION_REQUEST" &&
+            where.status === "PENDING_APPROVAL"
+          ? 1
+          : 0
+      )
+    );
+
+    const status = await getLabStatus({ organizationId: "org-1" });
+
+    expect(status.pendingBorrowingApprovals).toBe(2);
+    expect(status.pendingReservationRequests).toBe(1);
+    expect(status.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "borrowing-approval",
+          href: "/operations?view=to-prepare",
+        }),
+        expect.objectContaining({
+          kind: "reservation-request",
+          href: "/calendar/ioio-requests",
+        }),
+      ])
+    );
+  });
+
   it("separates problem returns from ordinary return checks without double-counting the report", async () => {
     database.ioioWriteOperation.findMany.mockImplementation(({ where }) => {
       if (where.operationType === "RETURN_ITEM") {
@@ -649,6 +680,7 @@ describe("getLabStatus", () => {
       ["incomplete-kit", "/operations?view=broken"],
       ["general-report", "/operations?view=general"],
       ["preparation", "/operations?view=to-prepare"],
+      ["borrowing-approval", "/operations?view=to-prepare"],
       ["cancelled-pickup", "/operations?view=cancelled-pickups"],
       ["ready-for-pickup", "/operations?view=ready-for-pickup"],
       ["annual-access", "/operations?view=access-approvals"],
