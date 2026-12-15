@@ -1011,9 +1011,185 @@ export async function listHandbookCategoriesForManagement(
     select: {
       id: true,
       name: true,
-      _count: { select: { articles: true } },
+      _count: { select: { articles: true, observations: true } },
     },
   });
+}
+
+/** Delete an empty Handbook category, or move all of its content first.
+ * Article contents and relative order are preserved; destination articles stay
+ * in their existing order and the moved articles are appended in source order. */
+export async function deleteHandbookCategory({
+  organizationId,
+  categoryId,
+  targetCategoryId,
+}: {
+  organizationId: string;
+  categoryId: string;
+  targetCategoryId?: string | null;
+}) {
+  const normalizedCategoryId = categoryId.trim();
+  const normalizedTargetId = targetCategoryId?.trim() || null;
+  if (
+    !normalizedCategoryId ||
+    normalizedCategoryId.length > 40 ||
+    (normalizedTargetId && normalizedTargetId.length > 40)
+  ) {
+    throw new HandbookValidationError("Choose a valid Handbook category.");
+  }
+  if (normalizedTargetId === normalizedCategoryId) {
+    throw new HandbookValidationError(
+      "Choose a different destination category."
+    );
+  }
+
+  try {
+    return await db.$transaction(
+      async (tx) => {
+        const category = await tx.handbookCategory.findFirst({
+          where: {
+            id: normalizedCategoryId,
+            organizationId,
+            archivedAt: null,
+          },
+          select: { id: true, name: true },
+        });
+        if (!category) {
+          throw new HandbookValidationError(
+            "That Handbook category is no longer available in this workspace. Reload and try again."
+          );
+        }
+
+        const [articles, observations] = await Promise.all([
+          tx.handbookArticle.findMany({
+            where: { handbookCategoryId: category.id },
+            orderBy: [{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+            select: { id: true, organizationId: true, position: true },
+          }),
+          tx.handbookObservation.findMany({
+            where: { handbookCategoryId: category.id },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            select: { id: true, organizationId: true },
+          }),
+        ]);
+        if (
+          articles.some(
+            (article) => article.organizationId !== organizationId
+          ) ||
+          observations.some(
+            (observation) => observation.organizationId !== organizationId
+          )
+        ) {
+          throw new HandbookValidationError(
+            "This category has content linked from another workspace. Nothing was changed; contact an administrator to resolve the link safely."
+          );
+        }
+
+        const contentCount = articles.length + observations.length;
+        if (contentCount && !normalizedTargetId) {
+          throw new HandbookValidationError(
+            `“${category.name}” contains ${articles.length} article${
+              articles.length === 1 ? "" : "s"
+            } and ${observations.length} review note${
+              observations.length === 1 ? "" : "s"
+            }. Choose another category to move this content before deleting.`
+          );
+        }
+
+        if (normalizedTargetId) {
+          const targetCategory = await tx.handbookCategory.findFirst({
+            where: {
+              id: normalizedTargetId,
+              organizationId,
+              archivedAt: null,
+            },
+            select: { id: true, name: true },
+          });
+          if (!targetCategory) {
+            throw new HandbookValidationError(
+              "The destination category is no longer available in this workspace. Choose another active category."
+            );
+          }
+          const targetArticles = await tx.handbookArticle.findMany({
+            where: {
+              organizationId,
+              handbookCategoryId: targetCategory.id,
+            },
+            orderBy: [{ position: "desc" }, { id: "desc" }],
+            take: 1,
+            select: { position: true },
+          });
+          let nextPosition = targetArticles[0]
+            ? targetArticles[0].position + 1
+            : 0;
+          for (const article of articles) {
+            const moved = await tx.handbookArticle.updateMany({
+              where: {
+                id: article.id,
+                organizationId,
+                handbookCategoryId: category.id,
+              },
+              data: {
+                handbookCategoryId: targetCategory.id,
+                position: nextPosition++,
+              },
+            });
+            if (moved.count !== 1) {
+              throw new HandbookValidationError(
+                "A Handbook article changed while the category was being deleted. Nothing was deleted; reload and try again."
+              );
+            }
+          }
+          if (observations.length) {
+            const moved = await tx.handbookObservation.updateMany({
+              where: {
+                organizationId,
+                handbookCategoryId: category.id,
+              },
+              data: { handbookCategoryId: targetCategory.id },
+            });
+            if (moved.count !== observations.length) {
+              throw new HandbookValidationError(
+                "A Handbook review note changed while the category was being deleted. Nothing was deleted; reload and try again."
+              );
+            }
+          }
+        }
+
+        const deleted = await tx.handbookCategory.deleteMany({
+          where: {
+            id: category.id,
+            organizationId,
+            archivedAt: null,
+            articles: { none: {} },
+            observations: { none: {} },
+          },
+        });
+        if (deleted.count !== 1) {
+          throw new HandbookValidationError(
+            "This category received new content before deletion completed. Nothing was deleted; reload and move the content first."
+          );
+        }
+        return {
+          id: category.id,
+          name: category.name,
+          movedArticles: articles.length,
+          movedObservations: observations.length,
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+    );
+  } catch (cause) {
+    if (
+      cause instanceof Prisma.PrismaClientKnownRequestError &&
+      cause.code === "P2034"
+    ) {
+      throw new HandbookValidationError(
+        "Handbook content changed while the category was being deleted. Nothing was deleted; reload and try again."
+      );
+    }
+    throw cause;
+  }
 }
 
 export function normalizeHandbookCategoryName(value: string) {

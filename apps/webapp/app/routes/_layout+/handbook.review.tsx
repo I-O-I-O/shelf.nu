@@ -264,7 +264,7 @@ function CategoryResolution({
           <button
             name="intent"
             value="approve-category"
-            className="rounded-md bg-red-700 px-3 py-2 text-xs font-semibold text-white"
+            className="rounded-md bg-primary-600 px-3 py-2 text-xs font-semibold text-white"
           >
             Approve category
           </button>

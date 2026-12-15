@@ -116,7 +116,7 @@ function ContextualCreateButton({
       aria-label={`Add ${label}`}
       title={`Add ${label}`}
       disabled={disabled}
-      className="inline-flex size-8 shrink-0 items-center justify-center rounded text-red-700 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-600 disabled:cursor-not-allowed disabled:text-gray-300 disabled:hover:bg-transparent"
+      className="inline-flex size-8 shrink-0 items-center justify-center rounded text-red-700 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-primary-600 disabled:cursor-not-allowed disabled:text-gray-300 disabled:hover:bg-transparent"
     >
       <Plus className="size-4" aria-hidden="true" />
     </button>
@@ -151,7 +151,7 @@ function LevelHeader({
         aria-label={`${expanded ? "Collapse" : "Expand"} ${label}`}
         aria-expanded={expanded}
         onClick={onToggle}
-        className="inline-flex size-7 shrink-0 items-center justify-center rounded text-gray-500 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-red-600"
+        className="inline-flex size-7 shrink-0 items-center justify-center rounded text-gray-500 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-600"
       >
         {expanded ? (
           <ChevronDown className="size-4" aria-hidden="true" />
@@ -234,7 +234,7 @@ function InlineLocationForm({
             onCancel();
           }
         }}
-        className="ioio-identifier h-9 min-w-48 flex-1 rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-950 placeholder:text-gray-400 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-100"
+        className="ioio-identifier h-9 min-w-48 flex-1 rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-950 placeholder:text-gray-400 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-100"
       />
       {locationType === "section" || locationType === "room" ? (
         <div className="basis-full">
@@ -296,7 +296,7 @@ function LocationOption({
         type="button"
         onClick={onSelect}
         aria-pressed={selected}
-        className="ioio-identifier min-w-0 flex-1 truncate text-left text-sm font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-600"
+        className="ioio-identifier min-w-0 flex-1 truncate text-left text-sm font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary-600"
       >
         {location.name}
       </button>
@@ -669,7 +669,7 @@ export function IoioLocationHierarchy({
             value={search}
             onChange={(event) => setSearch(event.currentTarget.value)}
             placeholder="Search rooms, sections, shelves or containers..."
-            className="h-10 w-full rounded-lg border border-gray-200 bg-white px-10 text-sm shadow-sm placeholder:text-gray-400 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-100"
+            className="h-10 w-full rounded-lg border border-gray-200 bg-white px-10 text-sm shadow-sm placeholder:text-gray-400 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-100"
           />
           {search ? (
             <button
@@ -694,7 +694,7 @@ export function IoioLocationHierarchy({
                       <button
                         type="button"
                         onClick={() => selectLocation(result)}
-                        className="flex w-full flex-col gap-0.5 rounded p-2 text-left hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-red-600 sm:flex-row sm:items-center sm:justify-between"
+                        className="flex w-full flex-col gap-0.5 rounded p-2 text-left hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary-600 sm:flex-row sm:items-center sm:justify-between"
                       >
                         <span className="text-sm font-semibold text-gray-900">
                           {result.name}

@@ -292,7 +292,9 @@ describe("getLabStatus", () => {
         where: {
           organizationId: "org-1",
           operationType: "REPORT_PROBLEM",
-          status: "SUCCEEDED",
+          status: {
+            in: ["SUCCEEDED", "PROCESSING", "BROKEN", "UNDER_MAINTENANCE"],
+          },
         },
       })
     );
@@ -317,9 +319,7 @@ describe("getLabStatus", () => {
     };
     database.ioioWriteOperation.findMany.mockImplementation(({ where }) =>
       Promise.resolve(
-        where.operationType === "REPORT_PROBLEM" &&
-          where.status === "SUCCEEDED" &&
-          reportStatus === "SUCCEEDED"
+        where.operationType === "REPORT_PROBLEM" && reportStatus === "SUCCEEDED"
           ? [report]
           : []
       )
@@ -670,6 +670,7 @@ describe("returnBrokenAssetToService", () => {
     database.asset.findFirst.mockResolvedValue({
       id: "unit-002",
       title: "Makey Kit #002",
+      type: "INDIVIDUAL",
       status: "AVAILABLE",
       availableToBook: false,
     });
@@ -696,6 +697,7 @@ describe("returnBrokenAssetToService", () => {
     database.asset.findFirst.mockResolvedValue({
       id: "unit-002",
       title: "Makey Kit #002",
+      type: "INDIVIDUAL",
       status: "AVAILABLE",
       availableToBook: false,
     });
@@ -719,7 +721,9 @@ describe("returnBrokenAssetToService", () => {
           id: "broken-report-1",
           organizationId: "org-1",
           operationType: "REPORT_PROBLEM",
-          status: "SUCCEEDED",
+          status: {
+            in: ["SUCCEEDED", "BROKEN", "UNDER_MAINTENANCE"],
+          },
           reportType: "ITEM_DAMAGED",
           assetId: "unit-002",
         }),
@@ -745,6 +749,41 @@ describe("returnBrokenAssetToService", () => {
             ],
           }),
         }),
+      })
+    );
+  });
+
+  it("restores only the assessed quantity without disabling the product or its reservation", async () => {
+    database.ioioWriteOperation.findFirst.mockResolvedValue({
+      id: "broken-pool-report",
+      assetId: "pool-1",
+      reportType: "ITEM_DAMAGED",
+      status: "BROKEN",
+      quantity: 2,
+    });
+    database.asset.findFirst.mockResolvedValue({
+      id: "pool-1",
+      title: "Makey Kits",
+      type: "QUANTITY_TRACKED",
+      quantity: 5,
+      status: "AVAILABLE",
+      availableToBook: true,
+    });
+
+    await expect(
+      returnBrokenAssetToService({
+        organizationId: "org-1",
+        operationId: "broken-pool-report",
+        staffUserId: "staff-1",
+      })
+    ).resolves.toMatchObject({ assetId: "pool-1", status: "AVAILABLE" });
+
+    expect(database.asset.update).not.toHaveBeenCalled();
+    expect(database.bookingAsset.findFirst).not.toHaveBeenCalled();
+    expect(database.ioioWriteOperation.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: "broken-pool-report" }),
+        data: expect.objectContaining({ status: "RESOLVED" }),
       })
     );
   });
@@ -775,9 +814,7 @@ describe("returnBrokenAssetToService", () => {
         operationId: "return-issue-report",
         staffUserId: "staff-1",
       })
-    ).rejects.toThrow(
-      "Resolve the remaining loan, preparation, report, or archive hold"
-    );
+    ).rejects.toThrow("Another equipment issue report is still open");
 
     expect(database.ioioWriteOperation.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -811,9 +848,7 @@ describe("returnBrokenAssetToService", () => {
         operationId: "return-issue-report",
         staffUserId: "staff-1",
       })
-    ).rejects.toThrow(
-      "Resolve the remaining loan, preparation, report, or archive hold"
-    );
+    ).rejects.toThrow("This unit is attached to an active loan");
 
     expect(database.ioioWriteOperation.updateMany).not.toHaveBeenCalled();
     expect(database.asset.update).not.toHaveBeenCalled();
@@ -899,9 +934,7 @@ describe("returnBrokenAssetToService", () => {
         operationId: "returned-issue-report",
         staffUserId: "staff-1",
       })
-    ).rejects.toThrow(
-      "Resolve the remaining loan, preparation, report, or archive hold"
-    );
+    ).rejects.toThrow("A cancelled pickup still references this unit");
 
     expect(database.bookingAsset.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -942,9 +975,11 @@ describe("returnBrokenAssetToService", () => {
         where: expect.objectContaining({
           organizationId: "org-1",
           assetId: "unit-002",
-          status: "SUCCEEDED",
+          status: {
+            in: ["SUCCEEDED", "PROCESSING", "BROKEN", "UNDER_MAINTENANCE"],
+          },
         }),
-        data: expect.objectContaining({ status: "RESOLVED" }),
+        data: expect.objectContaining({ status: "BROKEN" }),
       })
     );
     expect(database.asset.update).toHaveBeenCalledWith({
@@ -957,6 +992,7 @@ describe("returnBrokenAssetToService", () => {
     database.asset.findFirst.mockResolvedValue({
       id: "unit-004",
       title: "Makey Kit #004",
+      type: "INDIVIDUAL",
       status: "AVAILABLE",
       availableToBook: false,
     });
@@ -970,6 +1006,7 @@ describe("returnBrokenAssetToService", () => {
     ).resolves.toEqual({
       assetId: "unit-004",
       title: "Makey Kit #004",
+      restoredQuantity: 1,
       status: "AVAILABLE",
     });
 
@@ -1050,9 +1087,7 @@ describe("returnBrokenAssetToService", () => {
         assetId: "unit-004",
         staffUserId: "staff-1",
       })
-    ).rejects.toThrow(
-      "Resolve the remaining loan, preparation, report, or archive hold"
-    );
+    ).rejects.toThrow("This unit is held for pickup preparation");
     expect(database.asset.update).not.toHaveBeenCalled();
   });
 
@@ -1063,7 +1098,11 @@ describe("returnBrokenAssetToService", () => {
       status: "AVAILABLE",
       availableToBook: false,
     });
-    database.ioioWriteOperation.findFirst.mockResolvedValue({ id: "report-2" });
+    database.ioioWriteOperation.findFirst.mockImplementation(({ where }) =>
+      Promise.resolve(
+        where.operationType === "REPORT_PROBLEM" ? { id: "report-2" } : null
+      )
+    );
 
     await expect(
       (await import("./lab-status.server")).returnResolvedAssetToService({
@@ -1071,9 +1110,7 @@ describe("returnBrokenAssetToService", () => {
         assetId: "unit-004",
         staffUserId: "staff-1",
       })
-    ).rejects.toThrow(
-      "Resolve the remaining loan, preparation, report, or archive hold"
-    );
+    ).rejects.toThrow("Another equipment issue report is still open");
 
     expect(database.asset.update).not.toHaveBeenCalled();
   });
@@ -1093,10 +1130,87 @@ describe("returnBrokenAssetToService", () => {
         assetId: "unit-004",
         staffUserId: "staff-1",
       })
-    ).rejects.toThrow(
-      "Resolve the remaining loan, preparation, report, or archive hold"
-    );
+    ).rejects.toThrow("This unit is attached to an active loan");
 
     expect(database.asset.update).not.toHaveBeenCalled();
+  });
+
+  it("resolves the reported issue when restoring an individual unit from Inventory", async () => {
+    database.asset.findFirst.mockResolvedValue({
+      id: "unit-004",
+      title: "Makey Kit #004",
+      type: "INDIVIDUAL",
+      status: "AVAILABLE",
+      availableToBook: false,
+    });
+    database.ioioWriteOperation.findMany.mockResolvedValue([
+      {
+        id: "return-issue-report",
+        status: "BROKEN",
+        reportType: "ITEM_DAMAGED",
+        quantity: null,
+      },
+    ]);
+
+    await expect(
+      (await import("./lab-status.server")).returnResolvedAssetToService({
+        organizationId: "org-1",
+        assetId: "unit-004",
+        staffUserId: "staff-1",
+      })
+    ).resolves.toMatchObject({ assetId: "unit-004", status: "AVAILABLE" });
+
+    expect(database.ioioWriteOperation.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: "return-issue-report" }),
+        data: expect.objectContaining({ status: "RESOLVED" }),
+      })
+    );
+    expect(database.asset.update).toHaveBeenCalledWith({
+      where: { id: "unit-004", organizationId: "org-1" },
+      data: { availableToBook: true },
+    });
+  });
+
+  it("restores only the requested quantity and retains the remaining issue", async () => {
+    database.asset.findFirst.mockResolvedValue({
+      id: "pool-1",
+      title: "Makey Kits",
+      type: "QUANTITY_TRACKED",
+      quantity: 18,
+      status: "CHECKED_OUT",
+      availableToBook: true,
+    });
+    database.ioioWriteOperation.findMany.mockResolvedValue([
+      {
+        id: "broken-pool-report",
+        status: "BROKEN",
+        reportType: "ITEM_DAMAGED",
+        quantity: 3,
+      },
+    ]);
+
+    await expect(
+      (await import("./lab-status.server")).returnResolvedAssetToService({
+        organizationId: "org-1",
+        assetId: "pool-1",
+        staffUserId: "staff-1",
+        quantity: 2,
+      })
+    ).resolves.toMatchObject({ restoredQuantity: 2 });
+
+    expect(database.ioioWriteOperation.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: "broken-pool-report" }),
+        data: { quantity: 1 },
+      })
+    );
+    expect(database.asset.update).not.toHaveBeenCalled();
+    expect(database.createNote).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: "2 units repaired and returned to service.",
+      }),
+      database
+    );
   });
 });

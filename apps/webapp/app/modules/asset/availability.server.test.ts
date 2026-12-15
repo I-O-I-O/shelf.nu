@@ -344,6 +344,37 @@ describe("getAssetAvailability", () => {
     expect(a.reservingBookingCount).toBe(2);
   });
 
+  it("removes only assessed broken quantity from the borrowable pool", async () => {
+    resetMocks();
+    computeAvailableQuantityMock.mockResolvedValue({ total: 5, inCustody: 0 });
+    // @ts-expect-error mocked
+    db.ioioWriteOperation.findMany.mockImplementation(({ where }) =>
+      Promise.resolve(
+        where.operationType === "REPORT_PROBLEM"
+          ? [
+              {
+                id: "broken-quantity-1",
+                status: "BROKEN",
+                quantity: 2,
+              },
+            ]
+          : []
+      )
+    );
+
+    const availability = await getAssetAvailability({
+      assetId: ASSET_ID,
+      organizationId: ORG_ID,
+    });
+
+    expect(availability).toMatchObject({
+      total: 5,
+      outOfService: 2,
+      physicalAvailable: 3,
+      bookable: 3,
+    });
+  });
+
   it("subtracts a quantity-two preparation booking from a five-unit pool", async () => {
     resetMocks();
     computeAvailableQuantityMock.mockResolvedValue({ total: 5, inCustody: 0 });

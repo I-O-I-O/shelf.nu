@@ -243,6 +243,8 @@ interface BookingAssetsSidebarProps {
     _count: { bookingAssets: number };
     /** Optional unit total for compact loan rows; a quantity pool may use one row for several items. */
     displayQuantity?: number;
+    /** Keeps the detail drawer action without repeating quantity already shown in the loan title. */
+    showEquipmentLabel?: boolean;
     /**
      * Outstanding model-level reservations. Optional so a caller that does
      * not select them can still render the drawer — the "Unassigned model
@@ -723,10 +725,11 @@ export function BookingAssetsSidebar({
    * earlier open, and before the first open there is no payload at all.
    */
   const assetCount = booking.displayQuantity ?? booking._count.bookingAssets;
-  const assetCountLabel =
-    booking.displayQuantity === undefined
-      ? `${assetCount} assets`
-      : `${assetCount} ${assetCount === 1 ? "item" : "items"}`;
+  const assetCountLabel = booking.showEquipmentLabel
+    ? "View equipment"
+    : booking.displayQuantity === undefined
+    ? `${assetCount} assets`
+    : `${assetCount} ${assetCount === 1 ? "item" : "items"}`;
   const hasItems = assetCount > 0 || outstandingModelRequestCount > 0;
 
   /**

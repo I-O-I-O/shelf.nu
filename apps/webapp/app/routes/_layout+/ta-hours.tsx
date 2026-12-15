@@ -413,7 +413,7 @@ function TAAllocationCard({
             <button
               type="button"
               aria-label={`Actions for ${allocation.name}`}
-              className="inline-flex size-9 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+              className="inline-flex size-9 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
             >
               <MoreHorizontal className="size-5" aria-hidden="true" />
             </button>
@@ -489,7 +489,7 @@ function TAAllocationCard({
               >
                 Cancel
               </button>
-              <button className="h-10 rounded-lg bg-red-700 px-4 text-sm font-bold text-white hover:bg-red-800">
+              <button className="h-10 rounded-lg bg-primary-600 px-4 text-sm font-bold text-white hover:bg-primary-700">
                 Save allocation
               </button>
             </div>
@@ -644,7 +644,7 @@ function PersonalQuickLog({ page }: { page: PageData }) {
         <button
           type="submit"
           disabled={fetcher.state !== "idle"}
-          className="h-10 rounded-lg bg-red-700 px-3 text-sm font-bold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60"
+          className="h-10 rounded-lg bg-primary-600 px-3 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {fetcher.state !== "idle" ? "Logging…" : "Log hours"}
         </button>
@@ -713,7 +713,7 @@ export default function TAHoursPage() {
                 <SelectTrigger
                   id="ta-hours-academic-year"
                   hideArrow
-                  className="inline-flex h-10 w-44 shrink-0 items-center justify-between gap-2 px-3 py-0 text-sm font-semibold leading-none text-gray-800 focus:border-red-600 focus:ring-red-100"
+                  className="inline-flex h-10 w-44 shrink-0 items-center justify-between gap-2 px-3 py-0 text-sm font-semibold leading-none text-gray-800 focus:border-primary-600 focus:ring-primary-100"
                 >
                   <SelectValue />
                   <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
@@ -769,7 +769,7 @@ export default function TAHoursPage() {
               to={viewHref(page, view)}
               className={`border-b-2 px-3 py-2 text-sm font-semibold capitalize ${
                 page.view === view
-                  ? "border-red-700 text-red-800"
+                  ? "border-primary-600 text-primary-800"
                   : "border-transparent text-gray-600 hover:text-gray-950"
               }`}
             >
@@ -895,7 +895,7 @@ function Overview({ page }: { page: PageData }) {
                     setAllocatedInput("0");
                     setAllocateOpen(true);
                   }}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-red-700 px-4 text-sm font-bold text-white hover:bg-red-800"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 text-sm font-bold text-white hover:bg-primary-700"
                 >
                   <Plus className="size-4" aria-hidden="true" /> Allocate hours
                 </button>
@@ -1039,7 +1039,7 @@ function Overview({ page }: { page: PageData }) {
               >
                 Cancel
               </button>
-              <button className="h-10 rounded-lg bg-red-700 px-4 text-sm font-bold text-white hover:bg-red-800">
+              <button className="h-10 rounded-lg bg-primary-600 px-4 text-sm font-bold text-white hover:bg-primary-700">
                 Allocate
               </button>
             </div>
@@ -1137,7 +1137,7 @@ function Overview({ page }: { page: PageData }) {
                   logFetcher.state !== "idle" ||
                   page.period.academicYear !== page.activeAcademicYear
                 }
-                className="h-10 rounded-lg bg-red-700 px-4 text-sm font-bold text-white hover:bg-red-800 disabled:opacity-50"
+                className="h-10 rounded-lg bg-primary-600 px-4 text-sm font-bold text-white hover:bg-primary-700 disabled:opacity-50"
               >
                 {logFetcher.state !== "idle" ? "Logging…" : "Log hours"}
               </button>
@@ -1356,7 +1356,7 @@ function Schedule({ page }: { page: PageData }) {
                 className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
               />
             </label>
-            <button className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-700 px-4 py-2 text-sm font-bold text-white hover:bg-red-800">
+            <button className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 py-2 text-sm font-bold text-white hover:bg-primary-700">
               <Plus className="size-4" /> Add shift
             </button>
           </Form>
@@ -1513,7 +1513,7 @@ function ShiftList({
                                   />
                                 </label>
                               </div>
-                              <button className="rounded bg-red-700 px-3 py-2 text-sm font-bold text-white">
+                              <button className="rounded bg-primary-600 px-3 py-2 text-sm font-bold text-white">
                                 Save shift
                               </button>
                             </Form>
@@ -1697,7 +1697,7 @@ function TimesheetRow({
                   name="actualHours"
                   value={shift.scheduledHours}
                 />
-                <button className="rounded-lg bg-red-700 px-4 py-2 text-sm font-bold text-white hover:bg-red-800">
+                <button className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-bold text-white hover:bg-primary-700">
                   Confirm {hours(shift.scheduledHours)}
                 </button>
               </Form>
@@ -1745,7 +1745,7 @@ function TimesheetRow({
                 />
               </label>
               <div className="flex gap-2">
-                <button className="rounded-lg bg-red-700 px-4 py-2 text-sm font-bold text-white hover:bg-red-800">
+                <button className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-bold text-white hover:bg-primary-700">
                   Save hours
                 </button>
                 <button

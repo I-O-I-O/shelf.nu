@@ -1025,7 +1025,7 @@ export default function IoioRequests() {
             <button
               type="submit"
               disabled={!selectedReturnIds.length}
-              className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Checked - make available
             </button>
@@ -1054,7 +1054,7 @@ export default function IoioRequests() {
                     aria-label={`Select ${
                       returnCheck.asset?.title ?? "returned item"
                     }`}
-                    className="mt-1 size-4 shrink-0 rounded border-gray-300 text-red-700 focus:ring-red-700"
+                    className="mt-1 size-4 shrink-0 rounded border-gray-300 text-red-700 focus:ring-primary-700"
                   />
                   <div>
                     <h3 className="font-bold text-gray-950">
@@ -1093,7 +1093,7 @@ export default function IoioRequests() {
                 <input type="hidden" name="decision" value="complete-return" />
                 <button
                   type="submit"
-                  className="rounded-xl bg-red-700 px-4 py-2 text-sm font-bold text-white hover:bg-red-800"
+                  className="rounded-xl bg-primary-600 px-4 py-2 text-sm font-bold text-white hover:bg-primary-700"
                 >
                   {returnCheck.returnKind === "problem"
                     ? "Mark repaired and available"
@@ -1273,7 +1273,7 @@ export default function IoioRequests() {
                     type="submit"
                     name="decision"
                     value="approve"
-                    className="rounded-xl bg-red-700 px-4 py-2 text-sm font-bold text-white hover:bg-red-800"
+                    className="rounded-xl bg-primary-600 px-4 py-2 text-sm font-bold text-white hover:bg-primary-700"
                   >
                     {request.operationType === "IOIO_EXTENSION_REQUEST"
                       ? "Approve extension"

@@ -44,8 +44,14 @@ vi.mock("./booking-assets-sidebar", () => ({
   BookingAssetsSidebar: ({
     booking,
   }: {
-    booking: { displayQuantity?: number };
-  }) => <span>{booking.displayQuantity ?? 1} items</span>,
+    booking: { displayQuantity?: number; showEquipmentLabel?: boolean };
+  }) => (
+    <span>
+      {booking.showEquipmentLabel
+        ? "View equipment"
+        : `${booking.displayQuantity ?? 1} items`}
+    </span>
+  ),
 }));
 // why: team member display formatting depends on current organization context.
 vi.mock("../user/team-member-badge", () => ({
@@ -125,7 +131,7 @@ function buildLoan(overrides: Partial<LoanItem> = {}): LoanItem {
 }
 
 describe("IOIO staff loan row", () => {
-  it("shows a quantity-pool loan as one canonical item with the booked quantity", () => {
+  it("shows each product with its booked quantity and avoids a duplicate count subtitle", () => {
     render(
       <table>
         <tbody>
@@ -149,6 +155,21 @@ describe("IOIO staff loan row", () => {
                       assetModel: null,
                     },
                   },
+                  {
+                    id: "sensor-booking-asset",
+                    checkedOutAt: new Date("2026-10-20T09:00:00Z"),
+                    checkedInAt: null,
+                    checkedOutQuantity: 5,
+                    quantity: 5,
+                    asset: {
+                      id: "sensor-kit",
+                      title: "Sensor Kit",
+                      type: "QUANTITY_TRACKED",
+                      mainImage: null,
+                      thumbnailImage: null,
+                      assetModel: null,
+                    },
+                  },
                 ] as never,
               })}
               ioioStaff
@@ -160,9 +181,12 @@ describe("IOIO staff loan row", () => {
     );
 
     expect(
-      screen.getByRole("link", { name: "Makey Kit × 2" })
+      screen.getByRole("link", {
+        name: "2x Makey Kit · 5x Sensor Kit",
+      })
     ).toBeInTheDocument();
-    expect(screen.getByText("2 items")).toBeInTheDocument();
+    expect(screen.getByText("View equipment")).toBeInTheDocument();
+    expect(screen.queryByText("2 items")).not.toBeInTheDocument();
   });
 
   it("shows an IOIO item name, friendly overdue status, borrower, and loan workflow link", () => {
@@ -180,13 +204,15 @@ describe("IOIO staff loan row", () => {
       </table>
     );
 
-    expect(screen.getByText("Makey Kit #001")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "1x Makey Kit #001" })
+    ).toBeInTheDocument();
     expect(screen.getByText("Overdue")).toBeInTheDocument();
     expect(screen.getByText("Ari Student")).toBeInTheDocument();
     expect(screen.getByText("Borrowed")).toBeInTheDocument();
     expect(screen.getByText("Due")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Makey Kit #001" })
+      screen.getByRole("link", { name: "1x Makey Kit #001" })
     ).toHaveAttribute("href", "/bookings/ioio/loan-1");
     expect(
       screen.getByRole("button", {

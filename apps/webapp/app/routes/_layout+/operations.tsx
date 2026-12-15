@@ -315,7 +315,7 @@ function BrokenReportActions({ task }: { task: Task }) {
         <input type="hidden" name="operationId" value={task.operationId} />
         <button
           type="submit"
-          className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+          className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
         >
           Return to service
         </button>
@@ -325,7 +325,7 @@ function BrokenReportActions({ task }: { task: Task }) {
           <button
             type="button"
             aria-label={`More actions for ${task.title}`}
-            className="inline-flex size-9 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-300"
+            className="inline-flex size-9 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 focus:outline-none focus:ring-2 focus:ring-primary-300"
           >
             <MoreHorizontal className="size-4" aria-hidden="true" />
           </button>
@@ -342,7 +342,7 @@ function BrokenReportActions({ task }: { task: Task }) {
               )
             }
           >
-            Keep out of service
+            Confirm broken
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -2477,7 +2477,7 @@ function PreparationItemIdentity({
     <Link
       to={`/assets/${task.assetId}`}
       aria-label={`Open asset: ${task.title}`}
-      className={`flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 ${className}`}
+      className={`flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700 ${className}`}
     >
       {content}
     </Link>
@@ -2562,7 +2562,7 @@ function PreparationTaskActions({
         <button
           type="button"
           onClick={() => setReadyOpen(true)}
-          className="rounded-xl bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+          className="rounded-xl bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
         >
           Mark prepared
         </button>
@@ -2584,7 +2584,7 @@ function PreparationTaskActions({
           <button
             type="button"
             aria-label={`Actions for ${itemName}`}
-            className="inline-flex size-9 items-center justify-center rounded-lg border border-gray-200 text-gray-600 hover:border-red-200 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-red-300"
+            className="inline-flex size-9 items-center justify-center rounded-lg border border-gray-200 text-gray-600 hover:border-red-200 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-primary-300"
           >
             <MoreHorizontal className="size-4" aria-hidden="true" />
           </button>
@@ -2639,7 +2639,7 @@ function PreparationTaskActions({
               <button
                 type="submit"
                 disabled={readyFetcher.state !== "idle"}
-                className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {readyFetcher.state === "submitting"
                   ? "Saving..."
@@ -2681,7 +2681,7 @@ function PreparationTaskActions({
               <textarea
                 name="staffComment"
                 rows={3}
-                className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal outline-none focus:border-red-600 focus:ring-2 focus:ring-red-100"
+                className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-100"
               />
             </label>
             {declineError ? (
@@ -2740,7 +2740,7 @@ function ReturnedIssueActions({ task }: { task: Task }) {
         <button
           type="submit"
           disabled={fetcher.state !== "idle"}
-          className="inline-flex h-10 w-full items-center justify-center whitespace-nowrap rounded-lg bg-red-700 px-4 text-sm font-bold text-white hover:bg-red-800 disabled:opacity-50 md:w-auto"
+          className="inline-flex h-10 w-full items-center justify-center whitespace-nowrap rounded-lg bg-primary-600 px-4 text-sm font-bold text-white hover:bg-primary-700 disabled:opacity-50 md:w-auto"
         >
           Return to service
         </button>
@@ -2805,7 +2805,7 @@ function ReturnedIssueActions({ task }: { task: Task }) {
               <button
                 type="submit"
                 disabled={fetcher.state !== "idle"}
-                className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50"
               >
                 Remove from service
               </button>
@@ -2852,7 +2852,7 @@ function ReadyPickupActions({ task }: { task: Task }) {
           <button
             type="submit"
             disabled={fetcher.state !== "idle"}
-            className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800 disabled:opacity-50"
+            className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700 disabled:opacity-50"
           >
             {fetcher.state === "submitting" ? "Confirming…" : "Confirm pickup"}
           </button>
@@ -2921,7 +2921,7 @@ function ReadyPickupActions({ task }: { task: Task }) {
               <button
                 type="submit"
                 disabled={cancelFetcher.state !== "idle"}
-                className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50"
               >
                 {cancelFetcher.state === "submitting"
                   ? "Cancelling…"
@@ -2951,7 +2951,7 @@ function CancelledPickupActions({ task }: { task: Task }) {
       <button
         type="button"
         onClick={() => setConfirmOpen(true)}
-        className="shrink-0 rounded-xl bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+        className="shrink-0 rounded-xl bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
       >
         Put back
       </button>
@@ -2999,7 +2999,7 @@ function CancelledPickupActions({ task }: { task: Task }) {
               <button
                 type="submit"
                 disabled={fetcher.state !== "idle"}
-                className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {fetcher.state === "submitting" ? "Putting back…" : "Put back"}
               </button>
@@ -3026,7 +3026,7 @@ function ReturnTaskActions({ task }: { task: Task }) {
           />
           <button
             type="submit"
-            className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+            className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
           >
             Mark checked
           </button>
@@ -3072,7 +3072,7 @@ function ReturnTaskActions({ task }: { task: Task }) {
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800"
+                className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700"
               >
                 Remove from service
               </button>
@@ -3577,7 +3577,7 @@ function OperationsPageContent() {
         aria-label={`Select ${task.title} ${entry.family}`}
         checked={selectedAllRowKeys.includes(entry.key)}
         onChange={() => toggleAllSelection(entry)}
-        className="size-4 shrink-0 rounded border-gray-300 text-red-700 focus:ring-red-700"
+        className="size-4 shrink-0 rounded border-gray-300 text-red-700 focus:ring-primary-700"
       />
     );
   }
@@ -3632,7 +3632,7 @@ function OperationsPageContent() {
                 aria-current={view === item ? "page" : undefined}
                 className={`inline-flex min-h-10 items-center whitespace-nowrap rounded-full border px-4 py-2 text-sm font-semibold transition ${
                   view === item
-                    ? "border-red-700 bg-red-700 text-white"
+                    ? "border-primary-600 bg-primary-600 text-white"
                     : "border-gray-300 bg-white text-gray-700 hover:border-red-300 hover:text-red-800"
                 }`}
               >
@@ -3854,7 +3854,7 @@ function OperationsPageContent() {
                               : []
                           )
                         }
-                        className="size-4 rounded border-gray-300 text-red-700 focus:ring-red-700"
+                        className="size-4 rounded border-gray-300 text-red-700 focus:ring-primary-700"
                       />
                       Select all
                     </label>
@@ -3872,7 +3872,7 @@ function OperationsPageContent() {
                     <button
                       type="submit"
                       disabled={!selectedVisibleApprovalIds.length}
-                      className="rounded-xl bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="rounded-xl bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       Approve selected
                     </button>
@@ -4016,7 +4016,7 @@ function OperationsPageContent() {
                               />
                               <button
                                 type="submit"
-                                className="rounded-xl bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                                className="rounded-xl bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                               >
                                 Approve
                               </button>
@@ -4101,7 +4101,7 @@ function OperationsPageContent() {
                             />
                             <button
                               type="submit"
-                              className="rounded-xl bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                              className="rounded-xl bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                             >
                               Restore laboratory approval
                             </button>
@@ -4137,7 +4137,7 @@ function OperationsPageContent() {
                               : []
                           )
                         }
-                        className="size-4 rounded border-gray-300 text-red-700 focus:ring-red-700"
+                        className="size-4 rounded border-gray-300 text-red-700 focus:ring-primary-700"
                       />
                       Select all visible
                     </label>
@@ -4166,7 +4166,7 @@ function OperationsPageContent() {
                           ))}
                           <button
                             type="submit"
-                            className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                            className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                           >
                             Resolve selected
                           </button>
@@ -4219,7 +4219,7 @@ function OperationsPageContent() {
                             ))}
                             <button
                               type="submit"
-                              className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                              className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                             >
                               Mark checked
                             </button>
@@ -4259,7 +4259,7 @@ function OperationsPageContent() {
                             ))}
                             <button
                               type="submit"
-                              className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                              className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                             >
                               Return to service
                             </button>
@@ -4293,7 +4293,7 @@ function OperationsPageContent() {
                             ))}
                             <button
                               type="submit"
-                              className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                              className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                             >
                               Mark prepared
                             </button>
@@ -4327,7 +4327,7 @@ function OperationsPageContent() {
                           onClick={() =>
                             setAllConfirmAction("release-cancelled-pickups")
                           }
-                          className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                          className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                         >
                           Release selected units
                         </button>
@@ -4350,7 +4350,7 @@ function OperationsPageContent() {
                             ))}
                             <button
                               type="submit"
-                              className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                              className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                             >
                               Approve selected
                             </button>
@@ -4473,7 +4473,7 @@ function OperationsPageContent() {
                         </button>
                         <button
                           type="submit"
-                          className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800"
+                          className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700"
                         >
                           {allConfirmAction === "release-cancelled-pickups"
                             ? "Release selected units"
@@ -4520,7 +4520,7 @@ function OperationsPageContent() {
                       </span>
                       <button
                         type="submit"
-                        className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         Mark checked
                       </button>
@@ -4623,7 +4623,7 @@ function OperationsPageContent() {
                       </span>
                       <button
                         type="submit"
-                        className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                        className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                       >
                         Resolve selected
                       </button>
@@ -4693,7 +4693,7 @@ function OperationsPageContent() {
                       </span>
                       <button
                         type="submit"
-                        className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                        className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                       >
                         Return to service
                       </button>
@@ -4771,7 +4771,7 @@ function OperationsPageContent() {
                         </button>
                         <button
                           type="submit"
-                          className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800"
+                          className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700"
                         >
                           Remove from service
                         </button>
@@ -4931,7 +4931,7 @@ function OperationsPageContent() {
                         </button>
                         <button
                           type="submit"
-                          className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800"
+                          className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700"
                         >
                           Remove from service
                         </button>
@@ -4987,7 +4987,7 @@ function OperationsPageContent() {
                             ) : null}
                             <button
                               type="submit"
-                              className="rounded-xl bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                              className="rounded-xl bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               Mark prepared
                             </button>
@@ -5063,7 +5063,7 @@ function OperationsPageContent() {
                         <button
                           type="button"
                           onClick={() => setBulkPutBackOpen(true)}
-                          className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                          className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                         >
                           Put back selected
                         </button>
@@ -5133,7 +5133,7 @@ function OperationsPageContent() {
                           </button>
                           <button
                             type="submit"
-                            className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800"
+                            className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700"
                           >
                             Put back selected
                           </button>
@@ -5260,7 +5260,7 @@ function OperationsPageContent() {
                           <Link
                             to={`/assets/${task.assetId}`}
                             aria-label={`Open asset: ${task.title}`}
-                            className="size-16 shrink-0 overflow-hidden rounded-lg bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                            className="size-16 shrink-0 overflow-hidden rounded-lg bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700"
                           >
                             <AssetImage
                               asset={task.assetImage}
@@ -5517,7 +5517,7 @@ function OperationsPageContent() {
                               <Link
                                 to={`/assets/${task.assetId}`}
                                 aria-label={`Open unit image: ${task.title}`}
-                                className="size-12 shrink-0 overflow-hidden rounded-lg bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 md:size-14"
+                                className="size-12 shrink-0 overflow-hidden rounded-lg bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700 md:size-14"
                               >
                                 <AssetImage
                                   asset={task.assetImage}
@@ -5696,7 +5696,7 @@ function OperationsPageContent() {
                               <Link
                                 to={`/assets/${task.assetId}`}
                                 aria-label={`Open asset: ${task.title}`}
-                                className="size-12 shrink-0 overflow-hidden rounded-lg bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                                className="size-12 shrink-0 overflow-hidden rounded-lg bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700"
                               >
                                 <AssetImage
                                   asset={task.assetImage}
@@ -5800,7 +5800,7 @@ function OperationsPageContent() {
                               <Link
                                 to={`/assets/${task.assetId}`}
                                 aria-label={`Open asset: ${task.title}`}
-                                className="size-12 shrink-0 overflow-hidden rounded-lg bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                                className="size-12 shrink-0 overflow-hidden rounded-lg bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700"
                               >
                                 <AssetImage
                                   asset={task.assetImage}
@@ -5868,7 +5868,7 @@ function OperationsPageContent() {
                             />
                             <button
                               type="submit"
-                              className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800"
+                              className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700"
                             >
                               Resolve report
                             </button>

@@ -74,16 +74,18 @@ export function AssetAdvancedFields({
   fieldPrefix = "",
   showUnitOfMeasure = true,
   borrowingDisabled = false,
+  onRequiresBorrowApprovalChange,
   onRequiresStaffPreparationChange,
-  onReturnHandlingChange,
+  onRequiresReturnInspectionChange,
 }: {
   values: AssetAdvancedSettings;
   disabled: boolean;
   fieldPrefix?: string;
   showUnitOfMeasure?: boolean;
   borrowingDisabled?: boolean;
+  onRequiresBorrowApprovalChange: (checked: boolean) => void;
   onRequiresStaffPreparationChange: (checked: boolean) => void;
-  onReturnHandlingChange: (returnHandling: Asset["returnHandling"]) => void;
+  onRequiresReturnInspectionChange: (checked: boolean) => void;
 }) {
   return (
     <>
@@ -113,6 +115,28 @@ export function AssetAdvancedFields({
         <FormRow
           rowLabel={
             <SettingHelpLabel
+              label="Borrowing approval"
+              help="When enabled, Staff must approve this item before a student can borrow it."
+            />
+          }
+          className="border-b-0 py-4"
+        >
+          <label className="flex items-start gap-2 text-sm text-gray-700">
+            <input
+              type="checkbox"
+              checked={values.requiresBorrowApproval}
+              onChange={(event) =>
+                onRequiresBorrowApprovalChange(event.currentTarget.checked)
+              }
+              disabled={disabled}
+              className="mt-0.5 size-4 rounded border-gray-300 text-primary-500 focus:ring-primary-500"
+            />
+            <span>Requires staff approval</span>
+          </label>
+        </FormRow>
+        <FormRow
+          rowLabel={
+            <SettingHelpLabel
               label="Staff preparation"
               help="When enabled, Staff must prepare or check the item before the borrower can pick it up."
             />
@@ -122,7 +146,6 @@ export function AssetAdvancedFields({
           <label className="flex items-start gap-2 text-sm text-gray-700">
             <input
               type="checkbox"
-              name={`${fieldPrefix}requiresStaffPreparation`}
               value="true"
               checked={values.requiresStaffPreparation}
               onChange={(event) =>
@@ -137,52 +160,27 @@ export function AssetAdvancedFields({
         <FormRow
           rowLabel={
             <SettingHelpLabel
-              label="Return section"
-              help="Students return this equipment here for staff checking. Items with a reported problem follow the configured problem-return workflow."
+              label="Return inspection"
+              help="When enabled, students return this equipment to the Staff return section for inspection. Reported problems always follow the problem-return workflow."
             />
           }
           className="border-b-0 py-4"
         >
-          <div className="space-y-2 text-sm text-gray-700">
-            <label className="flex items-start gap-2">
-              <input
-                type="radio"
-                name={`${fieldPrefix}returnHandling`}
-                value={ASSET_RETURN_HANDLING.RETURN_TO_STORAGE}
-                checked={
-                  values.returnHandling ===
-                  ASSET_RETURN_HANDLING.RETURN_TO_STORAGE
-                }
-                onChange={() =>
-                  onReturnHandlingChange(
-                    ASSET_RETURN_HANDLING.RETURN_TO_STORAGE
-                  )
-                }
-                disabled={disabled}
-                className="mt-0.5 size-4 border-gray-300 text-primary-500 focus:ring-primary-500"
-              />
-              <span>Assigned storage location</span>
-            </label>
-            <label className="flex items-start gap-2">
-              <input
-                type="radio"
-                name={`${fieldPrefix}returnHandling`}
-                value={ASSET_RETURN_HANDLING.RETURN_TO_RETURN_ZONE}
-                checked={
-                  values.returnHandling ===
-                  ASSET_RETURN_HANDLING.RETURN_TO_RETURN_ZONE
-                }
-                onChange={() =>
-                  onReturnHandlingChange(
-                    ASSET_RETURN_HANDLING.RETURN_TO_RETURN_ZONE
-                  )
-                }
-                disabled={disabled}
-                className="mt-0.5 size-4 border-gray-300 text-primary-500 focus:ring-primary-500"
-              />
-              <span>Return section for staff check</span>
-            </label>
-          </div>
+          <label className="flex items-start gap-2 text-sm text-gray-700">
+            <input
+              type="checkbox"
+              checked={
+                values.returnHandling ===
+                ASSET_RETURN_HANDLING.RETURN_TO_RETURN_ZONE
+              }
+              onChange={(event) =>
+                onRequiresReturnInspectionChange(event.currentTarget.checked)
+              }
+              disabled={disabled}
+              className="mt-0.5 size-4 rounded border-gray-300 text-primary-500 focus:ring-primary-500"
+            />
+            <span>Requires staff return inspection</span>
+          </label>
         </FormRow>
       </div>
     </>

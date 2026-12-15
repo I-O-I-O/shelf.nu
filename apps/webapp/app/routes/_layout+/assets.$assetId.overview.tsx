@@ -105,6 +105,8 @@ import {
 import { getIoioPhysicalUnitState } from "~/modules/ioio-staff/inventory-unit-state";
 import { IOIO_STAFF_RESERVATION_DESCRIPTION } from "~/modules/ioio-student/availability.server";
 import { getImmediateBorrowingWindow } from "~/modules/ioio-student/date-range";
+import { getIoioLocationBorrowApprovalPolicies } from "~/modules/ioio-student/location-approval.server";
+import { getEffectiveIoioAssetPolicy } from "~/modules/ioio-student/location-approval.server";
 import { isIoioPhysicalUnitBlockingReport } from "~/modules/ioio-student/report-problem.shared";
 import { getIoioPhysicalUnitDisplayName } from "~/modules/kit/ioio-kit-presentation";
 import { moveAssetKitUnits } from "~/modules/kit/service.server";
@@ -210,6 +212,22 @@ export async function loader({ context, request, params }: LoaderFunctionArgs) {
       userOrganizations,
       request,
       include: getAssetOverviewFields(canUseBarcodes),
+    });
+    const locationBorrowApprovalPolicies =
+      await getIoioLocationBorrowApprovalPolicies({
+        organizationId,
+        locationIds: asset.assetLocations.map(({ location }) => location.id),
+      });
+    const locationBorrowApprovalReason =
+      asset.assetLocations
+        .map(
+          ({ location }) =>
+            locationBorrowApprovalPolicies.get(location.id)?.reason
+        )
+        .find((reason) => reason !== undefined) ?? null;
+    const effectiveIoioPolicy = getEffectiveIoioAssetPolicy({
+      asset,
+      hasRestrictedLocationPolicy: Boolean(locationBorrowApprovalReason),
     });
     const immediateBorrowingWindow = getImmediateBorrowingWindow(
       asset.assetKits[0]?.kit.maxBorrowDays ?? asset.maxBorrowDays ?? 45
@@ -623,6 +641,8 @@ export async function loader({ context, request, params }: LoaderFunctionArgs) {
         userId,
       })[0],
       assetLocationPath,
+      locationBorrowApprovalReason,
+      effectiveIoioPolicy,
       currentOrganization,
       userId,
       lastScan,
@@ -1031,6 +1051,8 @@ export default function AssetOverview() {
   const {
     asset,
     assetLocationPath,
+    locationBorrowApprovalReason,
+    effectiveIoioPolicy,
     locale,
     qrObj,
     lastScan,
@@ -1213,18 +1235,24 @@ export default function AssetOverview() {
           },
           {
             label: "Borrowing approval",
-            value: asset.requiresBorrowApproval ? "Required" : "Not required",
+            value: effectiveIoioPolicy.requiresBorrowApproval
+              ? "Required"
+              : "Not required",
+            help: effectiveIoioPolicy.requiresBorrowApproval
+              ? locationBorrowApprovalReason ??
+                "A Student request must be approved by Staff before borrowing."
+              : undefined,
           },
           {
             label: "Preparation",
-            value: asset.requiresStaffPreparation
+            value: effectiveIoioPolicy.requiresStaffPreparation
               ? "A TA prepares this item before pickup."
               : "No preparation required.",
           },
           {
             label: "Returns",
             value: `${
-              asset.returnHandling === "RETURN_TO_RETURN_ZONE"
+              effectiveIoioPolicy.requiresReturnInspection
                 ? "Return section for TA check"
                 : "Assigned storage location"
             }${asset.requiresReturnPhoto ? "; photo required" : ""}`,
@@ -1247,8 +1275,13 @@ export default function AssetOverview() {
                 assetModel: asset.assetModel ?? null,
                 availableQuantity: inventoryAvailableQuantity,
                 maxBorrowDays: asset.maxBorrowDays ?? 45,
-                requiresBorrowApproval: asset.requiresBorrowApproval,
-                requiresStaffPreparation: asset.requiresStaffPreparation,
+                requiresBorrowApproval:
+                  effectiveIoioPolicy.requiresBorrowApproval,
+                borrowApprovalReason: effectiveIoioPolicy.requiresBorrowApproval
+                  ? locationBorrowApprovalReason
+                  : null,
+                requiresStaffPreparation:
+                  effectiveIoioPolicy.requiresStaffPreparation,
                 location: location?.name ?? null,
                 candidateAssetIds: inventoryLabelAssetIds,
                 availableToBook: inventoryCanBorrow,

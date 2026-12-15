@@ -1,4 +1,4 @@
-import { ioioBrand } from "../config/ioio-brand";
+import { IOIO_LOGO_WHITE_PATH, ioioBrand } from "../config/ioio-brand";
 
 export type EmailCommunication =
   | { kind: "automatic" }
@@ -91,7 +91,7 @@ export function renderEmailMessage({
   details?: readonly string[];
 }) {
   const cleanSubject = cleanEmailSubject(subject);
-  const logo = httpUrl(`${origin}/static/images/ioio-logo-white.png`);
+  const logo = httpUrl(`${origin}${IOIO_LOGO_WHITE_PATH}`);
   const actionUrl = action && httpUrl(action.url);
   const message = body.trim();
   const context = details?.filter(Boolean).join("\n") ?? "";

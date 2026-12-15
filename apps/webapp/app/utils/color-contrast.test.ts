@@ -1,5 +1,6 @@
 /* eslint-disable no-console */
 import { describe, it, expect } from "vitest";
+import { ioioBrand } from "~/config/ioio-brand";
 import { BADGE_COLORS } from "./badge-colors";
 import {
   getContrastRatio,
@@ -13,11 +14,16 @@ import {
 } from "./color-contrast";
 
 describe("Color Contrast Utilities", () => {
+  it("keeps IOIO primary text accessible on white", () => {
+    expect(meetsWCAG_AA(ioioBrand.DEFAULT, "#ffffff")).toBe(true);
+    expect(meetsWCAG_AA(ioioBrand[700], "#ffffff")).toBe(true);
+  });
+
   describe("hexToRgb", () => {
     it("should convert hex to RGB", () => {
       expect(hexToRgb("#ffffff")).toEqual({ r: 255, g: 255, b: 255 });
       expect(hexToRgb("#000000")).toEqual({ r: 0, g: 0, b: 0 });
-      expect(hexToRgb("#EF6820")).toEqual({ r: 239, g: 104, b: 32 });
+      expect(hexToRgb("#E4032E")).toEqual({ r: 228, g: 3, b: 46 });
     });
 
     it("should handle hex colors without # prefix", () => {
@@ -268,8 +274,8 @@ describe("Color Contrast Utilities", () => {
       // The color-50 and color-100 backgrounds should pair with color-700 or color-800 text
 
       it("should document primary color combinations", () => {
-        const primaryColor = "#EF6820";
-        const primaryBg50 = "#FEF6EE";
+        const primaryColor = ioioBrand.DEFAULT;
+        const primaryBg50 = ioioBrand[50];
         const ratio = getContrastRatio(primaryColor, primaryBg50);
 
         console.log(
@@ -281,6 +287,12 @@ describe("Color Contrast Utilities", () => {
         // This is informational - not all color-500 on color-50 combinations meet WCAG AA
         // Use darker shades for text in production code
         expect(ratio).toBeDefined();
+      });
+
+      it("keeps IOIO primary text accessible on white", () => {
+        expect(
+          getContrastRatio(ioioBrand.DEFAULT, "#FFFFFF")
+        ).toBeGreaterThanOrEqual(4.5);
       });
 
       it("should document success color combinations", () => {

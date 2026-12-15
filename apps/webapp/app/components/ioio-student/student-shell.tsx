@@ -122,7 +122,7 @@ function NavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
             `flex items-center rounded-xl px-3 py-2.5 text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2 ${
               isActive
                 ? "bg-primary-600 text-white shadow-sm"
-                : "text-gray-700 hover:bg-red-50 hover:text-red-800"
+                : "text-gray-700 hover:bg-primary-50 hover:text-primary-800"
             }`
           }
         >
@@ -160,11 +160,11 @@ export function StudentBorrowListIndicator({
             ? `Borrow list (${items.length})`
             : "Open borrowing list"
         }
-        className={`relative inline-flex h-11 items-center justify-center gap-2 rounded-xl border bg-white text-sm font-bold text-gray-700 transition-[transform,background-color,border-color,box-shadow,color] duration-300 hover:border-red-200 hover:bg-red-50 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2 md:h-10 ${
+        className={`relative inline-flex h-11 items-center justify-center gap-2 rounded-xl border bg-white text-sm font-bold text-gray-700 transition-[transform,background-color,border-color,box-shadow,color] duration-300 hover:border-primary-200 hover:bg-primary-50 hover:text-primary-800 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2 md:h-10 ${
           showLabel ? "px-3" : "w-11 md:w-10"
         } ${
           justAdded
-            ? "ioio-borrow-list-pop border-red-300 bg-red-50 text-red-800 shadow-sm"
+            ? "ioio-borrow-list-pop border-primary-300 bg-primary-50 text-primary-800 shadow-sm"
             : "border-gray-200"
         }`}
       >
@@ -191,10 +191,10 @@ export function StudentBorrowListIndicator({
           key={`${recentlyAdded.id}-${recentlyAdded.addedAt}`}
           role="status"
           aria-live="polite"
-          className="absolute right-0 top-12 z-40 w-max max-w-[min(18rem,calc(100vw-2rem))] rounded-xl border border-red-100 bg-white px-3 py-2 text-xs font-semibold text-gray-800 shadow-lg"
+          className="absolute right-0 top-12 z-40 w-max max-w-[min(18rem,calc(100vw-2rem))] rounded-xl border border-primary-100 bg-white px-3 py-2 text-xs font-semibold text-gray-800 shadow-lg"
         >
-          <span className="text-red-800">{recentlyAdded.title}</span> added to
-          borrow list
+          <span className="text-primary-800">{recentlyAdded.title}</span> added
+          to borrow list
         </div>
       ) : null}
     </div>
@@ -259,9 +259,9 @@ export function StudentNotificationBell({
       label="Open notifications"
       title="Notifications"
       description={description}
-      triggerClassName="relative flex size-11 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-700 transition hover:border-red-200 hover:bg-red-50 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2 md:size-10"
+      triggerClassName="relative flex size-11 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-700 transition hover:border-primary-200 hover:bg-primary-50 hover:text-primary-800 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2 md:size-10"
       headerIcon={
-        <Bell aria-hidden="true" className="size-4 shrink-0 text-red-700" />
+        <Bell aria-hidden="true" className="size-4 shrink-0 text-primary-700" />
       }
       trigger={
         <>
@@ -311,11 +311,11 @@ export function StudentNotificationBell({
                   }
                   setIsOpen(false);
                 }}
-                className={`block rounded-xl border px-3 py-2 transition hover:border-red-200 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-1 ${
+                className={`block rounded-xl border px-3 py-2 transition hover:border-primary-200 hover:bg-primary-50 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-1 ${
                   unreadNotifications.some(
                     (item) => item.id === notification.id
                   )
-                    ? "border-red-100 bg-red-50/50"
+                    ? "border-primary-100 bg-primary-50/50"
                     : "border-gray-100"
                 }`}
               >
@@ -365,7 +365,7 @@ function StudentAccountControls({
       >
         <button
           type="submit"
-          className={`w-full rounded-xl border border-gray-200 px-3 py-2 text-left text-sm font-semibold text-gray-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2 ${
+          className={`w-full rounded-xl border border-gray-200 px-3 py-2 text-left text-sm font-semibold text-gray-600 transition hover:border-primary-200 hover:bg-primary-50 hover:text-primary-800 focus:outline-none focus:ring-2 focus:ring-primary-700 focus:ring-offset-2 ${
             compact ? "min-h-11" : ""
           }`}
           aria-label="Log out of IOIO Lab Shelf"
@@ -399,10 +399,13 @@ function AnnualAccessBanner() {
   return (
     <section
       aria-labelledby="annual-access-title"
-      className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-100 bg-red-50 px-4 py-3"
+      className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-error-200 bg-error-50 px-4 py-3"
     >
       <div>
-        <h2 id="annual-access-title" className="text-sm font-bold text-red-950">
+        <h2
+          id="annual-access-title"
+          className="text-sm font-bold text-error-900"
+        >
           {pending
             ? "Approval request pending"
             : expired
@@ -411,7 +414,7 @@ function AnnualAccessBanner() {
             ? "Borrowing approval required"
             : "IOIO borrowing approval required"}
         </h2>
-        <p className="mt-1 text-xs text-red-900">
+        <p className="mt-1 text-xs text-error-900">
           {pending
             ? approval.pendingMessage
             : expired
@@ -597,10 +600,10 @@ function StudentShellContent() {
   const isCatalog = pathname.replace(/\/+$/u, "") === "/ioio";
   return (
     <div className="min-h-screen w-full min-w-0 max-w-full overflow-x-clip bg-white text-gray-950">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-56 flex-col border-r border-red-100 bg-white p-4 md:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-56 flex-col border-r border-primary-100 bg-white p-4 md:flex">
         <Link
           to="/ioio"
-          className="flex justify-center rounded-2xl bg-primary-700 px-3 py-4 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2"
+          className="flex justify-center rounded-2xl bg-primary-600 px-3 py-4 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-2"
           aria-label="IOIO Lab home"
         >
           <Ioiologo />

@@ -355,7 +355,7 @@ export function EditorToolbar({
                 }`}
                 value={renameValue}
                 onChange={(event) => setRenameValue(event.currentTarget.value)}
-                className="h-8 w-40 rounded border border-gray-300 px-2 text-sm focus:border-red-700 focus:outline-none focus:ring-2 focus:ring-red-100"
+                className="h-8 w-40 rounded border border-gray-300 px-2 text-sm focus:border-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-100"
               />
               <button
                 type="button"

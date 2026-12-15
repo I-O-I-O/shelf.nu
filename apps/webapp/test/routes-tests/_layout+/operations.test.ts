@@ -1,4 +1,5 @@
 import { createElement, type ComponentProps, type ReactNode } from "react";
+import type { Prisma } from "@prisma/client";
 import {
   cleanup,
   fireEvent,
@@ -7,10 +8,9 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Prisma } from "@prisma/client";
-import { createActionArgs, createLoaderArgs } from "@mocks/remix";
-import { assertIsDataWithResponseInit } from "@helpers/assertions";
 import { createLabStatus } from "@factories";
+import { assertIsDataWithResponseInit } from "@helpers/assertions";
+import { createActionArgs, createLoaderArgs } from "@mocks/remix";
 import { LabStatusCard } from "~/components/ioio-staff/lab-status";
 import OperationsPage, {
   action,
@@ -585,7 +585,7 @@ describe("Operations loader", () => {
       filters.getByRole("link", { name: "All" }).getAttribute("aria-current")
     ).toBe("page");
     expect(filters.getByRole("link", { name: "All" }).className).toContain(
-      "bg-red-700"
+      "bg-primary-600"
     );
     expect(filters.queryByRole("link", { name: "Requests" })).toBeNull();
     expect(screen.getByText("No items need attention.")).toBeTruthy();
@@ -646,7 +646,7 @@ describe("Operations loader", () => {
       name: "All",
     });
     expect(selectedFilter.getAttribute("aria-current")).toBe("page");
-    expect(selectedFilter.className).toContain("bg-red-700");
+    expect(selectedFilter.className).toContain("bg-primary-600");
 
     expect(
       screen
@@ -1034,9 +1034,7 @@ describe("Operations loader", () => {
     expect(
       screen.getByRole("button", { name: "More actions for Makey Kit #002" })
     ).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Keep out of service" })
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Confirm broken" }));
     expect(mocks.submit).toHaveBeenCalledWith(
       {
         intent: "resolve-broken-report-out-of-service",
@@ -1192,7 +1190,7 @@ describe("Operations loader", () => {
       name: "Remove from service",
     });
     expect(returnToService.className).toContain("h-10");
-    expect(returnToService.className).toContain("bg-red-700");
+    expect(returnToService.className).toContain("bg-primary-600");
     expect(removeFromService.className).toContain("h-10");
     expect(removeFromService.className).toContain("border-red-300");
     const actionGroup = returnToService.parentElement?.parentElement;

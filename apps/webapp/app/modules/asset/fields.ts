@@ -275,6 +275,8 @@ export const assetIndexFields = ({
       select: {
         id: true,
         ioioHidden: true,
+        ioioFeaturedOrder: true,
+        importIdentityKey: true,
         ...ASSET_MODEL_IMAGE_SELECT.assetModel.select,
       },
     },

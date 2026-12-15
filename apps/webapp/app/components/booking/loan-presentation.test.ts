@@ -1,12 +1,22 @@
 import { BookingStatus } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 import {
+  formatBookedQuantityTitle,
   getLoanAssetDisplayName,
   getLoanLifecycle,
   getLoanListDateValue,
   getLoanPhysicalUnitNumber,
   getLoanStatusLabel,
 } from "./loan-presentation";
+
+describe("formatBookedQuantityTitle", () => {
+  it("prefixes single and multiple line quantities", () => {
+    expect(formatBookedQuantityTitle(1, "Makey Kit")).toBe("1x Makey Kit");
+    expect(formatBookedQuantityTitle(5, "Arduino Nano 33 BLE Sense")).toBe(
+      "5x Arduino Nano 33 BLE Sense"
+    );
+  });
+});
 
 describe("staff loan asset display names", () => {
   it.each([

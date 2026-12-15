@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
       findUnique: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      deleteMany: vi.fn(),
     },
     handbookArticle: {
       findFirst: vi.fn(),
@@ -22,6 +23,7 @@ const mocks = vi.hoisted(() => ({
     handbookVersionSource: { createMany: vi.fn() },
     handbookObservation: {
       create: vi.fn(),
+      findMany: vi.fn(),
       findFirst: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(),
@@ -34,6 +36,7 @@ const mocks = vi.hoisted(() => ({
     findMany: vi.fn(),
     findUnique: vi.fn(),
     update: vi.fn(),
+    deleteMany: vi.fn(),
   },
   handbookArticle: {
     findMany: vi.fn(),
@@ -73,6 +76,7 @@ import {
   approveHandbookNewArticleSubmission,
   approveHandbookArticleRevision,
   archiveHandbookArticle,
+  deleteHandbookCategory,
   deleteHandbookArticlePermanently,
   withdrawHandbookSubmission,
   createHandbookCategory,
@@ -630,9 +634,166 @@ describe("Handbook categories", () => {
       select: {
         id: true,
         name: true,
-        _count: { select: { articles: true } },
+        _count: { select: { articles: true, observations: true } },
       },
     });
+  });
+
+  it("deletes an empty Handbook category in its organization", async () => {
+    mocks.tx.handbookCategory.findFirst.mockResolvedValue({
+      id: "category-empty",
+      name: "Unused",
+    });
+    mocks.tx.handbookArticle.findMany.mockResolvedValue([]);
+    mocks.tx.handbookObservation.findMany.mockResolvedValue([]);
+    mocks.tx.handbookCategory.deleteMany.mockResolvedValue({ count: 1 });
+
+    await expect(
+      deleteHandbookCategory({
+        organizationId: "org-1",
+        categoryId: "category-empty",
+      })
+    ).resolves.toMatchObject({ name: "Unused", movedArticles: 0 });
+
+    expect(mocks.tx.handbookCategory.findFirst).toHaveBeenCalledWith({
+      where: {
+        id: "category-empty",
+        organizationId: "org-1",
+        archivedAt: null,
+      },
+      select: { id: true, name: true },
+    });
+    expect(mocks.tx.handbookCategory.deleteMany).toHaveBeenCalledWith({
+      where: {
+        id: "category-empty",
+        organizationId: "org-1",
+        archivedAt: null,
+        articles: { none: {} },
+        observations: { none: {} },
+      },
+    });
+  });
+
+  it("allows a category name to be created again after deletion", async () => {
+    mocks.tx.handbookCategory.findFirst.mockResolvedValue({
+      id: "category-old",
+      name: "Electronics",
+    });
+    mocks.tx.handbookArticle.findMany.mockResolvedValue([]);
+    mocks.tx.handbookObservation.findMany.mockResolvedValue([]);
+    mocks.tx.handbookCategory.deleteMany.mockResolvedValue({ count: 1 });
+    mocks.tx.handbookCategory.findUnique.mockResolvedValue(null);
+    mocks.tx.handbookCategory.create.mockResolvedValue({
+      id: "category-new",
+      name: "Electronics",
+    });
+
+    await deleteHandbookCategory({
+      organizationId: "org-1",
+      categoryId: "category-old",
+    });
+    const recreated = await createHandbookCategory({
+      organizationId: "org-1",
+      name: "Electronics",
+    });
+
+    expect(recreated).toMatchObject({
+      id: "category-new",
+      name: "Electronics",
+      alreadyExists: false,
+    });
+  });
+
+  it("refuses to delete populated categories without a destination", async () => {
+    mocks.tx.handbookCategory.findFirst.mockResolvedValue({
+      id: "category-full",
+      name: "Workshop Safety",
+    });
+    mocks.tx.handbookArticle.findMany.mockResolvedValue([
+      { id: "article-1", organizationId: "org-1", position: 0 },
+    ]);
+    mocks.tx.handbookObservation.findMany.mockResolvedValue([]);
+
+    await expect(
+      deleteHandbookCategory({
+        organizationId: "org-1",
+        categoryId: "category-full",
+      })
+    ).rejects.toThrow("Choose another category to move this content");
+    expect(mocks.tx.handbookArticle.updateMany).not.toHaveBeenCalled();
+    expect(mocks.tx.handbookCategory.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("moves articles in source order and review notes before deleting a populated category", async () => {
+    mocks.tx.handbookCategory.findFirst
+      .mockResolvedValueOnce({ id: "category-source", name: "Old Safety" })
+      .mockResolvedValueOnce({ id: "category-target", name: "Safety" });
+    mocks.tx.handbookArticle.findMany
+      .mockResolvedValueOnce([
+        { id: "article-first", organizationId: "org-1", position: 2 },
+        { id: "article-second", organizationId: "org-1", position: 9 },
+      ])
+      .mockResolvedValueOnce([{ position: 5 }]);
+    mocks.tx.handbookObservation.findMany.mockResolvedValue([
+      { id: "note-1", organizationId: "org-1" },
+    ]);
+    mocks.tx.handbookArticle.updateMany.mockResolvedValue({ count: 1 });
+    mocks.tx.handbookObservation.updateMany.mockResolvedValue({ count: 1 });
+    mocks.tx.handbookCategory.deleteMany.mockResolvedValue({ count: 1 });
+
+    await expect(
+      deleteHandbookCategory({
+        organizationId: "org-1",
+        categoryId: "category-source",
+        targetCategoryId: "category-target",
+      })
+    ).resolves.toMatchObject({ movedArticles: 2, movedObservations: 1 });
+
+    expect(mocks.tx.handbookArticle.updateMany).toHaveBeenNthCalledWith(1, {
+      where: {
+        id: "article-first",
+        organizationId: "org-1",
+        handbookCategoryId: "category-source",
+      },
+      data: { handbookCategoryId: "category-target", position: 6 },
+    });
+    expect(mocks.tx.handbookArticle.updateMany).toHaveBeenNthCalledWith(2, {
+      where: {
+        id: "article-second",
+        organizationId: "org-1",
+        handbookCategoryId: "category-source",
+      },
+      data: { handbookCategoryId: "category-target", position: 7 },
+    });
+    expect(mocks.tx.handbookObservation.updateMany).toHaveBeenCalledWith({
+      where: {
+        organizationId: "org-1",
+        handbookCategoryId: "category-source",
+      },
+      data: { handbookCategoryId: "category-target" },
+    });
+    expect(mocks.tx.handbookCategory.deleteMany).toHaveBeenCalledOnce();
+  });
+
+  it("rejects content linked from another organization instead of orphaning it", async () => {
+    mocks.tx.handbookCategory.findFirst.mockResolvedValue({
+      id: "category-1",
+      name: "Shared by mistake",
+    });
+    mocks.tx.handbookArticle.findMany.mockResolvedValue([
+      { id: "foreign-article", organizationId: "org-2", position: 0 },
+    ]);
+    mocks.tx.handbookObservation.findMany.mockResolvedValue([]);
+
+    await expect(
+      deleteHandbookCategory({
+        organizationId: "org-1",
+        categoryId: "category-1",
+        targetCategoryId: "target-1",
+      })
+    ).rejects.toThrow("linked from another workspace");
+    expect(mocks.tx.handbookArticle.updateMany).not.toHaveBeenCalled();
+    expect(mocks.tx.handbookCategory.deleteMany).not.toHaveBeenCalled();
   });
 
   it("renames a Handbook category without crossing organization scope", async () => {

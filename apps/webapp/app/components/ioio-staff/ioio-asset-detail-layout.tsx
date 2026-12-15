@@ -28,6 +28,7 @@ export type IoioAssetDetailLayoutProps = {
   tracking?: string | null;
   status?: string | null;
   maxBorrowDays?: number | null;
+  approvalRequired?: boolean;
   additionalFields?: AssetDetailField[];
   children?: ReactNode;
 };
@@ -50,6 +51,7 @@ export function IoioAssetDetailLayout({
   tracking,
   status,
   maxBorrowDays,
+  approvalRequired = false,
   additionalFields,
   children,
 }: IoioAssetDetailLayoutProps) {
@@ -114,6 +116,7 @@ export function IoioAssetDetailLayout({
           tracking={tracking}
           status={status}
           maxBorrowDays={maxBorrowDays}
+          approvalRequired={approvalRequired}
           additionalFields={additionalFields}
         />
         {description?.trim() ? (

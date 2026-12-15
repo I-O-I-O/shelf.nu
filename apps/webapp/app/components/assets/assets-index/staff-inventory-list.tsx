@@ -12,11 +12,14 @@ import { AssetStatus } from "@prisma/client";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   ArchiveIcon,
+  ArrowDownIcon,
+  ArrowUpIcon,
   ChevronDownIcon,
   FolderInputIcon,
   MoreHorizontalIcon,
   PencilIcon,
   PrinterIcon,
+  StarIcon,
   Trash2Icon,
 } from "lucide-react";
 import {
@@ -114,6 +117,7 @@ import {
   getSelectedAssetModelIds,
   MAX_ORGANIZE_SELECTED_MODELS,
 } from "~/modules/ioio-staff/organize-selection";
+import { getIoioPinnedProductOrder } from "~/modules/ioio-student/catalogue-order.shared";
 import {
   getIoioKitDisplayName,
   getIoioPhysicalUnitDisplayName,
@@ -130,9 +134,11 @@ import { tw } from "~/utils/tw";
 
 type StaffInventorySourceItem = AssetsFromViewItem & {
   ioioAvailable?: number;
+  ioioOutOfServiceQuantity?: number;
   physicalAvailable?: number;
   preparedPickupHeld?: boolean;
   blockingIssueReported?: boolean;
+  issueReportStatuses?: string[];
   ioioPreparationStates?: string[];
   ioioBookingStates?: Array<{
     status: string;
@@ -428,7 +434,7 @@ export function StaffInventoryList({
                           toggleAllVisible(event.target.checked)
                         }
                         aria-label="Select all visible inventory items"
-                        className="size-4 rounded border-gray-300 text-red-600 focus:ring-red-600"
+                        className="size-4 rounded border-gray-300 text-red-600 focus:ring-primary-600"
                       />
                     </Th>
                     <Th className="w-[19%] md:px-3">Item</Th>
@@ -527,7 +533,8 @@ function StaffInventoryFilters() {
     selectedCategoryIds[0] !== "uncategorized"
       ? selectedCategory?.color ?? null
       : null;
-  const activeFilterTriggerClassName = "border-red-200 bg-red-50 text-red-800";
+  const activeFilterTriggerClassName =
+    "border-primary-200 bg-primary-50 text-primary-800";
   const activeStatus = searchParams.get("status");
   const kitsSelected =
     searchParams.get("assetKitFilter") === "IN_OTHER_KITS" ||
@@ -627,7 +634,7 @@ function StaffInventoryFilters() {
                   clearLocation();
                 }
               }}
-              className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-sm leading-none text-gray-600 hover:bg-gray-200 hover:text-gray-950 focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-1"
+              className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-sm leading-none text-gray-600 hover:bg-gray-200 hover:text-gray-950 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-1"
             >
               <span aria-hidden="true">×</span>
             </span>
@@ -674,7 +681,7 @@ function StaffInventoryFilters() {
       <Button
         type="button"
         variant="link"
-        className="h-9 shrink-0 rounded-lg px-2 font-normal text-gray-500 hover:bg-red-50 hover:text-red-800"
+        className="h-9 shrink-0 rounded-lg px-2 font-normal text-gray-500 hover:bg-primary-50 hover:text-primary-800"
         onClick={clearFilters}
       >
         Clear filters
@@ -792,9 +799,16 @@ function getStaffInventoryQuantities(
       totalQuantity,
       availableQuantity,
       inUseQuantity: item.availableToBook
-        ? Math.max(0, totalQuantity - availableQuantity)
+        ? Math.max(
+            0,
+            totalQuantity -
+              availableQuantity -
+              (item.ioioOutOfServiceQuantity ?? 0)
+          )
         : 0,
-      outOfServiceQuantity: item.availableToBook ? 0 : totalQuantity,
+      outOfServiceQuantity: item.availableToBook
+        ? Math.min(totalQuantity, item.ioioOutOfServiceQuantity ?? 0)
+        : totalQuantity,
     };
   }
 
@@ -821,6 +835,7 @@ function getStaffInventoryUnitState(item: StaffInventorySourceItem) {
     preparationStates:
       item.ioioPreparationStates ??
       (item.preparedPickupHeld ? ["READY_FOR_PICKUP"] : []),
+    issueReportStatuses: item.issueReportStatuses ?? [],
     issueReportTypes: item.blockingIssueReported ? ["ITEM_DAMAGED"] : [],
     availableAccordingToIoioInventory:
       item.ioioAvailable !== undefined
@@ -869,7 +884,7 @@ function StaffInventoryRow({
             checked={selected}
             onChange={onToggle}
             aria-label={`Select ${item.logicalTitle}`}
-            className="size-4 rounded border-gray-300 text-red-600 focus:ring-red-600"
+            className="size-4 rounded border-gray-300 text-red-600 focus:ring-primary-600"
           />
         </Td>
         <Td className="min-w-0 whitespace-normal md:px-3">
@@ -910,7 +925,7 @@ function StaffInventoryRow({
                 {item.isExpandable ? (
                   <button
                     type="button"
-                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-red-50 text-xs font-semibold text-red-700 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-600"
+                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-primary-50 text-xs font-semibold text-primary-700 hover:bg-primary-100 focus:outline-none focus:ring-2 focus:ring-primary-600"
                     aria-label={
                       (expanded ? "Collapse " : "Expand ") + item.logicalTitle
                     }
@@ -1064,6 +1079,7 @@ function StaffInventoryExpandedUnitsContent({
   const selectAllRef = useRef<HTMLInputElement>(null);
   const pendingDirectLifecycleIdsRef = useRef<string[] | null>(null);
   const lastHandledMutationResponseRef = useRef<unknown>(null);
+  const [restoreUnitId, setRestoreUnitId] = useState<string | null>(null);
   const canUpdate = userHasPermission({
     roles,
     entity: PermissionEntity.asset,
@@ -1127,6 +1143,7 @@ function StaffInventoryExpandedUnitsContent({
     const completedDirectIds = pendingDirectLifecycleIdsRef.current;
     if (!completedDirectIds) return;
     pendingDirectLifecycleIdsRef.current = null;
+    setRestoreUnitId(null);
     onSelectedUnitIdsChange(
       selectedUnitIds.filter((id) => !completedDirectIds.includes(id))
     );
@@ -1160,14 +1177,7 @@ function StaffInventoryExpandedUnitsContent({
     );
 
   const returnUnitToService = (assetId: string) => {
-    pendingDirectLifecycleIdsRef.current = [assetId];
-    void fetcher.submit(
-      {
-        intent: "return-unit-to-service",
-        assetId,
-      },
-      { method: "post" }
-    );
+    setRestoreUnitId(assetId);
   };
 
   const printSelectedLabels = useCallback(
@@ -1208,7 +1218,7 @@ function StaffInventoryExpandedUnitsContent({
             checked={allSelected}
             onChange={(event) => toggleAll(event.target.checked)}
             aria-label={`Select all ${selectedUnits.length} physical units`}
-            className="size-4 rounded border-gray-300 text-red-600 focus:ring-red-600"
+            className="size-4 rounded border-gray-300 text-red-600 focus:ring-primary-600"
           />
           <span>Select all {selectedUnits.length}</span>
         </label>
@@ -1242,7 +1252,7 @@ function StaffInventoryExpandedUnitsContent({
                   )
                 }
                 aria-label={`Select physical unit ${unitLabel}`}
-                className="size-4 shrink-0 rounded border-gray-300 text-red-600 focus:ring-red-600"
+                className="size-4 shrink-0 rounded border-gray-300 text-red-600 focus:ring-primary-600"
               />
               <span className="min-w-0 whitespace-normal break-words font-medium text-gray-900">
                 <span className="ioio-identifier">{unitLabel}</span>
@@ -1324,7 +1334,6 @@ function StaffInventoryExpandedUnitsContent({
                       {canReturnUnitToService &&
                       member.status === AssetStatus.AVAILABLE &&
                       !member.availableToBook &&
-                      !member.blockingIssueReported &&
                       !member.preparedPickupHeld &&
                       member.custody.length === 0 &&
                       member.bookingAssets.length === 0 ? (
@@ -1399,6 +1408,58 @@ function StaffInventoryExpandedUnitsContent({
         <p className="text-sm text-error-600" role="alert">
           {formError}
         </p>
+      ) : null}
+
+      {restoreUnitId ? (
+        <DialogPortal>
+          <Dialog
+            title="Return physical unit to service"
+            open={Boolean(restoreUnitId)}
+            onClose={() => {
+              if (!busy) setRestoreUnitId(null);
+            }}
+            className="w-full max-w-lg"
+          >
+            <fetcher.Form
+              method="post"
+              action="/assets?index"
+              onSubmit={() => {
+                pendingDirectLifecycleIdsRef.current = [restoreUnitId];
+              }}
+              className="space-y-4 px-6 pb-6"
+            >
+              <input
+                type="hidden"
+                name="intent"
+                value="return-unit-to-service"
+              />
+              <input type="hidden" name="assetId" value={restoreUnitId} />
+              <p className="text-sm text-gray-700">
+                Confirm that this inspected or repaired physical unit is ready
+                to borrow. Its issue history and borrowing restrictions will be
+                preserved.
+              </p>
+              {formError ? (
+                <p role="alert" className="text-sm text-red-700">
+                  {formError}
+                </p>
+              ) : null}
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => setRestoreUnitId(null)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" disabled={busy}>
+                  {busy ? "Saving…" : "Confirm return to service"}
+                </Button>
+              </div>
+            </fetcher.Form>
+          </Dialog>
+        </DialogPortal>
       ) : null}
 
       {actionRequest && actionRequest.action !== "print" ? (
@@ -1520,7 +1581,7 @@ function ExpandedUnitActionDialog({
                 name="category"
                 defaultValue={currentCategory}
                 disabled={busy}
-                className="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600"
+                className="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600"
               >
                 <option value="">Uncategorized</option>
                 {categories.map((category) => (
@@ -1658,7 +1719,7 @@ function StaffInventoryMobileRow({
           checked={selected}
           onChange={onToggle}
           aria-label={`Select ${item.logicalTitle}`}
-          className="size-5 shrink-0 rounded border-gray-300 text-red-600 focus:ring-red-600"
+          className="size-5 shrink-0 rounded border-gray-300 text-red-600 focus:ring-primary-600"
         />
       }
       image={
@@ -1707,7 +1768,7 @@ function StaffInventoryMobileRow({
         item.isExpandable ? (
           <button
             type="button"
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-700 focus:outline-none focus:ring-2 focus:ring-red-600"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-600"
             aria-label={
               (expanded ? "Collapse " : "Expand ") + item.logicalTitle
             }
@@ -1864,6 +1925,12 @@ function StaffInventoryActions({
   const openBulkDialog = useSetAtom(openBulkDialogAtom);
   const [isBulkQrOpen, setIsBulkQrOpen] = useState(false);
   const visibilityFetcher = useFetcher();
+  const catalogueFeatureFetcher = useFetcher();
+  const serviceFetcher = useFetcher();
+  const serviceRevalidator = useRevalidator();
+  const [serviceDialogOpen, setServiceDialogOpen] = useState(false);
+  const [serviceQuantity, setServiceQuantity] = useState(1);
+  const lastHandledServiceResponseRef = useRef<unknown>(null);
   const lastHandledVisibilityResponseRef = useRef<unknown>(null);
   const isRowSelected = selectedItems.some(
     (selectedItem) => bulkSelectionKey(selectedItem) === bulkSelectionKey(item)
@@ -1872,7 +1939,34 @@ function StaffInventoryActions({
     item.isExpandable && physicalUnitIds.length > 0 && onPhysicalUnitAction;
   const assetModelId = item.assetModelId ?? item.assetModel?.id;
   const canEditGeneralItem = assetModelId ? canUpdateAssetModel : canUpdate;
+  const catalogueModel = item.assetModel as
+    | {
+        ioioFeaturedOrder?: number | null;
+        importIdentityKey?: string | null;
+      }
+    | null
+    | undefined;
+  const featuredOrder = catalogueModel?.ioioFeaturedOrder ?? null;
+  const isPinnedCatalogueProduct =
+    getIoioPinnedProductOrder(catalogueModel?.importIdentityKey) !== undefined;
   const isHidden = isStaffInventoryItemHidden(item);
+  const canReturnToService = roles?.some(
+    (role) => role === "ADMIN" || role === "OWNER"
+  );
+  const quantityOutOfService = Math.max(0, item.ioioOutOfServiceQuantity ?? 0);
+  const hasOpenConditionReport = Boolean(item.issueReportStatuses?.length);
+
+  useEffect(() => {
+    if (
+      serviceFetcher.state === "idle" &&
+      (serviceFetcher.data as { success?: boolean } | undefined)?.success &&
+      serviceFetcher.data !== lastHandledServiceResponseRef.current
+    ) {
+      lastHandledServiceResponseRef.current = serviceFetcher.data;
+      setServiceDialogOpen(false);
+      void serviceRevalidator.revalidate();
+    }
+  }, [serviceFetcher.data, serviceFetcher.state, serviceRevalidator]);
 
   useEffect(() => {
     const response = visibilityFetcher.data as
@@ -1899,6 +1993,22 @@ function StaffInventoryActions({
       {
         intent: isHidden ? "unhide-asset" : "hide-asset",
         assetId: item.id,
+      },
+      { method: "post" }
+    );
+  };
+
+  const submitCatalogueFeatureChange = (
+    operation: "toggle" | "move",
+    direction?: "up" | "down"
+  ) => {
+    if (!assetModelId) return;
+    void catalogueFeatureFetcher.submit(
+      {
+        intent: "student-catalogue-feature",
+        assetModelId,
+        operation,
+        ...(direction ? { direction } : {}),
       },
       { method: "post" }
     );
@@ -2025,6 +2135,70 @@ function StaffInventoryActions({
                   </span>
                 </DropdownMenuItem>
               ) : null}
+              {canReturnToService &&
+              canUpdate &&
+              !item.isExpandable &&
+              isQuantityTracked(item) &&
+              hasOpenConditionReport &&
+              quantityOutOfService > 0 ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      setServiceQuantity(1);
+                      setServiceDialogOpen(true);
+                    }}
+                  >
+                    <span>Return units to service</span>
+                  </DropdownMenuItem>
+                </>
+              ) : null}
+              {assetModelId &&
+              canUpdateAssetModel &&
+              isPinnedCatalogueProduct ? (
+                <DropdownMenuItem disabled>
+                  <StarIcon className="size-4" />
+                  Fixed at top of student catalogue
+                </DropdownMenuItem>
+              ) : null}
+              {assetModelId &&
+              canUpdateAssetModel &&
+              !isPinnedCatalogueProduct ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    disabled={catalogueFeatureFetcher.state !== "idle"}
+                    onSelect={() => submitCatalogueFeatureChange("toggle")}
+                  >
+                    <StarIcon className="size-4" />
+                    {featuredOrder === null
+                      ? "Feature in student catalogue"
+                      : "Remove from featured"}
+                  </DropdownMenuItem>
+                  {featuredOrder !== null ? (
+                    <>
+                      <DropdownMenuItem
+                        disabled={catalogueFeatureFetcher.state !== "idle"}
+                        onSelect={() =>
+                          submitCatalogueFeatureChange("move", "up")
+                        }
+                      >
+                        <ArrowUpIcon className="size-4" />
+                        Move earlier
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={catalogueFeatureFetcher.state !== "idle"}
+                        onSelect={() =>
+                          submitCatalogueFeatureChange("move", "down")
+                        }
+                      >
+                        <ArrowDownIcon className="size-4" />
+                        Move later
+                      </DropdownMenuItem>
+                    </>
+                  ) : null}
+                </>
+              ) : null}
               {canEditGeneralItem ? (
                 <DropdownMenuItem
                   className="flex min-h-10 flex-row items-center gap-3 whitespace-nowrap px-3 py-2 text-gray-700 hover:text-gray-900"
@@ -2091,6 +2265,85 @@ function StaffInventoryActions({
         isDialogOpen={isBulkQrOpen}
         onClose={() => setIsBulkQrOpen(false)}
       />
+      {serviceDialogOpen ? (
+        <DialogPortal>
+          <Dialog
+            title={`Return ${item.title} to service`}
+            open={serviceDialogOpen}
+            onClose={() => {
+              if (serviceFetcher.state === "idle") setServiceDialogOpen(false);
+            }}
+            className="w-full max-w-lg"
+          >
+            <serviceFetcher.Form
+              method="post"
+              action="/assets?index"
+              className="space-y-4 px-6 pb-6"
+            >
+              <input
+                type="hidden"
+                name="intent"
+                value="return-unit-to-service"
+              />
+              <input type="hidden" name="assetId" value={item.id} />
+              <p className="text-sm text-gray-700">
+                Choose how many inspected or repaired units are ready to borrow.
+                Existing bookings, approval rules and inventory totals will be
+                preserved.
+              </p>
+              <label className="block text-sm font-medium text-gray-800">
+                Units to return to service
+                <input
+                  type="number"
+                  name="quantity"
+                  min={1}
+                  max={quantityOutOfService}
+                  value={serviceQuantity}
+                  onChange={(event) =>
+                    setServiceQuantity(
+                      Math.min(
+                        quantityOutOfService,
+                        Math.max(1, Number(event.currentTarget.value) || 1)
+                      )
+                    )
+                  }
+                  required
+                  className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600"
+                />
+                <span className="mt-1 block text-xs text-gray-500">
+                  {quantityOutOfService} unit
+                  {quantityOutOfService === 1 ? "" : "s"} currently out of
+                  service.
+                </span>
+              </label>
+              {serviceFetcher.data?.error?.message ? (
+                <p role="alert" className="text-sm text-red-700">
+                  {serviceFetcher.data.error.message}
+                </p>
+              ) : null}
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={serviceFetcher.state !== "idle"}
+                  onClick={() => setServiceDialogOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={serviceFetcher.state !== "idle"}
+                >
+                  {serviceFetcher.state !== "idle"
+                    ? "Saving…"
+                    : "Confirm return to service"}
+                </Button>
+              </div>
+            </serviceFetcher.Form>
+          </Dialog>
+        </DialogPortal>
+      ) : null}
     </>
   );
 }

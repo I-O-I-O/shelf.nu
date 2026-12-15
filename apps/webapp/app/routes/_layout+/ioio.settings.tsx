@@ -197,7 +197,7 @@ export function ProfileSettings({
         <button
           type="submit"
           disabled={isSubmitting}
-          className="rounded-xl bg-red-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-800 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2 disabled:cursor-wait disabled:bg-gray-300"
+          className="rounded-xl bg-primary-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-700 focus:ring-offset-2 disabled:cursor-wait disabled:bg-gray-300"
         >
           {isSubmitting ? "Saving…" : "Save changes"}
         </button>

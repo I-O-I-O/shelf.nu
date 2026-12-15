@@ -234,12 +234,12 @@ describe("archive and trash empty states", () => {
 
     expect(bulkRestore.className).toBe(rowRestore.className);
     expect(bulkTrash.className).toBe(rowTrash.className);
-    expect(bulkRestore.className).toContain("border-red-200");
+    expect(bulkRestore.className).toContain("border-primary-200");
     expect(bulkRestore.className).not.toContain("bg-red-600");
     expect(bulkTrash.className).toContain("bg-red-600");
     expect(bulkTrash.className).toContain("text-white");
     expect(bulkTrash.className).toContain("hover:bg-red-800");
-    expect(bulkTrash.className).toContain("focus:ring-red-700");
+    expect(bulkTrash.className).toContain("focus:ring-primary-700");
   });
 
   it("loads an empty trash and shows its empty state", async () => {

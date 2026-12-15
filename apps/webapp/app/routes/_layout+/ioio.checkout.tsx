@@ -952,7 +952,7 @@ function CheckoutLine({
           <Link
             to={`/ioio/browse/${item.id}`}
             aria-label={`View ${item.title}`}
-            className="shrink-0 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+            className="shrink-0 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700"
           >
             <StudentAssetPlaceholder
               asset={item}
@@ -993,9 +993,14 @@ function CheckoutLine({
                     : accessApprovalRequired
                     ? "IOIO borrowing approval required"
                     : requiresBorrowApproval
-                    ? "TA approval required"
+                    ? "Staff approval required"
                     : "Available now"}
                 </p>
+                {dateAvailability > 0 && requiresBorrowApproval ? (
+                  <p className="text-xs text-gray-600">
+                    Your request will remain pending until Staff approves it.
+                  </p>
+                ) : null}
                 {dateAvailability > 0 && requiresStaffPreparation ? (
                   <p className="text-xs text-gray-600">
                     A TA will prepare this item for pickup and notify you when
@@ -1238,7 +1243,7 @@ function CheckoutLine({
                       setScanOpen(true);
                       setScanPaused(false);
                     }}
-                    className="mt-3 rounded-xl bg-red-700 px-4 py-2 text-sm font-bold text-white hover:bg-red-800"
+                    className="mt-3 rounded-xl bg-primary-600 px-4 py-2 text-sm font-bold text-white hover:bg-primary-700"
                   >
                     Scan physical unit QR
                   </button>
@@ -1749,7 +1754,7 @@ export default function IoioCheckout() {
                     !allItemsReady ||
                     confirmFetcher.state !== "idle"
                   }
-                  className="inline-flex min-h-10 items-center justify-center rounded-xl bg-red-700 px-4 text-sm font-bold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex min-h-10 items-center justify-center rounded-xl bg-primary-600 px-4 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {confirmFetcher.state !== "idle"
                     ? "Confirming borrowing..."

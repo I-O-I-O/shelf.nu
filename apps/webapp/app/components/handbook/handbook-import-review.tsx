@@ -985,7 +985,7 @@ export function HandbookImportReview({
                       included,
                     }));
                   }}
-                  className="mt-1 size-4 rounded border-gray-300 text-red-700 focus:ring-red-600"
+                  className="mt-1 size-4 rounded border-gray-300 text-red-700 focus:ring-primary-600"
                 />
                 <div className="min-w-0 flex-1">
                   <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -1122,7 +1122,7 @@ export function HandbookImportReview({
                                       })
                                     );
                                   }}
-                                  className="mt-1 size-4 rounded border-gray-300 text-red-700 focus:ring-red-600"
+                                  className="mt-1 size-4 rounded border-gray-300 text-red-700 focus:ring-primary-600"
                                 />
                                 <div className="min-w-0 flex-1">
                                   <div className="mb-1 flex flex-wrap items-center gap-2">
@@ -1488,7 +1488,7 @@ export function HandbookImportReview({
               approvedArticles.length === 0 ||
               overLengthArticles.length > 0
             }
-            className="inline-flex h-10 items-center rounded-lg bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-60"
+            className="inline-flex h-10 items-center rounded-lg bg-primary-600 px-4 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-60"
           >
             {busy
               ? "Saving drafts…"

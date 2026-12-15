@@ -66,9 +66,9 @@ model User {
   // Recorded debounced + fire-and-forget by requireMobileAuth, the chokepoint
   // every mobile API route passes through. Account-level adoption = orgs with a
   // recently-active member (join via UserOrganization). Null until first use.
-  ioioLastWebActiveAt DateTime?
+  ioioLastWebActiveAt       DateTime?
   ioioLastCompanionActiveAt DateTime?
-  lastMobileActiveAt DateTime?
+  lastMobileActiveAt        DateTime?
 
   // User datetime-formatting preferences. Nullable: null = not yet detected, so
   // the resolver falls back to live browser hints (today's behavior) until the
@@ -274,6 +274,12 @@ model Asset {
   requiresBorrowApproval    Boolean             @default(false)
   requiresStaffPreparation  Boolean             @default(false)
   requiresReturnPhoto       Boolean             @default(false)
+  /// Explicit IOIO location-policy override. Null inherits the restricted-location default.
+  ioioBorrowApprovalOverride   Boolean?
+  /// Explicit IOIO location-policy override. Null inherits the restricted-location default.
+  ioioStaffPreparationOverride Boolean?
+  /// Explicit IOIO return-inspection override. Null inherits the restricted-location default.
+  ioioReturnInspectionOverride Boolean?
   /// Maximum initial borrowing period shared by a logical product's units.
   maxBorrowDays             Int                 @default(45)
   /// Additional borrowing period requested after Staff approval. Null keeps
@@ -547,6 +553,8 @@ model AssetModel {
   importIdentityKey String?
   /// Hides the logical product and all linked units from IOIO student discovery.
   ioioHidden        Boolean @default(false)
+  /// Optional staff-managed rank in the IOIO student equipment catalogue.
+  ioioFeaturedOrder Int?
 
   /// Public URL (bucket `files`) of the model's cover image. Rendered by any
   /// asset of this model that has no image of its own. Public — and therefore
@@ -1014,12 +1022,15 @@ model Scan {
 }
 
 model Location {
-  id          String  @id @default(cuid())
-  name        String
-  description String?
-  address     String?
+  id                          String  @id @default(cuid())
+  name                        String
+  description                 String?
+  address                     String?
   // IOIO presentation color. Sibling locations use distinct palette values.
-  color       String?
+  color                       String?
+  /// Stable IOIO policy identity for a restricted location root. Descendant
+  /// locations inherit the policy through the location hierarchy.
+  ioioBorrowApprovalPolicyKey String?
 
   // Cached geocoding coordinates
   latitude  Float?
@@ -3667,11 +3678,11 @@ model IoioInactivityCycle {
   userId         String
   baseline       DateTime
   organizationId String
-  warningState   String   @default("pending")
+  warningState   String    @default("pending")
   warnedAt       DateTime?
   removalState   String?
   removedAt      DateTime?
-  updatedAt      DateTime @updatedAt
+  updatedAt      DateTime  @updatedAt
 
   @@id([userId, baseline])
   @@index([organizationId, removalState])

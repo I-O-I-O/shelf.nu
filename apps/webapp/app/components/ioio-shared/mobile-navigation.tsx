@@ -13,6 +13,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "~/components/shared/sheet";
+import { IOIO_LOGO_WHITE_PATH } from "~/config/ioio-brand";
 
 export type MobileNavigationItem = {
   to: string;
@@ -42,10 +43,10 @@ export function MobileIoioHeader({
         <Link
           to={homeHref}
           aria-label="IOIO Lab home"
-          className="flex h-10 min-w-0 items-center justify-center rounded-lg bg-red-800 px-2 focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2"
+          className="flex h-10 min-w-0 items-center justify-center rounded-lg bg-primary-600 px-2 focus:outline-none focus:ring-2 focus:ring-primary-700 focus:ring-offset-2"
         >
           <img
-            src="/static/images/ioio-logo-white.png"
+            src={IOIO_LOGO_WHITE_PATH}
             alt=""
             className="h-8 w-auto max-w-28 object-contain"
           />
@@ -108,7 +109,7 @@ export function MobileBottomNavigation({
     <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
       <nav
         aria-label={label}
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-red-100 bg-white/95 px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,23,42,0.08)] backdrop-blur dark:border-gray-800 dark:bg-gray-950/95 md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-primary-100 bg-white/95 px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,23,42,0.08)] backdrop-blur dark:border-gray-800 dark:bg-gray-950/95 md:hidden"
       >
         <ul
           className="grid min-h-16 items-stretch gap-1"
@@ -122,10 +123,10 @@ export function MobileBottomNavigation({
                 to={to}
                 end={end}
                 className={({ isActive }) =>
-                  `flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1 text-[0.68rem] font-semibold leading-none focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700 ${
+                  `flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1 text-[0.68rem] font-semibold leading-none focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 ${
                     isActive
-                      ? "text-red-800"
-                      : "text-gray-500 hover:bg-red-50 hover:text-red-800"
+                      ? "text-primary-800"
+                      : "text-gray-500 hover:bg-primary-50 hover:text-primary-800"
                   }`
                 }
               >
@@ -142,10 +143,10 @@ export function MobileBottomNavigation({
                 aria-controls="ioio-mobile-more-navigation"
                 aria-expanded={moreOpen}
                 aria-pressed={moreIsActive}
-                className={`flex min-h-14 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-lg p-1 text-[0.68rem] font-semibold leading-none focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700 ${
+                className={`flex min-h-14 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-lg p-1 text-[0.68rem] font-semibold leading-none focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 ${
                   moreIsActive || moreOpen
-                    ? "text-red-800"
-                    : "text-gray-500 hover:bg-red-50 hover:text-red-800"
+                    ? "text-primary-800"
+                    : "text-gray-500 hover:bg-primary-50 hover:text-primary-800"
                 }`}
               >
                 <MoreHorizontal aria-hidden="true" className="size-5" />
@@ -161,7 +162,7 @@ export function MobileBottomNavigation({
         side="bottom"
         hideCloseButton
         overlayClassName="bg-black/55 motion-reduce:animate-none"
-        className="motion-reduce:animate-none flex max-h-[min(80dvh,calc(100dvh-env(safe-area-inset-top)-1rem))] w-full flex-col gap-0 overflow-hidden rounded-t-2xl border-red-100 bg-white p-0 pb-[env(safe-area-inset-bottom)] text-gray-900 data-[state=closed]:duration-200 data-[state=open]:duration-300 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-50"
+        className="motion-reduce:animate-none flex max-h-[min(80dvh,calc(100dvh-env(safe-area-inset-top)-1rem))] w-full flex-col gap-0 overflow-hidden rounded-t-2xl border-primary-100 bg-white p-0 pb-[env(safe-area-inset-bottom)] text-gray-900 data-[state=closed]:duration-200 data-[state=open]:duration-300 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-50"
       >
         <SheetHeader className="flex shrink-0 flex-row items-center justify-between gap-3 space-y-0 border-b border-gray-100 py-1.5 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] text-left dark:border-gray-800">
           <SheetTitle className="text-base text-gray-950 dark:text-gray-50">
@@ -174,7 +175,7 @@ export function MobileBottomNavigation({
             <button
               type="button"
               aria-label="Close"
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-700 transition-colors hover:bg-gray-200 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-red-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-700 transition-colors hover:bg-gray-200 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
             >
               <X aria-hidden="true" className="size-5" />
             </button>
@@ -199,9 +200,9 @@ export function MobileBottomNavigation({
                           <Link
                             to={to}
                             aria-current={active ? "page" : undefined}
-                            className={`grid min-h-11 w-full grid-cols-[1.125rem_minmax(0,1fr)_1rem] items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-red-700 ${
+                            className={`grid min-h-11 w-full grid-cols-[1.125rem_minmax(0,1fr)_1rem] items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-700 ${
                               active
-                                ? "bg-red-50 text-red-800 dark:bg-red-950/50 dark:text-red-200"
+                                ? "bg-primary-50 text-primary-800 dark:bg-primary-900/50 dark:text-primary-200"
                                 : "text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800"
                             }`}
                           >

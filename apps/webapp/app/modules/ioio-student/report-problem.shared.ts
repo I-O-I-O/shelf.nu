@@ -193,6 +193,16 @@ export const IOIO_PHYSICAL_UNIT_BLOCKING_REPORT_TYPES: ReadonlySet<IoioReportTyp
     "KIT_INCOMPLETE",
   ]);
 
+/** Active equipment reports keep their unit or reported quantity unavailable. */
+export const IOIO_ACTIVE_EQUIPMENT_REPORT_STATUSES = [
+  "SUCCEEDED",
+  "PROCESSING",
+  "BROKEN",
+  "UNDER_MAINTENANCE",
+] as const;
+
+export type IoioEquipmentConditionStatus = "BROKEN" | "UNDER_MAINTENANCE";
+
 /** Unresolved exact-unit reports that must not be submitted a second time. */
 export const IOIO_REPORTED_UNIT_LOCKING_REPORT_TYPES: ReadonlySet<IoioReportType> =
   new Set([...IOIO_PHYSICAL_UNIT_BLOCKING_REPORT_TYPES, "CANNOT_FIND"]);

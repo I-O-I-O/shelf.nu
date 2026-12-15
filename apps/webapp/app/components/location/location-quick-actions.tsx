@@ -61,7 +61,7 @@ export default function LocationQuickActions({
           <button
             type="button"
             aria-label={`Actions for ${location.name}`}
-            className="flex size-8 items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-red-600"
+            className="flex size-8 items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-primary-600"
           >
             <MoreHorizontal className="size-4" aria-hidden="true" />
           </button>

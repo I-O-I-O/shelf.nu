@@ -137,7 +137,7 @@ function HandbookMoreActions({ canEdit }: { canEdit: boolean }) {
           aria-label="More actions"
           aria-controls="handbook-more-actions"
           aria-expanded={open}
-          className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-800 shadow-sm hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
+          className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-800 shadow-sm hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-700"
         >
           <span>More actions</span>
           <MoreHorizontal aria-hidden="true" className="size-4" />
@@ -147,7 +147,7 @@ function HandbookMoreActions({ canEdit }: { canEdit: boolean }) {
         id="handbook-more-actions"
         side="bottom"
         overlayClassName="bg-black/55"
-        closeButtonClassName="right-3 top-3 flex size-11 items-center justify-center rounded-lg text-gray-600 opacity-100 transition-colors hover:bg-gray-100 focus:ring-red-700 dark:text-gray-200 dark:hover:bg-gray-800"
+        closeButtonClassName="right-3 top-3 flex size-11 items-center justify-center rounded-lg text-gray-600 opacity-100 transition-colors hover:bg-gray-100 focus:ring-primary-700 dark:text-gray-200 dark:hover:bg-gray-800"
         className="max-h-[70dvh] w-full touch-pan-y overflow-y-auto overscroll-contain rounded-t-2xl border-gray-200 bg-white px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-5 text-gray-900 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-50"
       >
         <SheetHeader className="mb-3 pr-10 text-left">
@@ -163,7 +163,7 @@ function HandbookMoreActions({ canEdit }: { canEdit: boolean }) {
             <SheetClose asChild key={to}>
               <Link
                 to={to}
-                className="flex min-h-11 min-w-0 items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-semibold text-gray-700 hover:bg-red-50 hover:text-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700 dark:text-gray-200 dark:hover:bg-gray-800 dark:hover:text-white"
+                className="flex min-h-11 min-w-0 items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-semibold text-gray-700 hover:bg-red-50 hover:text-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 dark:text-gray-200 dark:hover:bg-gray-800 dark:hover:text-white"
               >
                 <Icon aria-hidden="true" className="size-4 shrink-0" />
                 <span className="min-w-0 flex-1 break-words">{label}</span>
@@ -223,14 +223,14 @@ export default function HandbookIndexPage() {
           {canEdit ? (
             <Link
               to="/handbook/new"
-              className="inline-flex h-11 min-w-0 flex-1 items-center justify-center rounded-lg bg-red-700 px-3 text-sm font-semibold text-white hover:bg-red-800"
+              className="inline-flex h-11 min-w-0 flex-1 items-center justify-center rounded-lg bg-primary-600 px-3 text-sm font-semibold text-white hover:bg-primary-700"
             >
               New article
             </Link>
           ) : isStudent ? (
             <Link
               to="/handbook/new"
-              className="inline-flex h-11 min-w-0 flex-1 items-center justify-center rounded-lg bg-red-700 px-3 text-sm font-semibold text-white hover:bg-red-800"
+              className="inline-flex h-11 min-w-0 flex-1 items-center justify-center rounded-lg bg-primary-600 px-3 text-sm font-semibold text-white hover:bg-primary-700"
             >
               Contribute
             </Link>
@@ -252,7 +252,7 @@ export default function HandbookIndexPage() {
           {canEdit ? (
             <Link
               to="/handbook/new"
-              className="inline-flex h-10 items-center justify-center rounded-lg bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800"
+              className="inline-flex h-10 items-center justify-center rounded-lg bg-primary-600 px-4 text-sm font-semibold text-white hover:bg-primary-700"
             >
               New article
             </Link>
@@ -295,7 +295,7 @@ export default function HandbookIndexPage() {
           type="search"
           defaultValue={query}
           placeholder="Search procedures, equipment, troubleshooting…"
-          className="h-11 w-full min-w-0 rounded-lg border border-gray-300 px-3 text-sm focus:border-red-700 focus:outline-none focus:ring-2 focus:ring-red-200"
+          className="h-11 w-full min-w-0 rounded-lg border border-gray-300 px-3 text-sm focus:border-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-200"
         />
         <label className="sr-only" htmlFor="handbook-category">
           Category
@@ -304,7 +304,7 @@ export default function HandbookIndexPage() {
           id="handbook-category"
           name="handbookCategoryId"
           defaultValue={handbookCategoryId}
-          className="h-11 w-full min-w-0 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 focus:border-red-700 focus:outline-none focus:ring-2 focus:ring-red-200"
+          className="h-11 w-full min-w-0 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 focus:border-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-200"
         >
           <option value="">All categories</option>
           {categories.map((category) => (
@@ -315,7 +315,7 @@ export default function HandbookIndexPage() {
         </select>
         <button
           type="submit"
-          className="h-11 w-full rounded-lg border border-red-700 bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800 sm:w-auto"
+          className="h-11 w-full rounded-lg border border-primary-600 bg-primary-600 px-4 text-sm font-semibold text-white hover:bg-primary-700 sm:w-auto"
         >
           Search
         </button>
@@ -347,7 +347,7 @@ export default function HandbookIndexPage() {
                           )}`
                         : "/handbook/new"
                     }
-                    className="inline-flex h-9 items-center rounded-lg border border-red-700 bg-white px-3 text-sm font-semibold text-red-800 hover:bg-red-50"
+                    className="inline-flex h-9 items-center rounded-lg border border-primary-300 bg-white px-3 text-sm font-semibold text-primary-800 hover:bg-primary-50"
                   >
                     {isStudent ? "Contribute" : "New article"}
                   </Link>
@@ -408,7 +408,7 @@ export default function HandbookIndexPage() {
           {canEdit ? (
             <Link
               to="/handbook/new"
-              className="mt-4 inline-flex h-10 items-center rounded-lg bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800"
+              className="mt-4 inline-flex h-10 items-center rounded-lg bg-primary-600 px-4 text-sm font-semibold text-white hover:bg-primary-700"
             >
               New article
             </Link>

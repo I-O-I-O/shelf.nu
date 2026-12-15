@@ -18,6 +18,7 @@ const trackingHelp =
 function renderDetail({
   availableToBook = true,
   availableQuantity = 4,
+  approvalRequired = false,
   availabilityDetail,
   status,
   imageUrl = "/makey-kit.jpg",
@@ -26,6 +27,7 @@ function renderDetail({
 }: {
   availableToBook?: boolean;
   availableQuantity?: number;
+  approvalRequired?: boolean;
   availabilityDetail?: string;
   status?: string;
   imageUrl?: string | null;
@@ -74,6 +76,7 @@ function renderDetail({
             availabilityDetail={availabilityDetail}
             tracking="Individual QR tracking"
             maxBorrowDays={45}
+            approvalRequired={approvalRequired}
           />
         ),
       },
@@ -259,6 +262,7 @@ describe("IoioAssetDetailLayout", () => {
     expect(screen.getByText("Inventory")).toBeTruthy();
     expect(screen.getByText("45 days")).toBeTruthy();
     expect(screen.getByText("Maximum borrowing period")).toBeTruthy();
+    expect(screen.queryByText("Approval required")).toBeNull();
 
     const definitionLists = container.querySelectorAll("section dl");
     expect(
@@ -292,6 +296,18 @@ describe("IoioAssetDetailLayout", () => {
     expect(screen.getByText("Not available to borrow")).toBeVisible();
     expect(screen.queryByText("Maximum borrowing period")).toBeNull();
     expect(screen.queryByText("45 days")).toBeNull();
+  });
+
+  it("shows one compact IOIO red approval indicator near borrowing details", () => {
+    renderDetail({ approvalRequired: true });
+
+    const indicator = screen.getByText("Approval required");
+    expect(indicator).toBeVisible();
+    expect(indicator.className).toContain("bg-primary-50");
+    expect(indicator.className).toContain("text-primary-600");
+    expect(screen.getByText("45 days")).toBeVisible();
+    expect(screen.getByText("Tracking")).toBeVisible();
+    expect(screen.queryAllByText("Approval required")).toHaveLength(1);
   });
 
   it.each([

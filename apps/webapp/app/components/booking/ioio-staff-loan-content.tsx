@@ -20,6 +20,7 @@ import { resolveUserDisplayName } from "~/utils/user";
 import { AvailabilityBadge } from "./availability-label";
 import { BookingAssetsSidebar } from "./booking-assets-sidebar";
 import {
+  formatBookedQuantityTitle,
   getLoanAssetDisplayName,
   getLoanLifecycle,
   getLoanListDateValue,
@@ -144,33 +145,19 @@ function getLoanDisplayName(name: string) {
   );
 }
 
-function getCanonicalLoanAssets(item: ListBookingsContentProps["item"]) {
-  return (item.bookingAssets ?? [])
-    .map((bookingAsset) => bookingAsset.asset)
-    .filter((asset): asset is NonNullable<typeof asset> => Boolean(asset));
-}
-
 function getCanonicalLoanName(item: ListBookingsContentProps["item"]) {
-  const names = Array.from(
-    new Set(getCanonicalLoanAssets(item).map(getLoanAssetDisplayName))
-  );
-
-  if (names.length === 1) {
-    const quantity = getLoanQuantity(item);
-    return quantity > 1 ? `${names[0]} × ${quantity}` : names[0];
+  const grouped = new Map<string, number>();
+  for (const bookingAsset of item.bookingAssets ?? []) {
+    if (!bookingAsset.asset) continue;
+    const name = getLoanAssetDisplayName(bookingAsset.asset);
+    grouped.set(name, (grouped.get(name) ?? 0) + (bookingAsset.quantity ?? 1));
   }
-  if (names.length > 1) return `${names[0]} + ${names.length - 1} more`;
+  if (grouped.size) {
+    return Array.from(grouped, ([name, quantity]) =>
+      formatBookedQuantityTitle(quantity, name)
+    ).join(" · ");
+  }
   return getLoanDisplayName(item.name);
-}
-
-function getLoanQuantity(item: ListBookingsContentProps["item"]) {
-  const bookingAssets = item.bookingAssets ?? [];
-  if (bookingAssets.length === 0) return item._count.bookingAssets;
-
-  return bookingAssets.reduce(
-    (total, bookingAsset) => total + (bookingAsset.quantity ?? 1),
-    0
-  );
 }
 
 function LoanThumbnail({
@@ -386,7 +373,7 @@ export default function ListBookingsContent({
                   booking={{
                     ...item,
                     name: displayName,
-                    displayQuantity: getLoanQuantity(item),
+                    showEquipmentLabel: true,
                   }}
                 />
                 <UnassignedModelUnitsPill
@@ -564,7 +551,7 @@ function LoanActionButton({
       aria-label={`Open loan ${item.name}`}
       variant="secondary"
       tooltip="Open loan"
-      className="size-8 rounded-lg p-1.5 text-gray-600 hover:text-red-800 focus:ring-red-300"
+      className="size-8 rounded-lg p-1.5 text-gray-600 hover:text-red-800 focus:ring-primary-300"
     >
       <ArrowUpRight className="size-4" aria-hidden="true" />
     </Button>
@@ -605,7 +592,7 @@ function IoioStaffLoanActions({
             onClick={(event) => {
               event.stopPropagation();
             }}
-            className="inline-flex size-8 items-center justify-center rounded-lg border border-gray-200 text-gray-600 hover:border-red-200 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-red-300"
+            className="inline-flex size-8 items-center justify-center rounded-lg border border-gray-200 text-gray-600 hover:border-red-200 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-primary-300"
           >
             <MoreHorizontal className="size-4" aria-hidden="true" />
           </button>
@@ -666,7 +653,7 @@ function IoioStaffLoanActions({
                 onChange={(event) => setSubject(event.target.value)}
                 required
                 maxLength={200}
-                className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal outline-none focus:border-red-600 focus:ring-2 focus:ring-red-100"
+                className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-100"
               />
             </label>
             <label className="block text-sm font-semibold text-gray-900">
@@ -678,7 +665,7 @@ function IoioStaffLoanActions({
                 required
                 maxLength={5000}
                 rows={7}
-                className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal outline-none focus:border-red-600 focus:ring-2 focus:ring-red-100"
+                className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-100"
               />
             </label>
             {fetcher.data && !fetcher.data.ok ? (
@@ -713,7 +700,7 @@ function IoioStaffLoanActions({
               <button
                 type="submit"
                 disabled={fetcher.state !== "idle" || !borrowerEmail}
-                className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {fetcher.state === "submitting" ? "Sending..." : "Send email"}
               </button>
@@ -790,7 +777,7 @@ export function MobileListBookingsContent({
                     ? {
                         ...item,
                         name: displayName,
-                        displayQuantity: getLoanQuantity(item),
+                        showEquipmentLabel: true,
                       }
                     : item
                 }

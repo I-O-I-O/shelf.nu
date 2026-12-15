@@ -10,7 +10,7 @@ import { config } from "~/config/shelf.config";
 import { formatCurrency } from "~/utils/currency";
 import { isFormProcessing } from "~/utils/form";
 import { tw } from "~/utils/tw";
-import { ShelfSymbolLogo } from "../marketing/logos";
+import { IoioSymbolLogo } from "../marketing/logos";
 import { Button } from "../shared/button";
 import { Card } from "../shared/card";
 import { GrayBadge } from "../shared/gray-badge";
@@ -213,7 +213,7 @@ export function ChoosePurpose({
   return (
     <>
       <div className="flex flex-col items-center p-4 sm:p-6">
-        <ShelfSymbolLogo className="mb-4 size-8" />
+        <IoioSymbolLogo className="mb-4 size-8" />
         <div className="mb-4 max-w-2xl text-center">
           <h3 className="text-2xl font-semibold text-gray-900">
             How would you like to get started with Shelf?

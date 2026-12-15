@@ -211,7 +211,7 @@ export default function IoioReportComplete() {
           variant="primary"
           width="full"
           size="md"
-          className="min-h-12 rounded-xl border-red-700 bg-red-700 px-5 text-base font-bold text-white hover:bg-red-800 focus:ring-red-600"
+          className="min-h-12 rounded-xl border-primary-600 bg-primary-600 px-5 text-base font-bold text-white hover:bg-primary-700 focus:ring-primary-600"
         >
           Finish
         </Button>

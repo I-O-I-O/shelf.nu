@@ -188,7 +188,7 @@ export default function AccessApprovalSettingsPage() {
             id="required"
             value="on"
             defaultChecked={settings.required}
-            className="mt-1 size-4 rounded border-gray-300 text-red-700 focus:ring-red-700"
+            className="mt-1 size-4 rounded border-gray-300 text-red-700 focus:ring-primary-700"
           />
           <span>
             <span className="flex items-center gap-2 text-sm font-semibold text-gray-900">

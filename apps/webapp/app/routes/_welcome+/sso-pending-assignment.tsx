@@ -10,7 +10,7 @@
 import type { Prisma } from "@prisma/client";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { Form, redirect } from "react-router";
-import { ShelfSymbolLogo } from "~/components/marketing/logos";
+import { IoioSymbolLogo } from "~/components/marketing/logos";
 import { Button } from "~/components/shared/button";
 import { getUserOrganizations } from "~/modules/organization/service.server";
 import { getUserByID } from "~/modules/user/service.server";
@@ -51,7 +51,7 @@ export async function loader({ context }: LoaderFunctionArgs) {
 export default function SsoPendingAssignment() {
   return (
     <div className="flex flex-col items-center px-6 py-12 text-center md:px-12">
-      <ShelfSymbolLogo className="mb-6 size-12" />
+      <IoioSymbolLogo className="mb-6 size-12" />
 
       <h1 className="mb-2 text-[24px] font-semibold">No workspace assigned</h1>
 

@@ -15,6 +15,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import {
   getAllEntriesForCreateAndEdit,
   getAsset,
+  getTrackingConversionAssessment,
   updateAsset,
   updateAssetMainImage,
 } from "~/modules/asset/service.server";
@@ -39,6 +40,7 @@ import { action, loader } from "~/routes/_layout+/assets.$assetId_.edit";
 vi.mock("~/modules/asset/service.server", () => ({
   getAllEntriesForCreateAndEdit: vi.fn(),
   getAsset: vi.fn(),
+  getTrackingConversionAssessment: vi.fn().mockResolvedValue(null),
   bulkUpdateAssetCategory: vi.fn(),
   bulkUpdateAssetLocation: vi.fn(),
   updateAsset: vi.fn().mockResolvedValue({ id: "asset-1", title: "A" }),

@@ -934,7 +934,7 @@ export default function PurchasingPage() {
                       }&purchaseItemId=${encodeURIComponent(
                         item.id
                       )}&returnToPurchasing=${encodeURIComponent(year)}`}
-                      className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800"
+                      className="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700"
                     >
                       Register {item.name} in Inventory
                     </Link>
@@ -1075,7 +1075,7 @@ export default function PurchasingPage() {
             >
               Cancel
             </button>
-            <button className="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800">
+            <button className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700">
               Save
             </button>
           </div>
@@ -1159,7 +1159,7 @@ export default function PurchasingPage() {
             <button
               type="button"
               onClick={() => setAddPurchaseOpen(true)}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 text-sm font-semibold text-white hover:bg-primary-700"
             >
               <Plus className="size-4 shrink-0" /> Add planned purchase
             </button>
@@ -1199,7 +1199,7 @@ export default function PurchasingPage() {
                   }
                 )
               }
-              className="rounded-md bg-red-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-md bg-primary-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Mark purchased
             </button>
@@ -1332,7 +1332,7 @@ export default function PurchasingPage() {
                       aria-label={`Select ${request.title}`}
                       checked={selectedPurchaseIds.has(request.id)}
                       onChange={() => togglePurchaseSelection(request.id)}
-                      className="row-span-3 ml-1 size-4 self-center accent-red-700"
+                      className="row-span-3 ml-1 size-4 self-center accent-primary-700"
                     />
                     <div className="col-start-2 row-start-1 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 lg:flex-nowrap">
                       <div className="flex min-w-0 items-baseline gap-2">
@@ -1416,7 +1416,7 @@ export default function PurchasingPage() {
                           <button
                             type="button"
                             aria-label={`Actions for ${request.title}`}
-                            className="flex size-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 shadow-sm hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
+                            className="flex size-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 shadow-sm hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-700"
                           >
                             <MoreHorizontal
                               aria-hidden="true"
@@ -1571,7 +1571,7 @@ export default function PurchasingPage() {
                               item.id
                             )}&returnToPurchasing=${encodeURIComponent(year)}`}
                             aria-label={`Register ${item.name} in Inventory`}
-                            className="rounded-md bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800"
+                            className="rounded-md bg-primary-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-700"
                           >
                             Register in Inventory
                           </Link>
@@ -1581,7 +1581,7 @@ export default function PurchasingPage() {
                           <button
                             type="button"
                             aria-label={`Actions for ${purchaseLabel}`}
-                            className="flex size-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 shadow-sm hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
+                            className="flex size-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 shadow-sm hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-700"
                           >
                             <MoreHorizontal
                               aria-hidden="true"
@@ -1687,7 +1687,7 @@ export default function PurchasingPage() {
                         <input type="hidden" name="academicYear" value={year} />
                         <button
                           type="submit"
-                          className="rounded-lg border border-red-700 bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:border-red-800 hover:bg-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2"
+                          className="rounded-lg border border-red-700 bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:border-red-800 hover:bg-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 focus-visible:ring-offset-2"
                         >
                           Remove purchase
                         </button>
@@ -1837,7 +1837,7 @@ function PurchasingModal({
             type="button"
             aria-label={`Close ${title}`}
             onClick={onClose}
-            className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-red-700"
+            className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-700"
           >
             <X aria-hidden="true" className="size-4" />
           </button>
@@ -2028,7 +2028,7 @@ function PurchaseRequestForm({
             name="reserveBudget"
             value="1"
             defaultChecked={request?.status === "RESERVED"}
-            className="mt-0.5 size-4 accent-red-700"
+            className="mt-0.5 size-4 accent-primary-700"
           />
           <span>
             {isEditing ? "Reserved" : "Reserve budget now"}
@@ -2047,7 +2047,7 @@ function PurchaseRequestForm({
           >
             Cancel
           </button>
-          <button className="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800">
+          <button className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700">
             {isEditing ? "Save changes" : "Add purchase"}
           </button>
         </div>
@@ -2241,7 +2241,7 @@ function PurchaseRecordFields({
         assets={assets}
       />
       <div className="flex flex-wrap gap-2">
-        <button className="rounded-md bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-800">
+        <button className="rounded-md bg-primary-600 px-4 py-2 font-semibold text-white hover:bg-primary-700">
           Confirm purchase
         </button>
       </div>

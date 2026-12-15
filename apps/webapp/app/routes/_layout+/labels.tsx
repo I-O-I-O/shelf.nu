@@ -1382,7 +1382,7 @@ export default function LabelsPage() {
                     className={`rounded-lg border p-2 text-sm font-bold ${
                       labelType === type
                         ? "border-gray-950 bg-gray-950 text-white"
-                        : "border-gray-300 bg-white text-gray-800 hover:border-red-300 hover:text-red-800"
+                        : "border-gray-300 bg-white text-gray-800 hover:border-primary-300 hover:text-primary-800"
                     }`}
                   >
                     {sourceTypeTitle(type)}
@@ -1407,7 +1407,7 @@ export default function LabelsPage() {
                           ? "Search kits..."
                           : "Search items..."
                       }
-                      className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm font-normal text-gray-900 outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100"
+                      className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm font-normal text-gray-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
                     />
                   </label>
                   {labelType === "kit" ? (
@@ -1419,7 +1419,7 @@ export default function LabelsPage() {
                           onChange={(event) =>
                             chooseKitSource(event.target.value)
                           }
-                          className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900 outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100"
+                          className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
                         >
                           <option value="">Select a kit to label</option>
                           {kitSourceOptions.map((candidate) => (
@@ -1438,7 +1438,7 @@ export default function LabelsPage() {
                           <button
                             type="button"
                             onClick={selectAllUnitsForCurrentKit}
-                            className="mb-1 rounded-md p-1 text-xs font-bold text-red-700 hover:bg-red-50"
+                            className="mb-1 rounded-md p-1 text-xs font-bold text-primary-700 hover:bg-primary-50"
                           >
                             {allKitUnitsSelected
                               ? "Deselect all"
@@ -1461,7 +1461,7 @@ export default function LabelsPage() {
                                   )}`}
                                   checked={selectedKitUnitIds.includes(unit.id)}
                                   onChange={() => toggleKitUnit(unit.id)}
-                                  className="size-4 shrink-0 accent-red-700"
+                                  className="size-4 shrink-0 accent-primary-700"
                                 />
                                 <span className="font-bold text-gray-900">
                                   {getIoioPhysicalUnitDisplayName({
@@ -1511,7 +1511,7 @@ export default function LabelsPage() {
                               );
                             }
                           }}
-                          className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900 outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100"
+                          className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
                         >
                           <option value="">Select item</option>
                           {filteredItems.map((candidate) => (
@@ -1535,7 +1535,7 @@ export default function LabelsPage() {
                     <select
                       value={roomId}
                       onChange={(event) => chooseRoom(event.target.value)}
-                      className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900 outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100"
+                      className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
                     >
                       <option value="">Select room</option>
                       {rooms.map((room) => (
@@ -1552,7 +1552,7 @@ export default function LabelsPage() {
                       <select
                         value={sectionId}
                         onChange={(event) => chooseSection(event.target.value)}
-                        className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900 outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100"
+                        className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
                       >
                         <option value="">
                           {labelType === "shelf"
@@ -1574,7 +1574,7 @@ export default function LabelsPage() {
                       <select
                         value={shelfId}
                         onChange={(event) => chooseShelf(event.target.value)}
-                        className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900 outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100"
+                        className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
                       >
                         <option value="">Select shelf</option>
                         {shelves.map((shelf) => (
@@ -1594,7 +1594,7 @@ export default function LabelsPage() {
                         onChange={(event) =>
                           chooseContainer(event.target.value)
                         }
-                        className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900 outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100"
+                        className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
                       >
                         <option value="">Select container</option>
                         {boxes.map((box) => (
@@ -1625,7 +1625,7 @@ export default function LabelsPage() {
                                   entry.id === location.id
                               )}
                               onChange={() => toggleBatchLocation(location.id)}
-                              className="size-4 accent-red-700"
+                              className="size-4 accent-primary-700"
                             />
                             {normalizeIoioLabelText(location.name)}
                           </label>
@@ -1655,7 +1655,7 @@ export default function LabelsPage() {
                         setLabelColorWasChosen(true);
                         setLabelColor(event.target.value);
                       }}
-                      className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900 outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100"
+                      className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
                     >
                       {IOIO_LABEL_COLORS.map((color) => (
                         <option key={color.color} value={color.color}>
@@ -1677,7 +1677,7 @@ export default function LabelsPage() {
                       )
                     }
                     placeholder="e.g. Workshop Kit"
-                    className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900 outline-none placeholder:text-gray-400 focus:border-red-500 focus:ring-2 focus:ring-red-100"
+                    className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900 outline-none placeholder:text-gray-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
                   />
                   <span className="mt-1 block text-xs font-normal text-gray-500">
                     Adds a small custom name to the printed label.
@@ -1694,7 +1694,7 @@ export default function LabelsPage() {
                           [labelType]: event.target.checked,
                         }))
                       }
-                      className="size-4 accent-red-700"
+                      className="size-4 accent-primary-700"
                     />
                     Include QR
                   </label>
@@ -1707,7 +1707,7 @@ export default function LabelsPage() {
                       onChange={(event) =>
                         setShowTypeLabel(event.target.checked)
                       }
-                      className="size-4 accent-red-700"
+                      className="size-4 accent-primary-700"
                     />
                     Show type label
                   </label>
@@ -1729,7 +1729,7 @@ export default function LabelsPage() {
                   title="Decrease size"
                   disabled={printSizeKey === IOIO_PRINT_SIZE_ORDER[0]}
                   onClick={() => stepPrintSize(-1)}
-                  className="inline-flex size-9 items-center justify-center rounded-lg border border-gray-300 bg-white text-lg font-bold text-gray-800 hover:border-red-300 hover:text-red-800 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex size-9 items-center justify-center rounded-lg border border-gray-300 bg-white text-lg font-bold text-gray-800 hover:border-primary-300 hover:text-primary-800 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <span aria-hidden="true">−</span>
                 </button>
@@ -1755,8 +1755,8 @@ export default function LabelsPage() {
                     onClick={() => setPrintSizeKey(preset.key)}
                     className={`inline-flex size-9 items-center justify-center rounded-lg border text-sm font-black ${
                       printSizeKey === preset.key
-                        ? "border-red-700 bg-red-700 text-white"
-                        : "border-gray-300 bg-white text-gray-800 hover:border-red-300 hover:text-red-800"
+                        ? "border-primary-600 bg-primary-600 text-white"
+                        : "border-gray-300 bg-white text-gray-800 hover:border-primary-300 hover:text-primary-800"
                     }`}
                   >
                     {preset.label}
@@ -1771,14 +1771,14 @@ export default function LabelsPage() {
                     IOIO_PRINT_SIZE_ORDER[IOIO_PRINT_SIZE_ORDER.length - 1]
                   }
                   onClick={() => stepPrintSize(1)}
-                  className="inline-flex size-9 items-center justify-center rounded-lg border border-gray-300 bg-white text-lg font-bold text-gray-800 hover:border-red-300 hover:text-red-800 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex size-9 items-center justify-center rounded-lg border border-gray-300 bg-white text-lg font-bold text-gray-800 hover:border-primary-300 hover:text-primary-800 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <span aria-hidden="true">+</span>
                 </button>
               </div>
 
-              <div className="ioio-label-size-summary mt-2 flex items-center justify-between gap-3 rounded-lg bg-red-50 px-3 py-2">
-                <span className="text-xs font-bold uppercase tracking-wide text-red-800">
+              <div className="ioio-label-size-summary mt-2 flex items-center justify-between gap-3 rounded-lg bg-primary-50 px-3 py-2">
+                <span className="text-xs font-bold uppercase tracking-wide text-primary-800">
                   Size: {printSizeKey.toUpperCase()}
                 </span>
                 <span
@@ -1792,7 +1792,7 @@ export default function LabelsPage() {
 
               {printUnavailableReason ? (
                 <p
-                  className="mt-2 text-[11px] leading-4 text-red-700"
+                  className="mt-2 text-[11px] leading-4 text-primary-700"
                   role="alert"
                 >
                   {printUnavailableReason}
@@ -1822,7 +1822,7 @@ export default function LabelsPage() {
                   onClick={() =>
                     setLabelQueue((current) => clearIoioLabelQueue(current))
                   }
-                  className="rounded-md px-2 py-1 text-xs font-bold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:text-gray-400"
+                  className="rounded-md px-2 py-1 text-xs font-bold text-primary-700 hover:bg-primary-50 disabled:cursor-not-allowed disabled:text-gray-400"
                 >
                   Clear selection
                 </button>
@@ -1845,7 +1845,7 @@ export default function LabelsPage() {
                             removeIoioLabelFromQueue(current, entry)
                           )
                         }
-                        className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-gray-500 hover:bg-white hover:text-red-700"
+                        className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-gray-500 hover:bg-white hover:text-primary-700"
                       >
                         <span aria-hidden="true">×</span>
                       </button>
@@ -1945,7 +1945,7 @@ export default function LabelsPage() {
                     </div>
                   </div>
                   <p
-                    className="mt-2 text-center text-sm font-semibold text-red-700"
+                    className="mt-2 text-center text-sm font-semibold text-primary-700"
                     role="alert"
                   >
                     {printUnavailableReason}
@@ -2071,7 +2071,7 @@ export default function LabelsPage() {
                 type="button"
                 disabled={!currentLabel || Boolean(printUnavailableReason)}
                 onClick={printLabels}
-                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-bold text-gray-800 hover:border-red-300 hover:bg-red-50 hover:text-red-800 disabled:cursor-not-allowed disabled:text-gray-400"
+                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-bold text-gray-800 hover:border-primary-300 hover:bg-primary-50 hover:text-primary-800 disabled:cursor-not-allowed disabled:text-gray-400"
               >
                 Print / PDF
               </button>

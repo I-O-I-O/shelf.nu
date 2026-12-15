@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { ShelfSidebarLogo } from "~/components/marketing/logos";
+import { IoioSidebarLogo } from "~/components/marketing/logos";
 import { useSidebarNavItems } from "~/hooks/use-sidebar-nav-items";
 import OrganizationSelector from "./organization-selector";
 import {
@@ -23,7 +23,7 @@ export default function AppSidebar(props: AppSidebarProps) {
     <Sidebar collapsible="icon" {...props}>
       <SidebarHeader className={state === "collapsed" ? "px-0" : ""}>
         <div className="my-2 flex items-center">
-          <ShelfSidebarLogo minimized={state === "collapsed"} />
+          <IoioSidebarLogo minimized={state === "collapsed"} />
         </div>
 
         <OrganizationSelector />

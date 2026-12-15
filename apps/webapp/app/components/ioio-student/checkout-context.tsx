@@ -19,6 +19,7 @@ export type StudentCheckoutItem = {
   availableQuantity: number;
   maxBorrowDays: number | null;
   requiresBorrowApproval?: boolean;
+  borrowApprovalReason?: string | null;
   requiresStaffPreparation?: boolean;
   location: string | null;
   candidateAssetIds: string[];
@@ -126,6 +127,10 @@ function normalizeSavedItem(value: unknown): StudentCheckoutItem | null {
     maxBorrowDays:
       typeof item.maxBorrowDays === "number" ? item.maxBorrowDays : null,
     requiresBorrowApproval: item.requiresBorrowApproval === true,
+    borrowApprovalReason:
+      typeof item.borrowApprovalReason === "string"
+        ? item.borrowApprovalReason
+        : null,
     requiresStaffPreparation: item.requiresStaffPreparation === true,
     location: typeof item.location === "string" ? item.location : null,
     candidateAssetIds: candidateAssetIds.length ? candidateAssetIds : [item.id],
@@ -152,6 +157,11 @@ function checkoutItemFromAsset(
     requiresBorrowApproval:
       "requiresBorrowApproval" in asset &&
       asset.requiresBorrowApproval === true,
+    borrowApprovalReason:
+      "borrowApprovalReason" in asset &&
+      typeof asset.borrowApprovalReason === "string"
+        ? asset.borrowApprovalReason
+        : null,
     requiresStaffPreparation: asset.requiresStaffPreparation,
     location:
       asset.locations[0]?.displayPath ?? asset.locations[0]?.name ?? null,

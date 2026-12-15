@@ -531,7 +531,7 @@ export default function HandbookPdfImportPage() {
           <button
             type="submit"
             disabled={navigation.state === "submitting"}
-            className="inline-flex h-10 items-center rounded-lg bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-60"
+            className="inline-flex h-10 items-center rounded-lg bg-primary-600 px-4 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-60"
           >
             {navigation.state === "submitting"
               ? "Processing PDF…"

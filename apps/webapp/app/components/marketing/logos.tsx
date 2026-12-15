@@ -1,27 +1,27 @@
-import { ShelfTypography } from "~/components/icons/library";
+import { IOIO_LOGO_RED_PATH, IOIO_SYMBOL_PATH } from "~/config/ioio-brand";
 import { config } from "~/config/shelf.config";
 import { tw } from "~/utils/tw";
 import When from "../when/when";
 
 /**
  * Logo shown in the sidebar
- * If a custom logo is used, we dynamically show that or the symbol depending on {optimisticMinimizedSidebar}
+ * Show the red full logo on the light sidebar and the app icon when collapsed.
  */
-export const ShelfSidebarLogo = ({ minimized }: { minimized: boolean }) => {
+export const IoioSidebarLogo = ({ minimized }: { minimized: boolean }) => {
   const { logoPath } = config;
 
-  /** If a custom logo is used, we just use that instead of doing the dynamic shelf typograpy */
+  /** Use configured brand assets when present. */
   if (logoPath) {
     return minimized ? (
       <img
         src={logoPath.symbol}
-        alt="Shelf Logo"
+        alt="IOIO Lab"
         className="mx-1.5 inline h-[32px] transition duration-150 ease-linear"
       />
     ) : (
       <img
         src={logoPath.fullLogo}
-        alt="Shelf Logo"
+        alt="IOIO Lab"
         className="mx-1.5 inline h-[32px] transition duration-150 ease-linear"
       />
     );
@@ -30,14 +30,16 @@ export const ShelfSidebarLogo = ({ minimized }: { minimized: boolean }) => {
   return (
     <>
       <img
-        src="/static/images/shelf-symbol.png"
-        alt="Shelf Logo"
+        src={IOIO_SYMBOL_PATH}
+        alt="IOIO Lab"
         className="mx-1.5 inline h-[32px]"
       />
       <When truthy={!minimized}>
-        <span className="logo-text transition duration-150 ease-linear">
-          <ShelfTypography />
-        </span>
+        <img
+          src={IOIO_LOGO_RED_PATH}
+          alt="IOIO Lab"
+          className="mx-1.5 inline h-[32px] transition duration-150 ease-linear"
+        />
       </When>
     </>
   );
@@ -46,54 +48,40 @@ export const ShelfSidebarLogo = ({ minimized }: { minimized: boolean }) => {
 /**
  * Logo shown in the header for mobile screen sizes
  */
-export const ShelfMobileLogo = () => {
+export const IoioMobileLogo = () => {
   const { logoPath } = config;
 
   if (logoPath) {
-    return <img src={logoPath.fullLogo} alt="Shelf Logo" className="h-full" />;
+    return <img src={logoPath.fullLogo} alt="IOIO Lab" className="h-full" />;
   }
 
-  return (
-    <img
-      src="/static/images/logo-full-color(x2).png"
-      alt="logo"
-      className="h-full"
-    />
-  );
+  return <img src={IOIO_LOGO_RED_PATH} alt="IOIO Lab" className="h-full" />;
 };
 
 /**
  * Lego symbol
  */
-export const ShelfSymbolLogo = ({ className }: { className?: string }) => {
+export const IoioSymbolLogo = ({ className }: { className?: string }) => {
   const { logoPath } = config;
   const classes = tw("mx-auto mb-2 size-12", className);
 
   if (logoPath) {
-    return <img src={logoPath.symbol} alt="Shelf Logo" className={classes} />;
+    return <img src={logoPath.symbol} alt="IOIO Lab" className={classes} />;
   }
 
-  return (
-    <img src="/static/images/shelf-symbol.png" alt="logo" className={classes} />
-  );
+  return <img src={IOIO_SYMBOL_PATH} alt="IOIO Lab" className={classes} />;
 };
 
 /**
  * Full logo
  */
-export const ShelfFullLogo = ({ className }: { className?: string }) => {
+export const IoioFullLogo = ({ className }: { className?: string }) => {
   const { logoPath } = config;
   const classes = tw(className);
 
   if (logoPath) {
-    return <img src={logoPath.fullLogo} alt="Shelf Logo" className={classes} />;
+    return <img src={logoPath.fullLogo} alt="IOIO Lab" className={classes} />;
   }
 
-  return (
-    <img
-      src="/static/images/logo-full-color(x2).png"
-      alt="logo"
-      className={classes}
-    />
-  );
+  return <img src={IOIO_LOGO_RED_PATH} alt="IOIO Lab" className={classes} />;
 };

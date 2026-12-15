@@ -401,7 +401,7 @@ export default function EmailSettingsPage() {
           Manage your personal email preferences in{" "}
           <Link
             to="/ioio/settings/email-preferences"
-            className="font-semibold text-red-700 underline hover:text-red-800"
+            className="font-semibold text-primary-700 underline hover:text-primary-800"
           >
             your IOIO account settings
           </Link>
@@ -431,7 +431,7 @@ export default function EmailSettingsPage() {
               onClick={() => setCategory(item)}
               className={`rounded-lg border px-3 py-2 text-sm font-medium ${
                 category === item
-                  ? "border-red-700 bg-red-700 text-white"
+                  ? "border-primary-600 bg-primary-600 text-white"
                   : "border-gray-200 bg-white text-gray-800 hover:bg-gray-50"
               }`}
             >
@@ -449,7 +449,7 @@ export default function EmailSettingsPage() {
                 onClick={() => setSelectedKey(template.key)}
                 className={`rounded-lg border p-3 text-left text-sm ${
                   selected?.key === template.key
-                    ? "border-red-700 bg-red-700 text-white"
+                    ? "border-primary-600 bg-primary-600 text-white"
                     : "border-gray-200 hover:bg-gray-50"
                 }`}
               >
@@ -787,7 +787,7 @@ function EditableTemplateEditor({ template }: { template: Template }) {
             name="intent"
             value="save-template"
             disabled={busy}
-            className="rounded-lg bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-800"
+            className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700"
           >
             Save changes
           </button>

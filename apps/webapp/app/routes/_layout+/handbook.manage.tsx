@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { DragEvent as ReactDragEvent } from "react";
-import { GripVertical } from "lucide-react";
+import { GripVertical, Trash2Icon } from "lucide-react";
 import type {
   ActionFunctionArgs,
   LoaderFunctionArgs,
@@ -25,10 +25,20 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "~/components/shared/dropdown";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "~/components/shared/modal";
 import { requireIoioHandbookRead } from "~/modules/ioio-handbook/access.server";
 import {
   archiveHandbookArticle,
   createHandbookCategory,
+  deleteHandbookCategory,
   deleteHandbookArticlePermanently,
   HandbookValidationError,
   listHandbookCategoriesForManagement,
@@ -94,6 +104,7 @@ export async function action({ context, request }: ActionFunctionArgs) {
   const handbookManagementIntent =
     intent === "create-category" ||
     intent === "rename-category" ||
+    intent === "delete-category" ||
     intent === "set-visibility" ||
     intent === "move-before" ||
     intent === "move-after";
@@ -139,6 +150,42 @@ export async function action({ context, request }: ActionFunctionArgs) {
           message: category.unchanged
             ? `“${category.name}” is already the category name.`
             : `Renamed category to “${category.name}”.`,
+        });
+      }
+
+      if (intent === "delete-category") {
+        const categoryId = String(form.get("categoryId") ?? "").trim();
+        const targetCategoryId = String(
+          form.get("targetCategoryId") ?? ""
+        ).trim();
+        if (!categoryId || categoryId.length > 40) {
+          return data(
+            {
+              success: false as const,
+              intent,
+              message: "Choose a valid Handbook category.",
+            },
+            { status: 400 }
+          );
+        }
+        const result = await deleteHandbookCategory({
+          organizationId: auth.organizationId,
+          categoryId,
+          targetCategoryId: targetCategoryId || null,
+        });
+        const movedCount = result.movedArticles + result.movedObservations;
+        return payload({
+          success: true as const,
+          intent,
+          message: movedCount
+            ? `Deleted “${result.name}” and moved ${
+                result.movedArticles
+              } article${result.movedArticles === 1 ? "" : "s"} and ${
+                result.movedObservations
+              } review note${
+                result.movedObservations === 1 ? "" : "s"
+              } to the selected category.`
+            : `Deleted “${result.name}”.`,
         });
       }
 
@@ -299,6 +346,10 @@ export default function HandbookManagePage() {
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(
     null
   );
+  const [deletingCategoryId, setDeletingCategoryId] = useState<string | null>(
+    null
+  );
+  const [deleteTargetCategoryId, setDeleteTargetCategoryId] = useState("");
   const [collapsedCategoryIds, setCollapsedCategoryIds] = useState<Set<string>>(
     () => new Set()
   );
@@ -342,6 +393,19 @@ export default function HandbookManagePage() {
       if (actionData.intent === "rename-category") setEditingCategoryId(null);
     }
   }, [actionData]);
+
+  useEffect(() => {
+    if (
+      fetcher.data &&
+      "success" in fetcher.data &&
+      fetcher.data.success &&
+      "intent" in fetcher.data &&
+      fetcher.data.intent === "delete-category"
+    ) {
+      setDeletingCategoryId(null);
+      setDeleteTargetCategoryId("");
+    }
+  }, [fetcher.data]);
 
   function toggleCategory(categoryId: string) {
     setCollapsedCategoryIds((current) => {
@@ -415,6 +479,15 @@ export default function HandbookManagePage() {
     fetcher.data && "success" in fetcher.data
       ? fetcher.data.success
       : undefined;
+  const deletingCategory = categories.find(
+    (category) => category.id === deletingCategoryId
+  );
+  const deleteArticleCount = deletingCategory?._count.articles ?? 0;
+  const deleteObservationCount = deletingCategory?._count.observations ?? 0;
+  const deleteHasContent = deleteArticleCount + deleteObservationCount > 0;
+  const deleteDestinationCategories = categories.filter(
+    (category) => category.id !== deletingCategoryId
+  );
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
@@ -436,7 +509,7 @@ export default function HandbookManagePage() {
         <button
           type="button"
           onClick={() => setAdding((current) => !current)}
-          className="inline-flex h-10 items-center rounded-lg bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800"
+          className="inline-flex h-10 items-center rounded-lg bg-primary-600 px-4 text-sm font-semibold text-white hover:bg-primary-700"
         >
           + New category
         </button>
@@ -480,7 +553,7 @@ export default function HandbookManagePage() {
               name="name"
               maxLength={80}
               autoFocus
-              className="mt-1 block h-10 w-full rounded-lg border border-gray-300 px-3 font-normal focus:border-red-700 focus:outline-none focus:ring-2 focus:ring-red-100"
+              className="mt-1 block h-10 w-full rounded-lg border border-gray-300 px-3 font-normal focus:border-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-100"
             />
           </label>
           <div className="mt-3 flex justify-end gap-2">
@@ -493,13 +566,96 @@ export default function HandbookManagePage() {
             </button>
             <button
               disabled={formBusy}
-              className="inline-flex h-9 items-center rounded-lg bg-red-700 px-3 text-sm font-semibold text-white disabled:opacity-60"
+              className="inline-flex h-9 items-center rounded-lg bg-primary-600 px-3 text-sm font-semibold text-white disabled:opacity-60"
             >
               Create category
             </button>
           </div>
         </Form>
       ) : null}
+
+      <AlertDialog
+        open={Boolean(deletingCategory)}
+        onOpenChange={(open) => {
+          if (!open && fetcher.state === "idle") {
+            setDeletingCategoryId(null);
+            setDeleteTargetCategoryId("");
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Delete “{deletingCategory?.name ?? "this category"}”?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteHasContent
+                ? `This category contains ${deleteArticleCount} article${
+                    deleteArticleCount === 1 ? "" : "s"
+                  } and ${deleteObservationCount} review note${
+                    deleteObservationCount === 1 ? "" : "s"
+                  }. Move the content to another category before deleting. Article content and order will be preserved.`
+                : "This category is empty. Deleting it will not change any Handbook articles or review notes."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <fetcher.Form method="post" className="space-y-4">
+            <input type="hidden" name="intent" value="delete-category" />
+            <input
+              type="hidden"
+              name="categoryId"
+              value={deletingCategoryId ?? ""}
+            />
+            {deleteHasContent ? (
+              deleteDestinationCategories.length ? (
+                <label className="block text-sm font-semibold text-gray-800">
+                  Move content to
+                  <select
+                    name="targetCategoryId"
+                    value={deleteTargetCategoryId}
+                    onChange={(event) =>
+                      setDeleteTargetCategoryId(event.currentTarget.value)
+                    }
+                    className="mt-1 block h-10 w-full rounded-lg border border-gray-300 bg-white px-3 font-normal focus:border-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-100"
+                  >
+                    <option value="">Choose a category</option>
+                    {deleteDestinationCategories.map((category) => (
+                      <option key={category.id} value={category.id}>
+                        {category.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  Create another Handbook category first so this content has a
+                  safe destination.
+                </p>
+              )
+            ) : null}
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={fetcher.state !== "idle"}>
+                Cancel
+              </AlertDialogCancel>
+              <button
+                type="submit"
+                disabled={
+                  fetcher.state !== "idle" ||
+                  (deleteHasContent &&
+                    (!deleteDestinationCategories.length ||
+                      !deleteTargetCategoryId))
+                }
+                className="inline-flex min-h-9 items-center justify-center rounded-lg bg-error-600 px-4 text-sm font-semibold text-white hover:bg-error-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {fetcher.state !== "idle"
+                  ? "Deleting…"
+                  : deleteHasContent
+                  ? "Move content and delete category"
+                  : "Delete category"}
+              </button>
+            </AlertDialogFooter>
+          </fetcher.Form>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Form
         method="get"
@@ -589,6 +745,22 @@ export default function HandbookManagePage() {
                       >
                         Rename category
                       </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className="text-error-700"
+                        onSelect={() => {
+                          setDeletingCategoryId(category.id);
+                          setDeleteTargetCategoryId(
+                            categories.find((item) => item.id !== category.id)
+                              ?.id ?? ""
+                          );
+                        }}
+                      >
+                        <Trash2Icon
+                          aria-hidden="true"
+                          className="mr-2 size-4"
+                        />
+                        Delete category
+                      </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
@@ -617,7 +789,7 @@ export default function HandbookManagePage() {
                         defaultValue={category.name}
                         autoFocus
                         aria-label={`Name for ${category.name}`}
-                        className="mt-1 block h-10 w-full rounded-lg border border-gray-300 bg-white px-3 font-normal focus:border-red-700 focus:outline-none focus:ring-2 focus:ring-red-100"
+                        className="mt-1 block h-10 w-full rounded-lg border border-gray-300 bg-white px-3 font-normal focus:border-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-100"
                       />
                     </label>
                     <button
@@ -629,7 +801,7 @@ export default function HandbookManagePage() {
                     </button>
                     <button
                       disabled={formBusy}
-                      className="inline-flex h-9 items-center rounded-lg bg-red-700 px-3 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-60"
+                      className="inline-flex h-9 items-center rounded-lg bg-primary-600 px-3 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-60"
                     >
                       Save
                     </button>
@@ -700,7 +872,7 @@ export default function HandbookManagePage() {
                                   setDropTarget(null);
                                 }}
                                 onClick={(event) => event.preventDefault()}
-                                className={`flex size-9 shrink-0 items-center justify-center rounded text-gray-500 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
+                                className={`flex size-9 shrink-0 items-center justify-center rounded text-gray-500 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
                                   visibilityFilter === "ALL" &&
                                   articles.length > 1
                                     ? "cursor-grab active:cursor-grabbing"
@@ -784,7 +956,7 @@ export default function HandbookManagePage() {
 function DropIndicator({ after }: { after: boolean }) {
   return (
     <div
-      className={`pointer-events-none absolute inset-x-2 z-10 flex items-center gap-2 rounded bg-red-700 px-2 py-1 text-xs font-semibold text-white shadow sm:inset-x-4 ${
+      className={`pointer-events-none absolute inset-x-2 z-10 flex items-center gap-2 rounded bg-primary-600 px-2 py-1 text-xs font-semibold text-white shadow sm:inset-x-4 ${
         after ? "bottom-0 translate-y-1/2" : "top-0 -translate-y-1/2"
       }`}
     >

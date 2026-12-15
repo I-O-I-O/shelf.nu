@@ -12,6 +12,7 @@ import { useState } from "react";
 import { DonutChart, type Color } from "@tremor/react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { ClientOnly } from "remix-utils/client-only";
+import { ioioBrand } from "~/config/ioio-brand";
 
 import { tw } from "~/utils/tw";
 
@@ -231,7 +232,7 @@ export function DistributionDonut({
  */
 function getColorValue(colorName: string): string {
   const colorMap: Record<string, string> = {
-    primary: "#E4032E",
+    primary: ioioBrand.DEFAULT,
     blue: "#3b82f6",
     emerald: "#10b981",
     violet: "#8b5cf6",

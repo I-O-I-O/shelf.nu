@@ -81,6 +81,10 @@ import {
   upsertCustomField,
 } from "~/modules/custom-field/service.server";
 import type { CustomFieldDraftPayload } from "~/modules/custom-field/types";
+import {
+  IOIO_ACTIVE_EQUIPMENT_REPORT_STATUSES,
+  IOIO_PHYSICAL_UNIT_BLOCKING_REPORT_TYPES,
+} from "~/modules/ioio-student/report-problem.shared";
 import { bulkAssignKitCustody } from "~/modules/kit/service.server";
 import { MAX_LOCATION_HIERARCHY_DEPTH } from "~/modules/location/picker-select.server";
 import {
@@ -1506,6 +1510,9 @@ export async function createAsset({
   unitOfMeasure,
   requiresBorrowApproval = false,
   requiresStaffPreparation = false,
+  ioioBorrowApprovalOverride,
+  ioioStaffPreparationOverride,
+  ioioReturnInspectionOverride,
   requiresReturnPhoto = false,
   maxBorrowDays,
   extensionBorrowDays,
@@ -1528,6 +1535,9 @@ export async function createAsset({
   availableToBook?: Asset["availableToBook"];
   requiresBorrowApproval?: Asset["requiresBorrowApproval"];
   requiresStaffPreparation?: Asset["requiresStaffPreparation"];
+  ioioBorrowApprovalOverride?: Asset["ioioBorrowApprovalOverride"];
+  ioioStaffPreparationOverride?: Asset["ioioStaffPreparationOverride"];
+  ioioReturnInspectionOverride?: Asset["ioioReturnInspectionOverride"];
   requiresReturnPhoto?: Asset["requiresReturnPhoto"];
   maxBorrowDays?: Asset["maxBorrowDays"];
   extensionBorrowDays?: Asset["extensionBorrowDays"];
@@ -1642,6 +1652,9 @@ export async function createAsset({
         availableToBook,
         requiresBorrowApproval,
         requiresStaffPreparation,
+        ioioBorrowApprovalOverride,
+        ioioStaffPreparationOverride,
+        ioioReturnInspectionOverride,
         requiresReturnPhoto,
         maxBorrowDays,
         extensionBorrowDays,
@@ -1996,6 +2009,618 @@ export async function createAsset({
   });
 }
 
+const ACTIVE_TRACKING_CONVERSION_BOOKING_STATUSES = [
+  BookingStatus.DRAFT,
+  BookingStatus.RESERVED,
+  BookingStatus.ONGOING,
+  BookingStatus.OVERDUE,
+] as const;
+
+export type TrackingConversionBlocker = {
+  key: string;
+  title: string;
+  detail: string;
+  href?: string;
+};
+
+export type TrackingConversionAssessment = {
+  direction: "QUANTITY_TO_INDIVIDUAL" | "INDIVIDUAL_TO_QUANTITY";
+  quantity: number;
+  blockers: TrackingConversionBlocker[];
+};
+
+function formatConversionBookingBlocker(booking: {
+  id: string;
+  name: string;
+  status: BookingStatus;
+  from: Date;
+  to: Date;
+}) {
+  const statusLabel = booking.status.replaceAll("_", " ").toLowerCase();
+  const period = `${booking.from.toISOString().slice(0, 10)} to ${booking.to
+    .toISOString()
+    .slice(0, 10)}`;
+  const nextStep =
+    booking.status === BookingStatus.ONGOING ||
+    booking.status === BookingStatus.OVERDUE
+      ? "Check in or reassign the equipment first."
+      : "Remove this equipment from the booking or cancel the reservation first.";
+  return {
+    key: `booking:${booking.id}`,
+    title: `Booking: ${booking.name}`,
+    detail: `This ${statusLabel} booking (${period}) still refers to these asset records. ${nextStep}`,
+    href: `/bookings/${encodeURIComponent(booking.id)}`,
+  };
+}
+
+type ConsolidationUnit = {
+  description: string | null;
+  categoryId: string | null;
+  valuation: number | null;
+  availableToBook: boolean;
+  requiresBorrowApproval: boolean;
+  requiresStaffPreparation: boolean;
+  requiresReturnPhoto: boolean;
+  maxBorrowDays: number;
+  extensionBorrowDays: number | null;
+  returnHandling: string;
+  ioioHidden: boolean;
+  mainImage: string | null;
+  thumbnailImage: string | null;
+  mainImageStoragePath: string | null;
+  thumbnailImageStoragePath: string | null;
+  mainImageExpiration: Date | null;
+  unitOfMeasure: string | null;
+  tags: { id: string }[];
+  customFields: { customFieldId: string; value: Prisma.JsonValue }[];
+};
+
+function getConsolidationDifferenceBlockers(
+  units: ConsolidationUnit[],
+  model: {
+    description: string | null;
+    image: string | null;
+    imageStoragePath: string | null;
+    thumbnailImage: string | null;
+    thumbnailImageStoragePath: string | null;
+    defaultCategoryId: string | null;
+  }
+): TrackingConversionBlocker[] {
+  if (units.length < 2) return [];
+
+  const differs = (values: unknown[]) =>
+    new Set(values.map((value) => JSON.stringify(value ?? null))).size > 1;
+  const blockers: TrackingConversionBlocker[] = [];
+  const add = (key: string, title: string, detail: string) =>
+    blockers.push({ key, title, detail });
+  const alignUnits =
+    "Align this setting across the active physical units, or keep individual tracking.";
+
+  if (
+    differs(units.map((unit) => unit.categoryId ?? model.defaultCategoryId))
+  ) {
+    add(
+      "mixed-category",
+      "Physical units have different categories",
+      alignUnits
+    );
+  }
+  if (differs(units.map((unit) => unit.description ?? model.description))) {
+    add(
+      "mixed-description",
+      "Physical units have different descriptions",
+      alignUnits
+    );
+  }
+  if (
+    differs(
+      units.map((unit) => [
+        unit.mainImageStoragePath ?? model.imageStoragePath,
+        unit.mainImageStoragePath ? null : unit.mainImage ?? model.image,
+        unit.mainImageStoragePath || unit.mainImage
+          ? unit.mainImageExpiration
+          : null,
+      ])
+    )
+  ) {
+    add(
+      "mixed-main-image",
+      "Physical units have different main images",
+      alignUnits
+    );
+  }
+  if (
+    differs(
+      units.map((unit) => [
+        unit.thumbnailImageStoragePath ?? model.thumbnailImageStoragePath,
+        unit.thumbnailImageStoragePath
+          ? null
+          : unit.thumbnailImage ?? model.thumbnailImage,
+      ])
+    )
+  ) {
+    add(
+      "mixed-thumbnail",
+      "Physical units have different thumbnails",
+      alignUnits
+    );
+  }
+  if (differs(units.map((unit) => unit.valuation))) {
+    add(
+      "mixed-valuation",
+      "Physical units have different valuations",
+      alignUnits
+    );
+  }
+  if (differs(units.map((unit) => unit.requiresBorrowApproval))) {
+    add(
+      "mixed-approval",
+      "Physical units have different approval settings",
+      alignUnits
+    );
+  }
+  if (differs(units.map((unit) => unit.requiresStaffPreparation))) {
+    add(
+      "mixed-preparation",
+      "Physical units have different preparation settings",
+      alignUnits
+    );
+  }
+  if (differs(units.map((unit) => unit.requiresReturnPhoto))) {
+    add(
+      "mixed-return-photo",
+      "Physical units have different return-photo settings",
+      alignUnits
+    );
+  }
+  if (differs(units.map((unit) => unit.maxBorrowDays))) {
+    add(
+      "mixed-borrow-period",
+      "Physical units have different borrowing periods",
+      alignUnits
+    );
+  }
+  if (differs(units.map((unit) => unit.extensionBorrowDays))) {
+    add(
+      "mixed-extension-period",
+      "Physical units have different extension periods",
+      alignUnits
+    );
+  }
+  if (differs(units.map((unit) => unit.returnHandling))) {
+    add(
+      "mixed-return-handling",
+      "Physical units have different return handling",
+      alignUnits
+    );
+  }
+  if (differs(units.map((unit) => unit.ioioHidden))) {
+    add(
+      "mixed-student-visibility",
+      "Physical units have different student visibility",
+      alignUnits
+    );
+  }
+  if (differs(units.map((unit) => unit.unitOfMeasure))) {
+    add(
+      "mixed-unit-of-measure",
+      "Physical units have different units of measure",
+      alignUnits
+    );
+  }
+  if (differs(units.map((unit) => unit.tags.map(({ id }) => id).sort()))) {
+    add("mixed-tags", "Physical units have different tags", alignUnits);
+  }
+  if (
+    differs(
+      units.map((unit) =>
+        unit.customFields
+          .map(({ customFieldId, value }) => ({ customFieldId, value }))
+          .sort((left, right) =>
+            left.customFieldId.localeCompare(right.customFieldId)
+          )
+      )
+    )
+  ) {
+    add(
+      "mixed-custom-fields",
+      "Physical units have different custom-field values",
+      alignUnits
+    );
+  }
+
+  return blockers;
+}
+
+/** Read current operational claims only; completed booking history is retained but does not block a tracking change. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function getTrackingConversionOperationalBlockers({
+  client,
+  assetIds,
+  organizationId,
+  assetModelId,
+  includeModelRequests = false,
+}: {
+  // Prisma's extended interactive transaction client has no practical shared type.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  client: any;
+  assetIds: string[];
+  organizationId: string;
+  assetModelId?: string | null;
+  includeModelRequests?: boolean;
+}): Promise<TrackingConversionBlocker[]> {
+  if (assetIds.length === 0) return [];
+
+  const [bookingRows, custodyRows, kitRows, issueRows, modelRequests] =
+    await Promise.all([
+      client.bookingAsset.findMany({
+        where: {
+          assetId: { in: assetIds },
+          booking: {
+            organizationId,
+            status: { in: [...ACTIVE_TRACKING_CONVERSION_BOOKING_STATUSES] },
+          },
+        },
+        select: {
+          id: true,
+          quantity: true,
+          booking: {
+            select: {
+              id: true,
+              name: true,
+              status: true,
+              from: true,
+              to: true,
+            },
+          },
+        },
+      }),
+      client.custody.findMany({
+        where: { assetId: { in: assetIds }, asset: { organizationId } },
+        select: { id: true, quantity: true },
+      }),
+      client.assetKit.findMany({
+        where: { organizationId, assetId: { in: assetIds } },
+        select: {
+          id: true,
+          quantity: true,
+          kit: { select: { id: true, name: true } },
+        },
+      }),
+      client.ioioWriteOperation.findMany({
+        where: {
+          organizationId,
+          assetId: { in: assetIds },
+          operationType: "REPORT_PROBLEM",
+          status: { in: [...IOIO_ACTIVE_EQUIPMENT_REPORT_STATUSES] },
+          reportType: { in: [...IOIO_PHYSICAL_UNIT_BLOCKING_REPORT_TYPES] },
+        },
+        select: {
+          id: true,
+          source: true,
+          reportType: true,
+          status: true,
+          quantity: true,
+          description: true,
+        },
+      }),
+      assetModelId && includeModelRequests
+        ? client.bookingModelRequest.findMany({
+            where: {
+              assetModelId,
+              fulfilledAt: null,
+              booking: {
+                organizationId,
+                status: {
+                  in: [...ACTIVE_TRACKING_CONVERSION_BOOKING_STATUSES],
+                },
+              },
+            },
+            select: {
+              id: true,
+              quantity: true,
+              fulfilledQuantity: true,
+              booking: {
+                select: {
+                  id: true,
+                  name: true,
+                  status: true,
+                  from: true,
+                  to: true,
+                },
+              },
+            },
+          })
+        : Promise.resolve([]),
+    ]);
+
+  const blockers: TrackingConversionBlocker[] = [];
+  const bookings = new Map<string, (typeof bookingRows)[number]["booking"]>();
+  for (const row of bookingRows) bookings.set(row.booking.id, row.booking);
+  for (const booking of bookings.values()) {
+    blockers.push(formatConversionBookingBlocker(booking));
+  }
+
+  if (custodyRows.length > 0) {
+    const quantity = custodyRows.reduce(
+      (total: number, row: { quantity: number }) => total + row.quantity,
+      0
+    );
+    blockers.push({
+      key: `custody:${assetIds.join(",")}`,
+      title: "Active custody",
+      detail: `${quantity} unit${
+        quantity === 1 ? " is" : "s are"
+      } still assigned to custody. Check in or release custody before changing tracking.`,
+      href: "/custody",
+    });
+  }
+
+  for (const kitRow of kitRows) {
+    blockers.push({
+      key: `kit:${kitRow.id}`,
+      title: `Shelf Kit: ${kitRow.kit.name}`,
+      detail: `This product still contributes ${kitRow.quantity} unit${
+        kitRow.quantity === 1 ? "" : "s"
+      } to the kit. Remove it from the kit before changing tracking.`,
+      href: `/kits/${encodeURIComponent(kitRow.kit.id)}`,
+    });
+  }
+
+  for (const issue of issueRows) {
+    const status = issue.status.replaceAll("_", " ").toLowerCase();
+    const quantity = issue.quantity
+      ? ` · ${issue.quantity} affected unit(s)`
+      : "";
+    blockers.push({
+      key: `issue:${issue.id}`,
+      title: `Unresolved equipment issue: ${
+        issue.reportType?.replaceAll("_", " ") ?? "Report"
+      }`,
+      detail: `${status}${quantity}. Finish the staff assessment in Operations before changing tracking.${
+        issue.description ? ` Note: ${issue.description}` : ""
+      }`,
+      href:
+        issue.source === "IOIO_STUDENT_RETURN"
+          ? "/operations?view=returned-with-issues"
+          : "/operations?view=broken",
+    });
+  }
+
+  for (const request of modelRequests) {
+    blockers.push({
+      key: `model-request:${request.id}`,
+      title: `Reservation: ${request.booking.name}`,
+      detail: `${
+        request.quantity - request.fulfilledQuantity
+      } unit(s) are still reserved from this product model in a ${request.booking.status
+        .replaceAll("_", " ")
+        .toLowerCase()} booking. Cancel or reassign the reservation before changing tracking.`,
+      href: `/bookings/${encodeURIComponent(request.booking.id)}`,
+    });
+  }
+
+  return blockers;
+}
+
+/** Read-only assessment used by the edit UI; the conversion action repeats these checks under row locks. */
+export async function getTrackingConversionAssessment({
+  id,
+  organizationId,
+}: {
+  id: Asset["id"];
+  organizationId: Organization["id"];
+}): Promise<TrackingConversionAssessment | null> {
+  const asset = await db.asset.findFirst({
+    where: { id, organizationId },
+    select: {
+      id: true,
+      type: true,
+      quantity: true,
+      status: true,
+      availableToBook: true,
+      assetModelId: true,
+      assetLocations: {
+        select: { locationId: true, quantity: true, assetKitId: true },
+      },
+    },
+  });
+  if (!asset) return null;
+
+  if (asset.type === AssetType.QUANTITY_TRACKED) {
+    const quantity = asset.quantity ?? 0;
+    const [operational, activeArchive, kitMemberships] = await Promise.all([
+      getTrackingConversionOperationalBlockers({
+        client: db,
+        assetIds: [id],
+        organizationId,
+        assetModelId: asset.assetModelId,
+      }),
+      db.ioioArchivedItem.findFirst({
+        where: {
+          organizationId,
+          itemType: "ASSET",
+          itemId: id,
+          restoredAt: null,
+        },
+        select: { id: true },
+      }),
+      db.assetKit.findMany({
+        where: { organizationId, assetId: id },
+        select: {
+          id: true,
+          quantity: true,
+          kit: { select: { id: true, name: true } },
+        },
+      }),
+    ]);
+    const blockers = [...operational];
+    if (activeArchive) {
+      blockers.push({
+        key: "archived-asset",
+        title: "Archived equipment cannot be converted",
+        detail: "Restore this equipment before changing tracking.",
+      });
+    }
+    for (const membership of kitMemberships) {
+      blockers.push({
+        key: `kit:${membership.id}`,
+        title: `Shelf Kit: ${membership.kit.name}`,
+        detail: `Remove the ${membership.quantity} unit(s) from this kit before changing tracking.`,
+        href: `/kits/${encodeURIComponent(membership.kit.id)}`,
+      });
+    }
+    if (asset.status !== AssetStatus.AVAILABLE && operational.length === 0) {
+      blockers.push({
+        key: "asset-status",
+        title: "Equipment is checked out",
+        detail:
+          "It is marked in custody or checked out. Complete the active assignment or correct the status before changing tracking.",
+      });
+    }
+    if (
+      asset.assetLocations.some(
+        (placement) => placement.quantity <= 0 || placement.assetKitId !== null
+      )
+    ) {
+      blockers.push({
+        key: "placement",
+        title: "Location placement needs attention",
+        detail:
+          "Correct invalid or kit-managed location placements before changing tracking.",
+      });
+    }
+    if (
+      asset.assetLocations.length > 0 &&
+      asset.assetLocations.reduce(
+        (sum, placement) => sum + placement.quantity,
+        0
+      ) !== quantity
+    ) {
+      blockers.push({
+        key: "placement-quantity",
+        title: "Location quantities do not match stock",
+        detail:
+          "Make the location quantities equal the current stock quantity before converting.",
+      });
+    }
+    return { direction: "QUANTITY_TO_INDIVIDUAL", quantity, blockers };
+  }
+
+  if (!asset.assetModelId) return null;
+  const model = await db.assetModel.findFirst({
+    where: { id: asset.assetModelId, organizationId },
+    select: {
+      description: true,
+      image: true,
+      imageStoragePath: true,
+      thumbnailImage: true,
+      thumbnailImageStoragePath: true,
+      defaultCategoryId: true,
+    },
+  });
+  if (!model) {
+    return {
+      direction: "INDIVIDUAL_TO_QUANTITY",
+      quantity: 0,
+      blockers: [
+        {
+          key: "missing-product-model",
+          title: "Product model is unavailable",
+          detail: "Refresh Inventory or keep individual tracking.",
+        },
+      ],
+    };
+  }
+  const archived = await db.ioioArchivedItem.findMany({
+    where: { organizationId, itemType: "ASSET", restoredAt: null },
+    select: { itemId: true },
+  });
+  const units = await db.asset.findMany({
+    where: {
+      organizationId,
+      assetModelId: asset.assetModelId,
+      type: AssetType.INDIVIDUAL,
+      id: { notIn: archived.map(({ itemId }) => itemId) },
+    },
+    select: {
+      id: true,
+      status: true,
+      availableToBook: true,
+      description: true,
+      categoryId: true,
+      valuation: true,
+      requiresBorrowApproval: true,
+      requiresStaffPreparation: true,
+      requiresReturnPhoto: true,
+      maxBorrowDays: true,
+      extensionBorrowDays: true,
+      returnHandling: true,
+      ioioHidden: true,
+      mainImage: true,
+      thumbnailImage: true,
+      mainImageStoragePath: true,
+      thumbnailImageStoragePath: true,
+      mainImageExpiration: true,
+      unitOfMeasure: true,
+      tags: { select: { id: true } },
+      customFields: { select: { customFieldId: true, value: true } },
+      assetLocations: {
+        select: { quantity: true, assetKitId: true },
+      },
+    },
+  });
+  const ids = units.map(({ id: unitId }) => unitId);
+  const blockers: TrackingConversionBlocker[] = [
+    ...getConsolidationDifferenceBlockers(units, model),
+  ];
+  blockers.push(
+    ...(await getTrackingConversionOperationalBlockers({
+      client: db,
+      assetIds: ids,
+      organizationId,
+      assetModelId: asset.assetModelId,
+      includeModelRequests: true,
+    }))
+  );
+  if (units.some((unit) => unit.status !== AssetStatus.AVAILABLE)) {
+    blockers.push({
+      key: "unit-status",
+      title: "A physical unit is checked out",
+      detail:
+        "Check in loans or release custody for every unit before consolidating this product.",
+    });
+  }
+  const availabilityValues = new Set(units.map((unit) => unit.availableToBook));
+  if (availabilityValues.size > 1) {
+    blockers.push({
+      key: "mixed-availability",
+      title: "Physical units have different availability settings",
+      detail:
+        "A single quantity item cannot preserve mixed unit availability. Align the units or keep individual tracking.",
+    });
+  }
+  if (
+    units.some((unit) =>
+      unit.assetLocations.some(
+        (placement) => placement.quantity !== 1 || placement.assetKitId !== null
+      )
+    )
+  ) {
+    blockers.push({
+      key: "kit-placement",
+      title: "A physical unit has a kit-managed placement",
+      detail:
+        "Remove the units from Shelf Kits and resolve their placements before consolidating.",
+    });
+  }
+  return {
+    direction: "INDIVIDUAL_TO_QUANTITY",
+    quantity: units.length,
+    blockers,
+  };
+}
+
 /**
  * Converts an entire quantity-tracked pool into individually tracked assets.
  *
@@ -2042,49 +2667,42 @@ export async function convertQuantityTrackedAssetBulk({
         });
       }
 
-      const [
-        sourceDetails,
-        activeArchive,
-        assetKitMemberships,
-        custodyCount,
-        bookingAssetCount,
-      ] = await Promise.all([
-        tx.asset.findUniqueOrThrow({
-          where: { id, organizationId },
-          include: {
-            tags: { select: { id: true } },
-            customFields: { select: { customFieldId: true, value: true } },
-            category: { select: { name: true } },
-            assetLocations: {
-              select: {
-                id: true,
-                locationId: true,
-                quantity: true,
-                assetKitId: true,
-                location: { select: { name: true } },
+      const [sourceDetails, activeArchive, assetKitMemberships] =
+        await Promise.all([
+          tx.asset.findUniqueOrThrow({
+            where: { id, organizationId },
+            include: {
+              tags: { select: { id: true } },
+              customFields: { select: { customFieldId: true, value: true } },
+              category: { select: { name: true } },
+              assetLocations: {
+                select: {
+                  id: true,
+                  locationId: true,
+                  quantity: true,
+                  assetKitId: true,
+                  location: { select: { name: true } },
+                },
               },
             },
-          },
-        }),
-        tx.ioioArchivedItem.findFirst({
-          where: {
-            organizationId,
-            itemType: "ASSET",
-            itemId: id,
-            restoredAt: null,
-          },
-          select: { disposition: true },
-        }),
-        tx.assetKit.findMany({
-          where: { assetId: id, organizationId },
-          select: {
-            quantity: true,
-            kit: { select: { id: true, name: true } },
-          },
-        }),
-        tx.custody.count({ where: { assetId: id } }),
-        tx.bookingAsset.count({ where: { assetId: id } }),
-      ]);
+          }),
+          tx.ioioArchivedItem.findFirst({
+            where: {
+              organizationId,
+              itemType: "ASSET",
+              itemId: id,
+              restoredAt: null,
+            },
+            select: { disposition: true },
+          }),
+          tx.assetKit.findMany({
+            where: { assetId: id, organizationId },
+            select: {
+              quantity: true,
+              kit: { select: { id: true, name: true } },
+            },
+          }),
+        ]);
 
       if (activeArchive) {
         throw new ShelfError({
@@ -2113,12 +2731,18 @@ export async function convertQuantityTrackedAssetBulk({
         });
       }
 
-      if (custodyCount > 0 || bookingAssetCount > 0) {
+      const operationalBlockers =
+        await getTrackingConversionOperationalBlockers({
+          client: tx,
+          assetIds: [id],
+          organizationId,
+        });
+      if (operationalBlockers.length > 0) {
         throw new ShelfError({
           cause: null,
-          title: "Asset has loan history",
-          message:
-            "Conversion is blocked because this asset has custody or booking records.",
+          title: "Asset has active operational records",
+          message: operationalBlockers.map(({ detail }) => detail).join("\n"),
+          additionalData: { blockers: operationalBlockers },
           label,
           status: 400,
           shouldBeCaptured: false,
@@ -2130,7 +2754,7 @@ export async function convertQuantityTrackedAssetBulk({
           cause: null,
           title: "Asset is currently in use",
           message:
-            "Conversion is blocked while this asset is checked out or assigned to custody.",
+            "It is marked in custody or checked out. Complete the active assignment or correct the status before changing tracking.",
           label,
           status: 400,
           shouldBeCaptured: false,
@@ -2259,12 +2883,20 @@ export async function convertQuantityTrackedAssetBulk({
             mainImageExpiration: sourceDetails.mainImageExpiration,
             availableToBook: sourceDetails.availableToBook,
             requiresBorrowApproval: sourceDetails.requiresBorrowApproval,
+            requiresStaffPreparation: sourceDetails.requiresStaffPreparation,
             requiresReturnPhoto: sourceDetails.requiresReturnPhoto,
+            returnHandling: sourceDetails.returnHandling,
+            maxBorrowDays: sourceDetails.maxBorrowDays,
+            extensionBorrowDays: sourceDetails.extensionBorrowDays,
+            valuation: sourceDetails.valuation,
+            ioioHidden: sourceDetails.ioioHidden,
+            mainImageStoragePath: sourceDetails.mainImageStoragePath,
+            thumbnailImageStoragePath: sourceDetails.thumbnailImageStoragePath,
+            unitOfMeasure: sourceDetails.unitOfMeasure,
             type: AssetType.INDIVIDUAL,
             quantity: null,
             minQuantity: null,
             consumptionType: null,
-            unitOfMeasure: null,
           },
         });
 
@@ -2432,6 +3064,16 @@ export async function convertIndividualProductToQuantityTracked({
         });
       }
 
+      // Model reservations lock this same row before changing the pending
+      // pool. Taking it here makes the blocker check and consolidation
+      // atomic with respect to a concurrent reservation request.
+      await tx.$queryRaw`
+        SELECT id FROM "AssetModel"
+        WHERE id = ${representative.assetModelId}
+          AND "organizationId" = ${organizationId}
+        FOR UPDATE
+      `;
+
       const [model, activeMarkers] = await Promise.all([
         tx.assetModel.findFirst({
           where: {
@@ -2443,7 +3085,9 @@ export async function convertIndividualProductToQuantityTracked({
             name: true,
             description: true,
             image: true,
+            imageStoragePath: true,
             thumbnailImage: true,
+            thumbnailImageStoragePath: true,
             defaultCategoryId: true,
           },
         }),
@@ -2514,7 +3158,13 @@ export async function convertIndividualProductToQuantityTracked({
             mainImage: true,
             thumbnailImage: true,
             mainImageExpiration: true,
+            mainImageStoragePath: true,
+            thumbnailImageStoragePath: true,
             unitOfMeasure: true,
+            maxBorrowDays: true,
+            extensionBorrowDays: true,
+            returnHandling: true,
+            ioioHidden: true,
             tags: { select: { id: true } },
             customFields: {
               select: { customFieldId: true, value: true },
@@ -2550,33 +3200,39 @@ export async function convertIndividualProductToQuantityTracked({
         });
       }
 
-      const [
-        custodyCount,
-        bookingCount,
-        kitMembershipCount,
-        modelBookingCount,
-      ] = await Promise.all([
-        tx.custody.count({ where: { assetId: { in: unitIds } } }),
-        tx.bookingAsset.count({ where: { assetId: { in: unitIds } } }),
-        tx.assetKit.count({
-          where: { organizationId, assetId: { in: unitIds } },
-        }),
-        tx.bookingModelRequest.count({
-          where: { assetModelId: model.id },
-        }),
-      ]);
+      const operationalBlockers = [
+        ...getConsolidationDifferenceBlockers(units, model),
+        ...(await getTrackingConversionOperationalBlockers({
+          client: tx,
+          assetIds: unitIds,
+          organizationId,
+          assetModelId: model.id,
+          includeModelRequests: true,
+        })),
+      ];
       if (
         units.some((unit) => unit.status !== AssetStatus.AVAILABLE) ||
-        custodyCount > 0 ||
-        bookingCount > 0 ||
-        kitMembershipCount > 0 ||
-        modelBookingCount > 0
+        operationalBlockers.length > 0
       ) {
         throw new ShelfError({
           cause: null,
           title: "Product has active operational records",
           message:
-            "Remove the product from kits and resolve custody or booking records before switching it to Quantity.",
+            operationalBlockers.map(({ detail }) => detail).join("\n") ||
+            "Check in loans or release custody for every physical unit before switching tracking.",
+          additionalData: { blockers: operationalBlockers },
+          label,
+          status: 409,
+          shouldBeCaptured: false,
+        });
+      }
+
+      if (new Set(units.map((unit) => unit.availableToBook)).size > 1) {
+        throw new ShelfError({
+          cause: null,
+          title: "Physical units have different availability settings",
+          message:
+            "A single quantity item cannot preserve mixed unit availability. Align the units or keep individual tracking.",
           label,
           status: 409,
           shouldBeCaptured: false,
@@ -2646,11 +3302,17 @@ export async function convertIndividualProductToQuantityTracked({
 
       const quantityAssetId = createId();
       const sequentialId = await getNextSequentialId(organizationId);
+      const hasUnitMainImage = Boolean(
+        firstUnit.mainImageStoragePath || firstUnit.mainImage
+      );
+      const hasUnitThumbnail = Boolean(
+        firstUnit.thumbnailImageStoragePath || firstUnit.thumbnailImage
+      );
       await tx.asset.create({
         data: {
           id: quantityAssetId,
           title: model.name,
-          description: model.description ?? firstUnit.description,
+          description: firstUnit.description ?? model.description,
           sequentialId,
           user: { connect: { id: userId } },
           organization: { connect: { id: organizationId } },
@@ -2669,11 +3331,35 @@ export async function convertIndividualProductToQuantityTracked({
             (unit) => unit.requiresStaffPreparation
           ),
           requiresReturnPhoto: units.some((unit) => unit.requiresReturnPhoto),
-          mainImage: model.image ?? firstUnit.mainImage,
-          thumbnailImage: model.thumbnailImage ?? firstUnit.thumbnailImage,
-          mainImageExpiration: model.image
-            ? null
-            : firstUnit.mainImageExpiration,
+          maxBorrowDays: Math.min(...units.map((unit) => unit.maxBorrowDays)),
+          extensionBorrowDays: units.some(
+            (unit) => unit.extensionBorrowDays !== null
+          )
+            ? Math.min(
+                ...units
+                  .map((unit) => unit.extensionBorrowDays)
+                  .filter((days): days is number => days !== null)
+              )
+            : null,
+          returnHandling: units.some(
+            (unit) => unit.returnHandling === "RETURN_TO_RETURN_ZONE"
+          )
+            ? "RETURN_TO_RETURN_ZONE"
+            : "RETURN_TO_STORAGE",
+          ioioHidden: units.every((unit) => unit.ioioHidden),
+          mainImage: hasUnitMainImage ? firstUnit.mainImage : model.image,
+          thumbnailImage: hasUnitThumbnail
+            ? firstUnit.thumbnailImage
+            : model.thumbnailImage,
+          mainImageStoragePath: hasUnitMainImage
+            ? firstUnit.mainImageStoragePath ?? undefined
+            : model.imageStoragePath ?? undefined,
+          thumbnailImageStoragePath: hasUnitThumbnail
+            ? firstUnit.thumbnailImageStoragePath ?? undefined
+            : model.thumbnailImageStoragePath ?? undefined,
+          mainImageExpiration: hasUnitMainImage
+            ? firstUnit.mainImageExpiration
+            : null,
           tags: firstUnit.tags.length
             ? {
                 connect: firstUnit.tags.map(({ id: tagId }) => ({ id: tagId })),
@@ -2982,6 +3668,9 @@ export async function bulkCreateAssetsFromModel({
   availableToBook,
   requiresBorrowApproval,
   requiresStaffPreparation,
+  ioioBorrowApprovalOverride,
+  ioioStaffPreparationOverride,
+  ioioReturnInspectionOverride,
   requiresReturnPhoto,
   maxBorrowDays,
   extensionBorrowDays,
@@ -3005,6 +3694,9 @@ export async function bulkCreateAssetsFromModel({
   availableToBook?: boolean;
   requiresBorrowApproval?: Asset["requiresBorrowApproval"];
   requiresStaffPreparation?: Asset["requiresStaffPreparation"];
+  ioioBorrowApprovalOverride?: Asset["ioioBorrowApprovalOverride"];
+  ioioStaffPreparationOverride?: Asset["ioioStaffPreparationOverride"];
+  ioioReturnInspectionOverride?: Asset["ioioReturnInspectionOverride"];
   requiresReturnPhoto?: Asset["requiresReturnPhoto"];
   maxBorrowDays?: Asset["maxBorrowDays"];
   extensionBorrowDays?: Asset["extensionBorrowDays"];
@@ -3153,6 +3845,9 @@ export async function bulkCreateAssetsFromModel({
         availableToBook: availableToBook ?? true,
         requiresBorrowApproval,
         requiresStaffPreparation,
+        ioioBorrowApprovalOverride,
+        ioioStaffPreparationOverride,
+        ioioReturnInspectionOverride,
         requiresReturnPhoto,
         maxBorrowDays,
         extensionBorrowDays,
@@ -3396,6 +4091,9 @@ export async function updateAsset({
   availableToBook,
   requiresBorrowApproval,
   requiresStaffPreparation,
+  ioioBorrowApprovalOverride,
+  ioioStaffPreparationOverride,
+  ioioReturnInspectionOverride,
   requiresReturnPhoto,
   maxBorrowDays,
   extensionBorrowDays,
@@ -3577,6 +4275,9 @@ export async function updateAsset({
         typeof unitOfMeasure !== "undefined" ||
         typeof requiresBorrowApproval !== "undefined" ||
         typeof requiresStaffPreparation !== "undefined" ||
+        typeof ioioBorrowApprovalOverride !== "undefined" ||
+        typeof ioioStaffPreparationOverride !== "undefined" ||
+        typeof ioioReturnInspectionOverride !== "undefined" ||
         typeof requiresReturnPhoto !== "undefined" ||
         typeof maxBorrowDays !== "undefined" ||
         typeof extensionBorrowDays !== "undefined" ||
@@ -3638,6 +4339,9 @@ export async function updateAsset({
       availableToBook,
       requiresBorrowApproval,
       requiresStaffPreparation,
+      ioioBorrowApprovalOverride,
+      ioioStaffPreparationOverride,
+      ioioReturnInspectionOverride,
       requiresReturnPhoto,
       maxBorrowDays,
       extensionBorrowDays,

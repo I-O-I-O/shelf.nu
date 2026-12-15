@@ -439,6 +439,30 @@ describe("student inventory filters", () => {
 });
 
 describe("student checkout action", () => {
+  it("labels restricted equipment as a borrow request without placing policy copy above the action", () => {
+    window.sessionStorage.clear();
+    const asset = checkoutAsset({
+      requiresBorrowApproval: true,
+      borrowApprovalReason:
+        "Staff approval required — Storage Room location policy.",
+    });
+
+    render(
+      createElement(
+        StudentCheckoutProvider,
+        null,
+        createElement(StudentCheckoutButton, { asset })
+      )
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Request to borrow" })
+    ).toBeTruthy();
+    expect(screen.queryByText(/Storage Room location policy/)).toBeNull();
+    expect(screen.queryByText(/request stays pending/)).toBeNull();
+    window.sessionStorage.clear();
+  });
+
   it("shares the selected state through the checkout provider", async () => {
     window.sessionStorage.clear();
     const user = userEvent.setup();

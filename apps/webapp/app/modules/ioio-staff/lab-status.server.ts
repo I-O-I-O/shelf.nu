@@ -5,6 +5,8 @@ import { recordEvent } from "~/modules/activity-event/service.server";
 import { IOIO_STAFF_RESERVATION_DESCRIPTION } from "~/modules/ioio-student/availability.server";
 import {
   classifyIoioReport,
+  IOIO_ACTIVE_EQUIPMENT_REPORT_STATUSES,
+  type IoioEquipmentConditionStatus,
   IOIO_REPORT_LABELS,
   isIoioPhysicalUnitBlockingReport,
 } from "~/modules/ioio-student/report-problem.shared";
@@ -208,11 +210,11 @@ export async function returnBrokenAssetToService({
         id: operationId,
         organizationId,
         operationType: "REPORT_PROBLEM",
-        status: "SUCCEEDED",
+        status: { in: ["SUCCEEDED", "BROKEN", "UNDER_MAINTENANCE"] },
         reportType: { in: brokenTypes },
         assetId: { not: null },
       },
-      select: { id: true, assetId: true, reportType: true },
+      select: { id: true, assetId: true, reportType: true, status: true },
     });
     if (!operation?.assetId || !operation.reportType) {
       throw new ShelfError({
@@ -236,7 +238,7 @@ export async function returnBrokenAssetToService({
         id: operation.id,
         organizationId,
         operationType: "REPORT_PROBLEM",
-        status: "SUCCEEDED",
+        status: { in: ["SUCCEEDED", "BROKEN", "UNDER_MAINTENANCE"] },
         reportType: operation.reportType,
         assetId: asset.id,
       },
@@ -252,10 +254,12 @@ export async function returnBrokenAssetToService({
       });
     }
 
-    await tx.asset.update({
-      where: { id: asset.id, organizationId },
-      data: { availableToBook: true },
-    });
+    if (asset.type !== AssetType.QUANTITY_TRACKED) {
+      await tx.asset.update({
+        where: { id: asset.id, organizationId },
+        data: { availableToBook: true },
+      });
+    }
     await createNote(
       {
         content: "Repaired and returned to service.",
@@ -276,13 +280,243 @@ export async function returnBrokenAssetToService({
         assetId: asset.id,
         field: "availableToBook",
         fromValue: asset.availableToBook,
-        toValue: true,
+        toValue:
+          asset.type !== AssetType.QUANTITY_TRACKED
+            ? true
+            : asset.availableToBook,
         meta: { source: "IOIO_OPERATIONS_RETURN_TO_SERVICE" },
       },
       tx
     );
 
-    return { assetId: asset.id, title: asset.title, status: "AVAILABLE" };
+    return {
+      assetId: asset.id,
+      title: asset.title,
+      status:
+        asset.type !== AssetType.QUANTITY_TRACKED || asset.availableToBook
+          ? ("AVAILABLE" as const)
+          : ("OUT_OF_SERVICE" as const),
+    };
+  });
+}
+
+/** Record Staff's assessment for a submitted return without losing its report history. */
+export async function assessReturnedEquipmentIssue({
+  organizationId,
+  returnOperationId,
+  staffUserId,
+  condition,
+  affectedQuantity,
+  note = "",
+}: {
+  organizationId: string;
+  returnOperationId: string;
+  staffUserId: string;
+  condition: "AVAILABLE" | IoioEquipmentConditionStatus;
+  affectedQuantity?: number;
+  note?: string;
+}) {
+  const safeNote = note.trim().slice(0, 500);
+  return db.$transaction(async (tx) => {
+    const returned = await tx.ioioWriteOperation.findFirst({
+      where: {
+        id: returnOperationId,
+        organizationId,
+        operationType: "RETURN_ITEM",
+        status: { in: ["SUCCEEDED", "BROKEN", "UNDER_MAINTENANCE"] },
+        resultReportId: { not: null },
+        assetId: { not: null },
+        bookingAssetId: { not: null },
+      },
+      select: {
+        id: true,
+        assetId: true,
+        bookingAssetId: true,
+        quantity: true,
+        resultReportId: true,
+      },
+    });
+    if (
+      !returned?.assetId ||
+      !returned.bookingAssetId ||
+      !returned.resultReportId ||
+      !returned.quantity
+    ) {
+      throw new ShelfError({
+        cause: null,
+        message: "This returned issue is no longer waiting for Staff review.",
+        label: "Report",
+        status: 409,
+        shouldBeCaptured: false,
+      });
+    }
+
+    const report = await tx.ioioWriteOperation.findFirst({
+      where: {
+        organizationId,
+        operationType: "REPORT_PROBLEM",
+        source: "IOIO_STUDENT_RETURN",
+        status: "PROCESSING",
+        assetId: returned.assetId,
+        bookingAssetId: returned.bookingAssetId,
+        resultReportId: returned.resultReportId,
+      },
+      select: { id: true, reportType: true, quantity: true },
+    });
+    if (!report || !isIoioPhysicalUnitBlockingReport(report.reportType)) {
+      throw new ShelfError({
+        cause: null,
+        message: "This returned issue no longer needs an equipment assessment.",
+        label: "Report",
+        status: 409,
+        shouldBeCaptured: false,
+      });
+    }
+
+    const asset = await tx.asset.findFirst({
+      where: { id: returned.assetId, organizationId },
+      select: {
+        id: true,
+        title: true,
+        type: true,
+        status: true,
+        quantity: true,
+        availableToBook: true,
+      },
+    });
+    if (!asset || asset.status !== "AVAILABLE") {
+      throw new ShelfError({
+        cause: null,
+        message: "Check the active loan before assessing this item.",
+        label: "Assets",
+        status: 409,
+        shouldBeCaptured: false,
+      });
+    }
+
+    const isQuantityTracked = asset.type === AssetType.QUANTITY_TRACKED;
+    const assessedQuantity = isQuantityTracked ? affectedQuantity : 1;
+    if (
+      condition !== "AVAILABLE" &&
+      (!assessedQuantity ||
+        !Number.isInteger(assessedQuantity) ||
+        assessedQuantity < 1 ||
+        assessedQuantity > returned.quantity ||
+        (isQuantityTracked && assessedQuantity > (asset.quantity ?? 0)))
+    ) {
+      throw new ShelfError({
+        cause: null,
+        message: `Enter a quantity from 1 to ${Math.min(
+          returned.quantity,
+          asset.quantity ?? returned.quantity
+        )}.`,
+        label: "Assets",
+        status: 400,
+        shouldBeCaptured: false,
+      });
+    }
+
+    if (condition === "AVAILABLE") {
+      await ensureIoioAssetCanReturnToService({
+        tx,
+        organizationId,
+        assetId: asset.id,
+        ignoreReportOperationId: report.id,
+        requireIndividual: !isQuantityTracked,
+      });
+    }
+
+    const nextStatus = condition === "AVAILABLE" ? "RESOLVED" : condition;
+    const updatedReport = await tx.ioioWriteOperation.updateMany({
+      where: {
+        id: report.id,
+        organizationId,
+        operationType: "REPORT_PROBLEM",
+        status: "PROCESSING",
+        resultReportId: returned.resultReportId,
+      },
+      data: {
+        status: nextStatus,
+        quantity:
+          condition === "AVAILABLE" || !isQuantityTracked
+            ? null
+            : assessedQuantity,
+        reviewComment: safeNote || null,
+        reviewedByUserId: staffUserId,
+        reviewedAt: new Date(),
+        ...(condition === "AVAILABLE" ? { completedAt: new Date() } : {}),
+      },
+    });
+    if (!updatedReport.count) {
+      throw new ShelfError({
+        cause: null,
+        message: "This returned issue has already changed.",
+        label: "Report",
+        status: 409,
+        shouldBeCaptured: false,
+      });
+    }
+
+    if (!isQuantityTracked) {
+      await tx.asset.update({
+        where: { id: asset.id, organizationId },
+        data: { availableToBook: condition === "AVAILABLE" },
+      });
+    }
+
+    const conditionLabel =
+      condition === "AVAILABLE"
+        ? "Issue resolved; returned to service"
+        : condition === "BROKEN"
+        ? "Confirmed broken"
+        : "Under maintenance";
+    const countLabel = isQuantityTracked
+      ? ` (${assessedQuantity} of ${returned.quantity} returned units)`
+      : "";
+    await createNote(
+      {
+        content: `${conditionLabel}${countLabel}.${
+          safeNote ? ` ${safeNote}` : ""
+        }`,
+        type: "UPDATE",
+        userId: staffUserId,
+        assetId: asset.id,
+        organizationId,
+      },
+      tx
+    );
+    await recordEvent(
+      {
+        organizationId,
+        actorUserId: staffUserId,
+        action: "ASSET_STATUS_CHANGED",
+        entityType: "ASSET",
+        entityId: asset.id,
+        assetId: asset.id,
+        field: isQuantityTracked ? "outOfServiceQuantity" : "availableToBook",
+        fromValue: isQuantityTracked
+          ? report.quantity ?? 0
+          : asset.availableToBook,
+        toValue: isQuantityTracked
+          ? condition === "AVAILABLE"
+            ? 0
+            : assessedQuantity ?? 0
+          : condition === "AVAILABLE",
+        meta: {
+          source: "IOIO_RETURN_ISSUE_ASSESSMENT",
+          condition,
+          returnOperationId,
+        },
+      },
+      tx
+    );
+
+    return {
+      assetId: asset.id,
+      title: asset.title,
+      condition,
+      affectedQuantity: condition === "AVAILABLE" ? 0 : assessedQuantity,
+    };
   });
 }
 
@@ -295,19 +529,102 @@ export async function returnResolvedAssetToService({
   organizationId,
   assetId,
   staffUserId,
+  quantity,
 }: {
   organizationId: string;
   assetId: string;
   staffUserId: string;
+  /** Number of quantity-tracked units repaired in this action. */
+  quantity?: number;
 }) {
   return db.$transaction(async (tx) => {
-    const asset = await ensureIoioAssetCanReturnToService({
-      tx,
-      organizationId,
-      assetId,
-      requireIndividual: true,
+    const asset = await tx.asset.findFirst({
+      where: { id: assetId, organizationId },
+      select: {
+        id: true,
+        title: true,
+        type: true,
+        status: true,
+        quantity: true,
+        availableToBook: true,
+      },
     });
-    if (asset.availableToBook) {
+    if (!asset) {
+      throw new ShelfError({
+        cause: null,
+        message: "The equipment could not be found in this workspace.",
+        label: "Assets",
+        status: 404,
+        shouldBeCaptured: false,
+      });
+    }
+
+    const isQuantityTracked = asset.type === AssetType.QUANTITY_TRACKED;
+    if (!isQuantityTracked && asset.status !== "AVAILABLE") {
+      throw new ShelfError({
+        cause: null,
+        message:
+          "This equipment is still checked out or in custody. Complete the active return before restoring it to service.",
+        label: "Assets",
+        status: 409,
+        shouldBeCaptured: false,
+      });
+    }
+
+    const reports = await tx.ioioWriteOperation.findMany({
+      where: {
+        organizationId,
+        assetId: asset.id,
+        operationType: "REPORT_PROBLEM",
+        status: { in: [...IOIO_ACTIVE_EQUIPMENT_REPORT_STATUSES] },
+        reportType: {
+          in: [
+            "ITEM_MISSING",
+            "ITEM_DAMAGED",
+            "ITEM_NOT_WORKING",
+            "PART_MISSING",
+            "KIT_INCOMPLETE",
+          ],
+        },
+      },
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true,
+        status: true,
+        reportType: true,
+        quantity: true,
+      },
+    });
+    const affectedQuantity = reports.reduce(
+      (total, report) => total + Math.max(1, report.quantity ?? 1),
+      0
+    );
+    const restoreQuantity = isQuantityTracked
+      ? quantity ?? affectedQuantity
+      : 1;
+
+    if (
+      isQuantityTracked &&
+      (!Number.isInteger(restoreQuantity) ||
+        restoreQuantity < 1 ||
+        restoreQuantity > affectedQuantity ||
+        restoreQuantity > (asset.quantity ?? 0))
+    ) {
+      throw new ShelfError({
+        cause: null,
+        message: affectedQuantity
+          ? `Choose between 1 and ${Math.min(
+              affectedQuantity,
+              asset.quantity ?? affectedQuantity
+            )} affected units to return to service.`
+          : "There are no reported out-of-service units to restore.",
+        label: "Assets",
+        status: 409,
+        shouldBeCaptured: false,
+      });
+    }
+
+    if (!isQuantityTracked && asset.availableToBook) {
       throw new ShelfError({
         cause: null,
         message: "This physical unit is already available for borrowing.",
@@ -317,8 +634,113 @@ export async function returnResolvedAssetToService({
       });
     }
 
-    await markIoioAssetAvailable({ tx, asset, organizationId, staffUserId });
-    return { assetId: asset.id, title: asset.title, status: "AVAILABLE" };
+    const reportToIgnore = reports[0]?.id;
+    if (!isQuantityTracked) {
+      await ensureIoioAssetCanReturnToService({
+        tx,
+        organizationId,
+        assetId,
+        ignoreReportOperationId: reportToIgnore,
+        requireIndividual: true,
+      });
+    } else {
+      // Quantity recovery leaves bookings and reservations intact; it only
+      // releases the specified damaged-unit capacity from its issue reports.
+      const archived = await tx.ioioArchivedItem.findFirst({
+        where: {
+          organizationId,
+          itemType: "ASSET",
+          itemId: asset.id,
+          restoredAt: null,
+        },
+        select: { id: true },
+      });
+      if (archived) {
+        throw new ShelfError({
+          cause: null,
+          message:
+            "Restore this archived equipment before returning it to service.",
+          label: "Assets",
+          status: 409,
+          shouldBeCaptured: false,
+        });
+      }
+    }
+
+    let remainingToRestore = restoreQuantity;
+    for (const report of reports) {
+      if (remainingToRestore === 0) break;
+      const reportQuantity = Math.max(1, report.quantity ?? 1);
+      const resolvedFromReport = Math.min(remainingToRestore, reportQuantity);
+      const remainingReportQuantity = reportQuantity - resolvedFromReport;
+      const updated = await tx.ioioWriteOperation.updateMany({
+        where: {
+          id: report.id,
+          organizationId,
+          status: report.status,
+          quantity: report.quantity,
+        },
+        data: remainingReportQuantity
+          ? { quantity: remainingReportQuantity }
+          : { status: "RESOLVED", quantity: null, completedAt: new Date() },
+      });
+      if (!updated.count) {
+        throw new ShelfError({
+          cause: null,
+          message:
+            "The equipment issue changed while you were restoring it. Refresh Inventory and try again.",
+          label: "Report",
+          status: 409,
+          shouldBeCaptured: false,
+        });
+      }
+      remainingToRestore -= resolvedFromReport;
+    }
+
+    if (!isQuantityTracked) {
+      await markIoioAssetAvailable({
+        tx,
+        asset,
+        organizationId,
+        staffUserId,
+      });
+    } else {
+      await createNote(
+        {
+          content: isQuantityTracked
+            ? `${restoreQuantity} unit${
+                restoreQuantity === 1 ? "" : "s"
+              } repaired and returned to service.`
+            : "Repaired and returned to service.",
+          type: "UPDATE",
+          userId: staffUserId,
+          assetId: asset.id,
+          organizationId,
+        },
+        tx
+      );
+      await recordEvent(
+        {
+          organizationId,
+          actorUserId: staffUserId,
+          action: "ASSET_STATUS_CHANGED",
+          entityType: "ASSET",
+          entityId: asset.id,
+          assetId: asset.id,
+          field: "outOfServiceQuantity",
+          fromValue: affectedQuantity,
+          toValue: affectedQuantity - restoreQuantity,
+          meta: { source: "IOIO_INVENTORY_RETURN_TO_SERVICE" },
+        },
+        tx
+      );
+    }
+    return {
+      assetId: asset.id,
+      title: asset.title,
+      restoredQuantity: restoreQuantity,
+      status: "AVAILABLE" as const,
+    };
   });
 }
 
@@ -343,7 +765,13 @@ export async function ensureIoioAssetCanReturnToService({
       organizationId,
       ...(requireIndividual ? { type: AssetType.INDIVIDUAL } : {}),
     },
-    select: { id: true, title: true, status: true, availableToBook: true },
+    select: {
+      id: true,
+      title: true,
+      type: true,
+      status: true,
+      availableToBook: true,
+    },
   });
   if (!asset) {
     throw new ShelfError({
@@ -365,6 +793,7 @@ export async function ensureIoioAssetCanReturnToService({
     });
   }
 
+  const isIndividual = asset.type !== AssetType.QUANTITY_TRACKED;
   const [archived, custody, activeBooking, preparationHold, openIssue] =
     await Promise.all([
       tx.ioioArchivedItem.findFirst({
@@ -376,94 +805,110 @@ export async function ensureIoioAssetCanReturnToService({
         },
         select: { id: true },
       }),
-      tx.custody.findFirst({
-        where: { assetId: asset.id },
-        select: { id: true },
-      }),
-      tx.bookingAsset.findFirst({
-        where: {
-          assetId: asset.id,
-          checkedInAt: null,
-          booking: {
-            organizationId,
-            status: { in: ["RESERVED", "ONGOING", "OVERDUE"] },
-            ...(includeStaffReservations
-              ? {}
-              : {
-                  OR: [
-                    {
-                      description: { not: IOIO_STAFF_RESERVATION_DESCRIPTION },
-                    },
-                    { description: null },
-                  ],
-                }),
-          },
-        },
-        select: { id: true },
-      }),
-      tx.ioioWriteOperation.findFirst({
+      isIndividual
+        ? tx.custody.findFirst({
+            where: { assetId: asset.id },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
+      isIndividual
+        ? tx.bookingAsset.findFirst({
+            where: {
+              assetId: asset.id,
+              checkedInAt: null,
+              booking: {
+                organizationId,
+                // Future reservations remain attached to the repaired unit.
+                // They already hold its capacity, so restoring borrowability
+                // does not change or duplicate those bookings.
+                status: { in: ["ONGOING", "OVERDUE"] },
+                ...(includeStaffReservations
+                  ? {}
+                  : {
+                      OR: [
+                        {
+                          description: {
+                            not: IOIO_STAFF_RESERVATION_DESCRIPTION,
+                          },
+                        },
+                        { description: null },
+                      ],
+                    }),
+              },
+            },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
+      isIndividual
+        ? tx.ioioWriteOperation.findFirst({
+            where: {
+              organizationId,
+              assetId: asset.id,
+              operationType: "IOIO_PREPARATION",
+              status: {
+                in: ["PENDING_PREPARATION", "READY_FOR_PICKUP", "ASSIGNED"],
+              },
+              // The assigned request is a parent marker; its BookingAsset carries the actual hold.
+              NOT: { source: "IOIO_PREPARATION_REQUEST", status: "ASSIGNED" },
+            },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
+      isIndividual
+        ? tx.ioioWriteOperation.findFirst({
+            where: {
+              organizationId,
+              assetId: asset.id,
+              operationType: "REPORT_PROBLEM",
+              status: { in: [...IOIO_ACTIVE_EQUIPMENT_REPORT_STATUSES] },
+              reportType: {
+                in: [
+                  "ITEM_MISSING",
+                  "ITEM_DAMAGED",
+                  "ITEM_NOT_WORKING",
+                  "PART_MISSING",
+                  "KIT_INCOMPLETE",
+                ],
+              },
+              ...(ignoreReportOperationId
+                ? { id: { not: ignoreReportOperationId } }
+                : {}),
+            },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
+    ]);
+  const cancelledPreparationPickups = isIndividual
+    ? await tx.ioioWriteOperation.findMany({
         where: {
           organizationId,
           assetId: asset.id,
           operationType: "IOIO_PREPARATION",
-          status: {
-            in: ["PENDING_PREPARATION", "READY_FOR_PICKUP", "ASSIGNED"],
-          },
-          // The assigned request is a parent marker; its BookingAsset carries the actual hold.
-          NOT: { source: "IOIO_PREPARATION_REQUEST", status: "ASSIGNED" },
+          status: "CANCELLED_PICKUP",
+          bookingId: { not: null },
+          bookingAssetId: { not: null },
         },
-        select: { id: true },
-      }),
-      tx.ioioWriteOperation.findFirst({
-        where: {
-          organizationId,
-          assetId: asset.id,
-          operationType: "REPORT_PROBLEM",
-          status: { in: ["SUCCEEDED", "PROCESSING"] },
-          reportType: {
-            in: [
-              "ITEM_MISSING",
-              "ITEM_DAMAGED",
-              "ITEM_NOT_WORKING",
-              "PART_MISSING",
-              "KIT_INCOMPLETE",
-            ],
-          },
-          ...(ignoreReportOperationId
-            ? { id: { not: ignoreReportOperationId } }
-            : {}),
-        },
-        select: { id: true },
-      }),
-    ]);
-  const cancelledPreparationPickups = await tx.ioioWriteOperation.findMany({
-    where: {
-      organizationId,
-      assetId: asset.id,
-      operationType: "IOIO_PREPARATION",
-      status: "CANCELLED_PICKUP",
-      bookingId: { not: null },
-      bookingAssetId: { not: null },
-    },
-    select: { bookingAssetId: true },
-  });
+        select: { bookingAssetId: true },
+      })
+    : [];
   const cancelledPickupBookingAssetIds = cancelledPreparationPickups
     .map((operation) => operation.bookingAssetId)
     .filter((id): id is string => Boolean(id));
-  const activeCancelledPickup = cancelledPickupBookingAssetIds.length
-    ? await tx.bookingAsset.findFirst({
-        where: {
-          id: { in: cancelledPickupBookingAssetIds },
-          assetId: asset.id,
-          checkedInAt: null,
-          booking: {
-            organizationId,
-            status: { in: ["RESERVED", "CANCELLED"] },
+  const activeCancelledPickup =
+    isIndividual && cancelledPickupBookingAssetIds.length
+      ? await tx.bookingAsset.findFirst({
+          where: {
+            id: { in: cancelledPickupBookingAssetIds },
+            assetId: asset.id,
+            checkedInAt: null,
+            booking: {
+              organizationId,
+              status: { in: ["RESERVED", "CANCELLED"] },
+            },
           },
-        },
-        select: { id: true },
-      })
-    : null;
+          select: { id: true },
+        })
+      : null;
   if (
     archived ||
     custody ||
@@ -472,10 +917,20 @@ export async function ensureIoioAssetCanReturnToService({
     activeCancelledPickup ||
     openIssue
   ) {
+    const blockingReason = archived
+      ? "This equipment is archived. Restore it from Archive before returning it to service."
+      : custody
+      ? "This unit still has a custody record. Complete its return before returning it to service."
+      : activeBooking
+      ? "This unit is attached to an active loan. Complete the return before returning it to service."
+      : preparationHold
+      ? "This unit is held for pickup preparation. Complete or cancel the preparation task first."
+      : activeCancelledPickup
+      ? "A cancelled pickup still references this unit. Resolve the booking in Operations first."
+      : "Another equipment issue report is still open. Resolve that report before returning this unit to service.";
     throw new ShelfError({
       cause: null,
-      message:
-        "Resolve the remaining loan, preparation, report, or archive hold before returning this unit to service.",
+      message: blockingReason,
       label: "Assets",
       status: 409,
       shouldBeCaptured: false,
@@ -548,7 +1003,7 @@ export async function resolveBrokenAssetOutOfService({
         id: operationId,
         organizationId,
         operationType: "REPORT_PROBLEM",
-        status: "SUCCEEDED",
+        status: { in: [...IOIO_ACTIVE_EQUIPMENT_REPORT_STATUSES] },
         reportType: { in: brokenTypes },
         assetId: { not: null },
       },
@@ -586,11 +1041,11 @@ export async function resolveBrokenAssetOutOfService({
       where: {
         organizationId,
         operationType: "REPORT_PROBLEM",
-        status: "SUCCEEDED",
+        status: { in: [...IOIO_ACTIVE_EQUIPMENT_REPORT_STATUSES] },
         reportType: operation.reportType,
         assetId: asset.id,
       },
-      data: { status: "RESOLVED", completedAt: new Date() },
+      data: { status: "BROKEN", reviewedAt: new Date() },
     });
     if (!resolved.count) {
       throw new ShelfError({
@@ -662,7 +1117,7 @@ export async function getLabStatus({
       where: {
         organizationId,
         operationType: "REPORT_PROBLEM",
-        status: "SUCCEEDED",
+        status: { in: [...IOIO_ACTIVE_EQUIPMENT_REPORT_STATUSES] },
       },
       select: {
         id: true,

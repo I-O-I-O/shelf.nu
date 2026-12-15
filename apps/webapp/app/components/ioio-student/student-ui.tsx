@@ -1,4 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { LayoutGrid, List } from "lucide-react";
 import {
   Form,
   Link,
@@ -33,6 +34,81 @@ import {
   getStudentLabAreaFilters,
   getStudentLocationPath,
 } from "./inventory-presentation";
+
+export const STUDENT_INVENTORY_VIEW_STORAGE_KEY = "ioio-student-inventory-view";
+
+export type StudentInventoryView = "grid" | "list";
+
+export function useStudentInventoryView() {
+  const [view, setView] = useState<StudentInventoryView>("grid");
+
+  useEffect(() => {
+    try {
+      const savedView = window.localStorage.getItem(
+        STUDENT_INVENTORY_VIEW_STORAGE_KEY
+      );
+      if (savedView === "grid" || savedView === "list") setView(savedView);
+    } catch {
+      // Storage can be unavailable in private browsing; keep the default view.
+    }
+  }, []);
+
+  const selectView = (nextView: StudentInventoryView) => {
+    setView(nextView);
+    try {
+      window.localStorage.setItem(STUDENT_INVENTORY_VIEW_STORAGE_KEY, nextView);
+    } catch {
+      // The control remains usable for this visit if storage is unavailable.
+    }
+  };
+
+  return [view, selectView] as const;
+}
+
+export function InventoryViewToggle({
+  view,
+  onChange,
+}: {
+  view: StudentInventoryView;
+  onChange: (view: StudentInventoryView) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Inventory view"
+      className="inline-flex h-11 shrink-0 items-center rounded-xl border border-gray-300 bg-white p-1"
+    >
+      <button
+        type="button"
+        aria-label="Grid view"
+        aria-pressed={view === "grid"}
+        title="Grid view"
+        onClick={() => onChange("grid")}
+        className={`inline-flex size-9 items-center justify-center rounded-lg transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-1 ${
+          view === "grid"
+            ? "bg-primary-600 text-white"
+            : "text-gray-700 hover:bg-gray-100"
+        }`}
+      >
+        <LayoutGrid className="size-4" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        aria-label="List view"
+        aria-pressed={view === "list"}
+        title="List view"
+        onClick={() => onChange("list")}
+        className={`inline-flex size-9 items-center justify-center rounded-lg transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-1 ${
+          view === "list"
+            ? "bg-primary-600 text-white"
+            : "text-gray-700 hover:bg-gray-100"
+        }`}
+      >
+        <List className="size-4" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
 
 export function formatStudentDate(value: Date) {
   return new Intl.DateTimeFormat(undefined, {
@@ -169,6 +245,7 @@ export function InventoryFilterControls({
   categoryId,
   itemType,
   scanAction,
+  viewToggle,
 }: {
   basePath: string;
   categories: StudentCategory[];
@@ -178,6 +255,7 @@ export function InventoryFilterControls({
   categoryId: string | null;
   itemType: string | null;
   scanAction?: ReactNode;
+  viewToggle?: ReactNode;
 }) {
   const navigate = useNavigate();
   const navigation = useNavigation();
@@ -293,7 +371,7 @@ export function InventoryFilterControls({
             name="q"
             defaultValue={query}
             placeholder="Search by item name or description"
-            className="min-h-11 min-w-0 flex-1 rounded-xl border border-gray-300 bg-white px-3 text-sm focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600"
+            className="min-h-11 min-w-0 flex-1 rounded-xl border border-gray-300 bg-white px-3 text-sm focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600"
           />
           {hiddenFilters(false)
             .filter(({ name, value }) => name !== "q" && value)
@@ -303,13 +381,14 @@ export function InventoryFilterControls({
           <button
             type="submit"
             disabled={searching}
-            className="min-h-11 shrink-0 whitespace-nowrap rounded-xl border border-gray-300 bg-white px-3 text-sm font-bold text-gray-800 hover:border-red-200 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-red-600"
+            className="min-h-11 shrink-0 whitespace-nowrap rounded-xl border border-gray-300 bg-white px-3 text-sm font-bold text-gray-800 hover:border-red-200 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-primary-600"
           >
             {searching ? "Searching…" : "Search"}
           </button>
         </Form>
 
         {scanAction}
+        {viewToggle}
 
         <Sheet
           open={filterPanelOpen}
@@ -323,7 +402,7 @@ export function InventoryFilterControls({
                   ? `Filters, ${activeFilterCount} applied`
                   : "Filters"
               }
-              className="flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-gray-300 bg-white px-3 text-sm font-bold text-gray-800 hover:border-red-200 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-red-600"
+              className="flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-gray-300 bg-white px-3 text-sm font-bold text-gray-800 hover:border-red-200 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-primary-600"
             >
               Filters
               {activeFilterCount ? (
@@ -502,16 +581,20 @@ export function AssetCard({
   asset,
   variant = "inventory",
   compact = false,
+  role,
 }: {
   asset: StudentAsset | StudentInventoryItem;
   variant?: "inventory" | "assistant";
   compact?: boolean;
+  role?: "listitem";
 }) {
   const availableNow = Boolean(
     asset.availableToBook && asset.availableQuantity
   );
   const availability = availableNow
-    ? asset.availableQuantity === 1
+    ? asset.requiresBorrowApproval
+      ? `${asset.availableQuantity ?? 0} available`
+      : asset.availableQuantity === 1
       ? "1 ready to borrow"
       : `${asset.availableQuantity} ready to borrow`
     : !asset.availableToBook
@@ -530,11 +613,14 @@ export function AssetCard({
     : "Location not recorded";
 
   return (
-    <article className="flex h-full min-w-0 flex-col self-stretch overflow-hidden rounded-2xl border border-gray-200 bg-white transition hover:border-red-200 hover:shadow-sm">
+    <article
+      role={role}
+      className="flex h-full min-w-0 flex-col self-stretch overflow-hidden rounded-2xl border border-gray-200 bg-white transition hover:border-red-200 hover:shadow-sm"
+    >
       <Link
         to={`/ioio/browse/${asset.id}`}
         aria-label={`View ${formatStudentTitle(asset.title, asset.type)}`}
-        className="block shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+        className="block shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700"
       >
         <StudentAssetPlaceholder
           asset={asset}
@@ -603,12 +689,90 @@ export function AssetCard({
   );
 }
 
+export function StudentAssetListRow({
+  asset,
+}: {
+  asset: StudentAsset | StudentInventoryItem;
+}) {
+  const availableNow = Boolean(
+    asset.availableToBook && asset.availableQuantity
+  );
+  const availability = availableNow
+    ? asset.requiresBorrowApproval
+      ? `${asset.availableQuantity ?? 0} available`
+      : asset.availableQuantity === 1
+      ? "1 ready to borrow"
+      : `${asset.availableQuantity} ready to borrow`
+    : !asset.availableToBook
+    ? "Lab use only"
+    : asset.status === "IN_CUSTODY" || asset.status === "CHECKED_OUT"
+    ? "Currently on loan"
+    : "Unavailable to borrow";
+
+  return (
+    <article
+      role="listitem"
+      className="flex min-w-0 flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-3 transition hover:border-red-200 hover:shadow-sm sm:flex-row sm:items-center sm:gap-4 sm:p-4"
+    >
+      <Link
+        to={`/ioio/browse/${asset.id}`}
+        aria-label={`View ${formatStudentTitle(asset.title, asset.type)}`}
+        className="size-16 shrink-0 overflow-hidden rounded-xl bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700"
+      >
+        <StudentAssetPlaceholder
+          asset={asset}
+          variant="thumbnail"
+          className="size-16"
+        />
+      </Link>
+      <div className="min-w-0 flex-1">
+        <Link
+          to={`/ioio/browse/${asset.id}`}
+          className="line-clamp-2 font-bold leading-5 text-gray-950 underline-offset-4 hover:text-red-800 hover:underline focus:outline-none focus:ring-2 focus:ring-primary-600"
+        >
+          {formatStudentTitle(asset.title, asset.type)}
+        </Link>
+        <div className="mt-1 flex min-w-0 flex-wrap gap-x-2 text-xs leading-4 text-gray-500">
+          {asset.category?.name ? (
+            <span>{formatStudentLabel(asset.category.name)}</span>
+          ) : null}
+          {asset.category?.name && asset.locations.length ? (
+            <span aria-hidden="true">·</span>
+          ) : null}
+          {asset.locations.length ? (
+            <span className="truncate">
+              {asset.locations
+                .map(
+                  (location) =>
+                    location.displayPath ?? formatStudentLabel(location.name)
+                )
+                .join(" · ")}
+            </span>
+          ) : null}
+        </div>
+      </div>
+      {asset.availableToBook ? (
+        <p
+          className={`min-w-40 text-sm font-bold sm:text-right ${
+            availableNow ? "text-green-800" : "text-gray-600"
+          }`}
+        >
+          {availability}
+        </p>
+      ) : null}
+      <div className="shrink-0 sm:w-44 sm:text-right">
+        <StudentCheckoutButton asset={asset} compact primary />
+      </div>
+    </article>
+  );
+}
+
 export function StudentCheckoutButton({
   asset,
   compact = false,
   availabilityOverride,
   primary = false,
-  borrowLabel = "Add to borrow list",
+  borrowLabel,
 }: {
   asset: StudentAsset | StudentInventoryItem | StudentCheckoutItemDraft;
   compact?: boolean;
@@ -624,6 +788,14 @@ export function StudentCheckoutButton({
   const inCheckout = hasItem(asset.id);
   const availableQuantity = availabilityOverride ?? asset.availableQuantity;
   const available = Boolean(asset.availableToBook && availableQuantity);
+  const itemApprovalRequired = Boolean(
+    asset.requiresBorrowApproval &&
+      !layoutData?.isIoioStaff &&
+      !layoutData?.isIoioTA
+  );
+  const actionLabel =
+    borrowLabel ??
+    (itemApprovalRequired ? "Request to borrow" : "Add to borrow list");
   const approvalRequired =
     !layoutData?.isIoioStaff &&
     !layoutData?.isIoioTA &&
@@ -680,11 +852,11 @@ export function StudentCheckoutButton({
     );
   }
 
-  return (
+  const checkoutActionButton = (
     <button
       type="button"
       aria-pressed={inCheckout}
-      aria-label={inCheckout ? "In borrow list" : borrowLabel}
+      aria-label={inCheckout ? "In borrow list" : actionLabel}
       onClick={() => {
         if (inCheckout) {
           removeItem(asset.id);
@@ -721,10 +893,12 @@ export function StudentCheckoutButton({
           {justAdded ? "Added" : "In borrow list"}
         </span>
       ) : (
-        borrowLabel
+        actionLabel
       )}
     </button>
   );
+
+  return checkoutActionButton;
 }
 
 export function LocationTree({ locations }: { locations: StudentLocation[] }) {

@@ -12,7 +12,7 @@ import {
 } from "./inventory-quick-filters";
 
 export const INVENTORY_FILTER_TRIGGER_CLASS_NAME =
-  "h-9 w-[170px] shrink-0 rounded-lg border border-gray-300 bg-white px-3 py-0 text-sm font-medium text-gray-700 text-left transition hover:border-red-300 hover:bg-red-50 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-1";
+  "h-9 w-[170px] shrink-0 rounded-lg border border-gray-300 bg-white px-3 py-0 text-sm font-medium text-gray-700 text-left transition hover:border-primary-300 hover:bg-primary-50 hover:text-primary-800 focus:outline-none focus:ring-2 focus:ring-primary-600 focus:ring-offset-1";
 
 function isInventoryQuickFilter(value: string): value is InventoryQuickFilter {
   return INVENTORY_QUICK_FILTERS.some((filter) => filter.key === value);
@@ -40,7 +40,8 @@ export function InventoryViewSelect({
         aria-label="View"
         className={tw(
           INVENTORY_FILTER_TRIGGER_CLASS_NAME,
-          value !== "all" && "border-red-200 bg-red-50 text-red-800",
+          value !== "all" &&
+            "border-primary-200 bg-primary-50 text-primary-800",
           className
         )}
       >

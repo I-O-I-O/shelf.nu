@@ -311,7 +311,7 @@ export function HandbookEditor({
             maxLength={180}
             value={title}
             onChange={(event) => setTitle(event.currentTarget.value)}
-            className="mt-1 block h-10 w-full rounded-lg border border-gray-300 px-3 font-normal focus:border-red-700 focus:outline-none focus:ring-2 focus:ring-red-100"
+            className="mt-1 block h-10 w-full rounded-lg border border-gray-300 px-3 font-normal focus:border-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-100"
           />
         </label>
         {!article && similarTitles.length ? (
@@ -444,7 +444,7 @@ export function HandbookEditor({
             rows={3}
             defaultValue={article?.draftSourceUrls.join("\n") ?? ""}
             placeholder="https://manufacturer.example/manual"
-            className="mt-1 block w-full rounded-lg border border-gray-300 p-3 text-sm font-normal focus:border-red-700 focus:outline-none focus:ring-2 focus:ring-red-100"
+            className="mt-1 block w-full rounded-lg border border-gray-300 p-3 text-sm font-normal focus:border-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-100"
           />
         </label>
         <section className="rounded-lg border border-gray-200 p-4">
@@ -561,7 +561,7 @@ export function HandbookEditor({
               disabled={busy}
               name="intent"
               value="submit-for-review"
-              className="inline-flex h-10 items-center rounded-lg bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-60"
+              className="inline-flex h-10 items-center rounded-lg bg-primary-600 px-4 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-60"
             >
               Submit for review
             </button>
@@ -570,7 +570,7 @@ export function HandbookEditor({
               disabled={busy}
               name="intent"
               value="publish"
-              className="inline-flex h-10 items-center rounded-lg bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-60"
+              className="inline-flex h-10 items-center rounded-lg bg-primary-600 px-4 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-60"
             >
               {revisionMode || article?.status === "PUBLISHED"
                 ? "Publish new version"

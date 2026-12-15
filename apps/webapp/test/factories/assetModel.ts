@@ -22,6 +22,7 @@ export function createAssetModel(
     createdAt: new Date("2023-01-01"),
     updatedAt: new Date("2023-01-01"),
     importIdentityKey: null,
+    ioioFeaturedOrder: null,
     ...overrides,
     ioioHidden: overrides.ioioHidden ?? false,
   };

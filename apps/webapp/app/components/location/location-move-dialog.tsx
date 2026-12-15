@@ -172,7 +172,7 @@ export function LocationMoveDialog({
                         : ""
                     );
                   }}
-                  className="h-10 w-full rounded-md border border-gray-300 bg-white px-3 text-sm focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-100"
+                  className="h-10 w-full rounded-md border border-gray-300 bg-white px-3 text-sm focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-100"
                 >
                   {locationTypes.map((type) => {
                     const expectedParentDepth = getIoioMoveParentDepth(
@@ -217,7 +217,7 @@ export function LocationMoveDialog({
                     value={parentId}
                     onChange={(event) => setParentId(event.currentTarget.value)}
                     required
-                    className="h-10 w-full rounded-md border border-gray-300 bg-white px-3 text-sm focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-100"
+                    className="h-10 w-full rounded-md border border-gray-300 bg-white px-3 text-sm focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-100"
                   >
                     <option value="">Select a destination</option>
                     {destinationOptions.map((option) => (
@@ -246,7 +246,7 @@ export function LocationMoveDialog({
                 <button
                   type="submit"
                   disabled={!canSubmit || busy}
-                  className="rounded-md bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-md bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {busy ? "Moving…" : "Move"}
                 </button>

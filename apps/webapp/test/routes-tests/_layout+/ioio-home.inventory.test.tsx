@@ -4,6 +4,7 @@ import { createRoutesStub } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createLoaderArgs } from "@mocks/remix";
 import { StudentCheckoutProvider } from "~/components/ioio-student/checkout-context";
+import { STUDENT_INVENTORY_VIEW_STORAGE_KEY } from "~/components/ioio-student/student-ui";
 import type {
   StudentAsset,
   StudentCategory,
@@ -183,6 +184,7 @@ function renderHome(
 describe("IOIO student Home inventory", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.removeItem(STUDENT_INVENTORY_VIEW_STORAGE_KEY);
     mocks.requireStudentRead.mockResolvedValue({
       userId: "student-1",
       organizationId: "team-1",
@@ -196,6 +198,110 @@ describe("IOIO student Home inventory", () => {
     mocks.resolveAssetImagesForPresentation.mockImplementation(
       (assets: unknown[]) => assets
     );
+  });
+
+  it("orders the pinned kits first on the default catalogue without injecting them into filters", async () => {
+    mocks.getStudentAssets.mockResolvedValue([
+      makeStudentAsset({ id: "battery", title: "AA Batteries" }),
+      makeStudentAsset({
+        id: "breadboard-unit",
+        title: "Unit #01",
+        type: "INDIVIDUAL",
+        availableToBook: false,
+        category: null,
+        assetModelId: "breadboard-model",
+        assetModel: {
+          id: "breadboard-model",
+          name: "Breadboard Kit",
+          image: null,
+          thumbnailImage: null,
+          importIdentityKey:
+            "ioio-import:v1:4054afd1553e95a49b6e5425b08b397f1ec86e3391adb87691dd513fe62a9b02",
+        },
+      }),
+      makeStudentAsset({
+        id: "breadboard-unit-2",
+        title: "Unit #02",
+        type: "INDIVIDUAL",
+        availableToBook: false,
+        category: null,
+        assetModelId: "breadboard-model",
+        assetModel: {
+          id: "breadboard-model",
+          name: "Breadboard Kit",
+          image: null,
+          thumbnailImage: null,
+          importIdentityKey:
+            "ioio-import:v1:4054afd1553e95a49b6e5425b08b397f1ec86e3391adb87691dd513fe62a9b02",
+        },
+      }),
+      makeStudentAsset({ id: "arduino", title: "Arduino Nano 33 BLE Sense" }),
+      makeStudentAsset({
+        id: "grove-unit",
+        title: "Unit #02",
+        type: "INDIVIDUAL",
+        category: null,
+        assetModelId: "grove-model",
+        assetModel: {
+          id: "grove-model",
+          name: "Grove Kit",
+          image: null,
+          thumbnailImage: null,
+          importIdentityKey:
+            "ioio-import:v1:62d4ff795b61f25f77913ce29782856d735a8a2feacdf06ab9d9f3be884c39a6",
+        },
+      }),
+    ]);
+    const args = (url: string) =>
+      createLoaderArgs({
+        context: { getSession: () => ({ userId: "student-1" }) } as never,
+        request: new Request(url),
+      });
+
+    const defaultResult = await homeLoader(args("http://localhost/ioio"));
+    if (!("data" in defaultResult))
+      throw new Error("Expected Home loader data");
+    expect(defaultResult.data.assets.map(({ title }) => title)).toEqual([
+      "Breadboard Kit",
+      "Grove Kit",
+      "Arduino Nano 33 BLE Sense",
+      "AA Batteries",
+    ]);
+    expect(
+      defaultResult.data.assets.filter(
+        ({ title }) => title === "Breadboard Kit"
+      )
+    ).toHaveLength(1);
+    expect(defaultResult.data.assets[0]?.availableToBook).toBe(false);
+
+    const filteredResult = await homeLoader(
+      args("http://localhost/ioio?category=category-electronics")
+    );
+    if (!("data" in filteredResult))
+      throw new Error("Expected Home loader data");
+    expect(filteredResult.data.assets.map(({ id }) => id)).toEqual([
+      "arduino",
+      "battery",
+    ]);
+  });
+
+  it("keeps explicit search result order ahead of catalogue recommendations", async () => {
+    mocks.getStudentAssets.mockResolvedValue([
+      makeStudentAsset({ id: "battery", title: "Battery pack" }),
+      makeStudentAsset({ id: "breadboard", title: "Breadboard Kit" }),
+    ]);
+    const result = await homeLoader(
+      createLoaderArgs({
+        context: { getSession: () => ({ userId: "student-1" }) } as never,
+        request: new Request("http://localhost/ioio?q=battery"),
+      })
+    );
+
+    if (!("data" in result)) throw new Error("Expected Home loader data");
+    expect(result.data.assets.map(({ id }) => id)).toEqual([
+      "battery",
+      "breadboard",
+    ]);
   });
 
   it("shows inventory cards, search, and the existing student filters on Home", async () => {
@@ -216,10 +322,10 @@ describe("IOIO student Home inventory", () => {
       "grid-cols-1",
       "sm:grid-cols-2",
       "lg:grid-cols-3",
-      "xl:grid-cols-4",
-      "2xl:grid-cols-5",
-      "min-[1920px]:grid-cols-6"
+      "xl:grid-cols-4"
     );
+    expect(grid?.className).not.toContain("grid-cols-5");
+    expect(grid?.className).not.toContain("grid-cols-6");
     expect(screen.getByText("5 ready to borrow")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Add to borrow list" })
@@ -256,6 +362,71 @@ describe("IOIO student Home inventory", () => {
     ).toBeInTheDocument();
   });
 
+  it("remembers List view and keeps varied equipment details and actions visible", async () => {
+    const user = userEvent.setup();
+    const longName =
+      "Portable digital oscilloscope with 4 channels, probes, carrying case, and USB accessories";
+    const assets = [
+      makeStudentAsset({
+        id: "camera-with-image",
+        title: "Camera",
+        mainImage: "https://images.example.test/camera.jpg",
+        availableQuantity: 3,
+      }),
+      makeStudentAsset({
+        id: "long-name",
+        title: longName,
+        category: {
+          id: "category-electronics",
+          name: "Electronics",
+          color: "#d33",
+        },
+        availableQuantity: 0,
+      }),
+      makeStudentAsset({
+        id: "lab-only",
+        title: "Lab only thermal camera",
+        availableToBook: false,
+        availableQuantity: null,
+      }),
+    ];
+    window.localStorage.setItem(STUDENT_INVENTORY_VIEW_STORAGE_KEY, "list");
+    renderHome({ assets });
+
+    const list = await screen.findByRole("list", { name: "Equipment list" });
+    expect(screen.getByRole("button", { name: "List view" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    expect(within(rows[0]).getByAltText("Image of Camera")).toBeInTheDocument();
+    expect(within(rows[0]).getByText("3 ready to borrow")).toBeInTheDocument();
+    expect(
+      within(rows[1]).getByRole("link", { name: longName })
+    ).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Electronics")).toBeInTheDocument();
+    expect(
+      within(rows[1]).getByText("Unavailable to borrow")
+    ).toBeInTheDocument();
+    expect(within(rows[2]).getByText("Lab use only")).toBeInTheDocument();
+    expect(
+      within(rows[0]).getByRole("button", { name: "Add to borrow list" })
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Grid view" }));
+    expect(
+      await screen.findByRole("list", { name: "Equipment grid" })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Grid view" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(
+      window.localStorage.getItem(STUDENT_INVENTORY_VIEW_STORAGE_KEY)
+    ).toBe("grid");
+  });
+
   it("orders search, scanner, and filters together and removes the Ask IOIO section", async () => {
     renderHome();
 
@@ -267,6 +438,9 @@ describe("IOIO student Home inventory", () => {
       name: "Scan QR",
     });
     const filters = await screen.findByRole("button", { name: "Filters" });
+    const viewToggle = await screen.findByRole("group", {
+      name: "Inventory view",
+    });
     expect(scanner).toHaveAttribute("data-audience", "student");
     expect(scanner).toHaveClass(
       "min-h-11",
@@ -285,7 +459,13 @@ describe("IOIO student Home inventory", () => {
     expect(
       screen.getByRole("group", { name: "Inventory search and filters" })
     ).toBeInTheDocument();
-    const controls = [searchInput, searchButton, scanner, filters];
+    const controls = [
+      searchInput,
+      searchButton,
+      scanner,
+      within(viewToggle).getByRole("button", { name: "Grid view" }),
+      filters,
+    ];
     for (let index = 0; index < controls.length - 1; index += 1) {
       expect(
         controls[index].compareDocumentPosition(controls[index + 1]) &

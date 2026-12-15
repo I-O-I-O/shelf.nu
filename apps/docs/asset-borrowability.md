@@ -1,5 +1,25 @@
 # Staff inventory borrowing control
 
+## Automatic IOIO location approval
+
+IOIO uses persisted `Location.ioioBorrowApprovalPolicyKey` values on the
+Storage Room and Soldering roots. The Student borrowing and booking services
+walk each assigned location's `parentId` chain, so cabinets and newly created
+descendants inherit the root's policy. Runtime enforcement uses the stored
+location identity and does not depend on names.
+
+The effective requirement is the location policy **or** the existing
+`Asset.requiresBorrowApproval` setting. Moving equipment out of a restricted
+area removes only the location requirement; an independently configured asset
+requirement remains. Imports, copies, new inventory and placement changes use
+the same resolver because the policy follows the persisted location hierarchy.
+
+The student IOIO borrow flow creates the existing pending Staff approval
+request. Catalogue and checkout copy explains the location policy and states
+that the request stays pending until Staff approves it. The canonical Shelf
+booking reservation service also rechecks policy server-side, including mixed
+bookings, so a direct reservation cannot bypass the IOIO request workflow.
+
 Shelf already represents this policy with `Asset.availableToBook` (default true).
 The staff edit form's **Can't borrow** control writes its inverse. No schema,
 migration or environment change is required. The control does not write quantity,

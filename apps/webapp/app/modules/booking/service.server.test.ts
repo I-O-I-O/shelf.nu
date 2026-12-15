@@ -277,6 +277,11 @@ vitest.mock("~/database/db.server", () => ({
     userOrganization: {
       findFirst: vitest.fn().mockResolvedValue({ id: "user-org-1" }),
     },
+    // why: reserveBooking inherits location approval markers from ancestor
+    // rows in the same organization; tests default to locations without policy.
+    location: {
+      findMany: vitest.fn().mockResolvedValue([]),
+    },
     bookingAsset: {
       deleteMany: vitest.fn().mockResolvedValue({ count: 0 }),
       // why: checkout/check-in stamp `checkedOutAt`/`checkedInAt` on the
@@ -3718,6 +3723,163 @@ describe("reserveBooking", () => {
         },
       ],
     };
+
+    it("blocks a mixed student booking when any item inherits a restricted location policy", async () => {
+      //@ts-expect-error missing vitest type
+      db.booking.findUniqueOrThrow.mockResolvedValue(healthyOuterRead);
+      const tx = installTxEligibility({
+        sliceCount: 2,
+        unavailableSlice: null,
+        modelRequestCount: 0,
+      });
+      //@ts-expect-error missing vitest type
+      tx.bookingAsset.findMany.mockResolvedValueOnce([
+        {
+          asset: {
+            requiresBorrowApproval: false,
+            assetLocations: [
+              { organizationId: "org-1", locationId: "open-shelf" },
+            ],
+          },
+        },
+        {
+          asset: {
+            requiresBorrowApproval: false,
+            assetLocations: [
+              { organizationId: "org-1", locationId: "solder-drawer" },
+            ],
+          },
+        },
+      ]);
+      tx.location.findMany
+        //@ts-expect-error missing vitest type
+        .mockResolvedValueOnce([
+          {
+            id: "open-shelf",
+            parentId: null,
+            ioioBorrowApprovalPolicyKey: null,
+          },
+          {
+            id: "solder-drawer",
+            parentId: "soldering-root",
+            ioioBorrowApprovalPolicyKey: null,
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            id: "soldering-root",
+            parentId: null,
+            ioioBorrowApprovalPolicyKey: "SOLDERING",
+          },
+        ]);
+
+      await expect(
+        reserveBooking({ ...mockReserveParams, isSelfServiceOrBase: true })
+      ).rejects.toMatchObject({
+        message: expect.stringContaining(
+          "Staff approval required — Soldering location policy."
+        ),
+        status: 403,
+      });
+      expect(db.booking.update).not.toHaveBeenCalled();
+    });
+
+    it("blocks model-only student reservations when matching stock is in a restricted location", async () => {
+      //@ts-expect-error missing vitest type
+      db.booking.findUniqueOrThrow.mockResolvedValue({
+        ...healthyOuterRead,
+        bookingAssets: [],
+        modelRequests: [{ id: "model-request", assetModelId: "model-1" }],
+      });
+      const tx = installTxEligibility({
+        sliceCount: 0,
+        unavailableSlice: null,
+        modelRequestCount: 1,
+      });
+      //@ts-expect-error missing vitest type
+      tx.bookingModelRequest.findMany.mockResolvedValueOnce([
+        { assetModelId: "model-1" },
+      ]);
+      //@ts-expect-error missing vitest type
+      tx.asset.findMany.mockResolvedValueOnce([
+        {
+          requiresBorrowApproval: false,
+          assetLocations: [
+            { organizationId: "org-1", locationId: "soldering-drawer" },
+          ],
+        },
+      ]);
+      // @ts-expect-error missing vitest type
+      tx.location.findMany.mockResolvedValueOnce([
+        {
+          id: "soldering-drawer",
+          parentId: "soldering-root",
+          ioioBorrowApprovalPolicyKey: null,
+        },
+      ]);
+      // @ts-expect-error missing vitest type
+      tx.location.findMany.mockResolvedValueOnce([
+        {
+          id: "soldering-root",
+          parentId: null,
+          ioioBorrowApprovalPolicyKey: "SOLDERING",
+        },
+      ]);
+
+      await expect(
+        reserveBooking({ ...mockReserveParams, isSelfServiceOrBase: true })
+      ).rejects.toMatchObject({
+        message: expect.stringContaining(
+          "Staff approval required — Soldering location policy."
+        ),
+        status: 403,
+      });
+      expect(db.booking.update).not.toHaveBeenCalled();
+    });
+
+    it("allows a restricted-location booking when Staff explicitly disabled approval", async () => {
+      //@ts-expect-error missing vitest type
+      db.booking.findUniqueOrThrow.mockResolvedValue(healthyOuterRead);
+      //@ts-expect-error missing vitest type
+      db.booking.update.mockResolvedValue({
+        ...mockBookingData,
+        status: BookingStatus.RESERVED,
+      });
+      const tx = installTxEligibility({
+        sliceCount: 1,
+        unavailableSlice: null,
+        modelRequestCount: 0,
+      });
+      //@ts-expect-error missing vitest type
+      tx.bookingAsset.findMany.mockResolvedValueOnce([
+        {
+          asset: {
+            requiresBorrowApproval: true,
+            ioioBorrowApprovalOverride: false,
+            requiresStaffPreparation: false,
+            ioioStaffPreparationOverride: false,
+            returnHandling: "RETURN_TO_STORAGE",
+            ioioReturnInspectionOverride: false,
+            assetLocations: [
+              { organizationId: "org-1", locationId: "soldering-root" },
+            ],
+          },
+        },
+      ]);
+      //@ts-expect-error missing vitest type
+      tx.location.findMany.mockResolvedValueOnce([
+        {
+          id: "soldering-root",
+          parentId: null,
+          ioioBorrowApprovalPolicyKey: "SOLDERING",
+        },
+      ]);
+
+      await expect(
+        reserveBooking({ ...mockReserveParams, isSelfServiceOrBase: true })
+      ).resolves.toBeDefined();
+      expect(db.booking.update).toHaveBeenCalled();
+    });
 
     it("refuses a booking that lost its last asset and holds no model request", async () => {
       expect.assertions(1);

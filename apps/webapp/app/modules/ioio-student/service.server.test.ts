@@ -51,6 +51,7 @@ vi.mock("~/modules/kit/service.server", () => ({
 describe("student catalog source selectors", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(db.location.findMany).mockResolvedValue([]);
     vi.mocked(getLocationDescendantIds).mockReset();
     vi.mocked(getIoioArchivedItemIds).mockImplementation(({ itemType }) =>
       Promise.resolve(
@@ -165,6 +166,21 @@ describe("student catalog source selectors", () => {
   });
 
   it("uses the same org-scoped Shelf asset records and physical availability as Staff", async () => {
+    vi.mocked(db.location.findMany)
+      .mockResolvedValueOnce([
+        {
+          id: "shelf-1",
+          parentId: "room-1",
+          ioioBorrowApprovalPolicyKey: null,
+        },
+      ] as never)
+      .mockResolvedValueOnce([
+        {
+          id: "room-1",
+          parentId: null,
+          ioioBorrowApprovalPolicyKey: "STORAGE_ROOM",
+        },
+      ] as never);
     vi.mocked(db.asset.findMany).mockResolvedValue([
       {
         id: "asset-1",
@@ -181,6 +197,7 @@ describe("student catalog source selectors", () => {
         type: "QUANTITY_TRACKED",
         quantity: 8,
         availableToBook: true,
+        requiresBorrowApproval: true,
         sequentialId: "SAM-0001",
         category: {
           id: "category-1",
@@ -243,6 +260,9 @@ describe("student catalog source selectors", () => {
       mainImage: "https://images.example/nano.jpg",
       quantity: 8,
       availableQuantity: 3,
+      requiresBorrowApproval: true,
+      borrowApprovalReason:
+        "Staff approval required — Storage Room location policy.",
       category: { id: "category-1", name: "Boards & Embedded Systems" },
       locations: [{ id: "shelf-1", name: "Shelf A1", quantity: 8 }],
       qrIds: ["qr-1"],

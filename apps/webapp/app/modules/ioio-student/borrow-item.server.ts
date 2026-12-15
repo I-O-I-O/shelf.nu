@@ -41,6 +41,10 @@ import {
 } from "./date-range";
 import { sendLoanEmail } from "./loan-email.server";
 import {
+  getEffectiveIoioAssetPolicy,
+  getIoioLocationBorrowApprovalPolicies,
+} from "./location-approval.server";
+import {
   enforceIoioBorrowRateLimit,
   IOIO_BORROW_OPERATION,
 } from "./rate-limit.server";
@@ -88,6 +92,7 @@ export type PreparedBorrowProposal = {
   to: string;
   restriction: string | null;
   requiresApproval: boolean;
+  approvalReason?: string | null;
   requiresStaffPreparation: boolean;
   staffReservationWarning: {
     reservedCount: number;
@@ -375,16 +380,48 @@ async function loadBorrowAsset(assetId: string, organizationId: string) {
       },
       requiresBorrowApproval: true,
       requiresStaffPreparation: true,
+      returnHandling: true,
+      ioioBorrowApprovalOverride: true,
+      ioioStaffPreparationOverride: true,
+      ioioReturnInspectionOverride: true,
       maxBorrowDays: true,
       assetKits: {
         select: { kitId: true, kit: { select: { maxBorrowDays: true } } },
       },
       assetLocations: {
-        select: { location: { select: { id: true, name: true } } },
-        take: 1,
+        select: {
+          location: { select: { id: true, name: true, organizationId: true } },
+        },
       },
     },
   });
+}
+
+async function getBorrowApprovalForAsset(
+  asset: NonNullable<Awaited<ReturnType<typeof loadBorrowAsset>>>,
+  organizationId: string
+) {
+  const policies = await getIoioLocationBorrowApprovalPolicies({
+    organizationId,
+    locationIds: asset.assetLocations
+      .filter(({ location }) => location.organizationId === organizationId)
+      .map(({ location }) => location.id),
+  });
+  const policy = asset.assetLocations
+    .filter(({ location }) => location.organizationId === organizationId)
+    .map(({ location }) => policies.get(location.id))
+    .find((value) => value !== undefined);
+  const effective = getEffectiveIoioAssetPolicy({
+    asset,
+    hasRestrictedLocationPolicy: Boolean(policy),
+  });
+  return {
+    required: effective.requiresBorrowApproval,
+    requiresStaffPreparation: effective.requiresStaffPreparation,
+    requiresReturnInspection: effective.requiresReturnInspection,
+    returnHandling: effective.returnHandling,
+    reason: policy?.reason ?? null,
+  };
 }
 
 async function resolveAvailableQuantity({
@@ -734,13 +771,20 @@ export async function prepareBorrowItem(
           },
           requiresBorrowApproval: true,
           requiresStaffPreparation: true,
+          returnHandling: true,
+          ioioBorrowApprovalOverride: true,
+          ioioStaffPreparationOverride: true,
+          ioioReturnInspectionOverride: true,
           maxBorrowDays: true,
           assetKits: {
             select: { kitId: true, kit: { select: { maxBorrowDays: true } } },
           },
           assetLocations: {
-            select: { location: { select: { id: true, name: true } } },
-            take: 1,
+            select: {
+              location: {
+                select: { id: true, name: true, organizationId: true },
+              },
+            },
           },
         },
       });
@@ -802,13 +846,20 @@ export async function prepareBorrowItem(
           },
           requiresBorrowApproval: true,
           requiresStaffPreparation: true,
+          returnHandling: true,
+          ioioBorrowApprovalOverride: true,
+          ioioStaffPreparationOverride: true,
+          ioioReturnInspectionOverride: true,
           maxBorrowDays: true,
           assetKits: {
             select: { kitId: true, kit: { select: { maxBorrowDays: true } } },
           },
           assetLocations: {
-            select: { location: { select: { id: true, name: true } } },
-            take: 1,
+            select: {
+              location: {
+                select: { id: true, name: true, organizationId: true },
+              },
+            },
           },
         },
       });
@@ -874,6 +925,10 @@ export async function prepareBorrowItem(
     role: auth.role,
   });
 
+  const borrowApproval = await getBorrowApprovalForAsset(
+    asset,
+    auth.organizationId
+  );
   const confirmationToken = randomUUID();
   const operation = await db.ioioWriteOperation.create({
     data: {
@@ -899,7 +954,6 @@ export async function prepareBorrowItem(
     },
     select: { id: true },
   });
-
   return {
     confirmationToken,
     operationId: operation.id,
@@ -919,10 +973,11 @@ export async function prepareBorrowItem(
     // SELF_SERVICE borrowers must wait for staff approval. Staff and owners
     // are already authorized operators, so they can borrow directly through
     // the same canonical booking flow without approving their own request.
-    requiresApproval:
-      auth.role === "SELF_SERVICE" && asset.requiresBorrowApproval,
+    requiresApproval: auth.role === "SELF_SERVICE" && borrowApproval.required,
+    approvalReason: borrowApproval.reason,
     requiresStaffPreparation: Boolean(
-      asset.requiresStaffPreparation && parsed.borrow_mode !== "I_HAVE_ITEM"
+      borrowApproval.requiresStaffPreparation &&
+        parsed.borrow_mode !== "I_HAVE_ITEM"
     ),
     staffReservationWarning:
       availability.staffReservedCount > 0 &&
@@ -2093,14 +2148,14 @@ export async function borrowItem(
       throw borrowError("The requested quantity is no longer available.", 409);
     }
     const ignoreBookingIds = availabilityResult?.ignoreBookingIds ?? [];
+    const borrowApproval = await getBorrowApprovalForAsset(
+      asset,
+      auth.organizationId
+    );
 
     // Do not put an ADMIN/OWNER borrower into the approval queue for their own
     // borrow. The normal student approval path remains unchanged.
-    if (
-      auth.role === "SELF_SERVICE" &&
-      asset.requiresBorrowApproval &&
-      !bookingId
-    ) {
+    if (auth.role === "SELF_SERVICE" && borrowApproval.required && !bookingId) {
       await db.ioioWriteOperation.updateMany({
         where: {
           id: operation.id,
@@ -2118,7 +2173,8 @@ export async function borrowItem(
 
     const marker = `IOIO_BORROW_OPERATION:${operation.id}`;
     const requiresStaffPreparation =
-      asset.requiresStaffPreparation && operation.source !== "IOIO_HAVE_ITEM";
+      borrowApproval.requiresStaffPreparation &&
+      operation.source !== "IOIO_HAVE_ITEM";
     if (!bookingId) {
       if (
         asset.type === AssetType.INDIVIDUAL &&

@@ -240,21 +240,25 @@ export type PrismaClientOrTx = {
       select: {
         id: true;
         status: true;
+        source?: true;
         quantity: true;
         from: true;
         to: true;
         bookingId: true;
         bookingAssetId: true;
+        reportType?: true;
       };
     }) => Promise<
       Array<{
         id: string;
         status: string;
+        source?: string | null;
         quantity: number | null;
         from: Date | null;
         to: Date | null;
         bookingId: string | null;
         bookingAssetId: string | null;
+        reportType?: string | null;
       }>
     >;
   };
@@ -308,6 +312,8 @@ export type AssetAvailability = {
   reservingBookingCount: number;
   /** `total − inCustody − inKits − checkedOut` — physical-now headline. */
   physicalAvailable: number;
+  /** Quantity-tracked units explicitly confirmed broken or under maintenance. */
+  outOfService?: number;
   /**
    * `total − inCustody − inKits − reserved`. **Signed** — never clamped
    * here. A negative value means the pool is already over-committed;
@@ -481,6 +487,49 @@ export async function getAssetAvailability({
         })
       : [];
 
+    const outOfServiceRows = client.ioioWriteOperation
+      ? await client.ioioWriteOperation.findMany({
+          where: {
+            organizationId,
+            assetId,
+            operationType: "REPORT_PROBLEM",
+            OR: [
+              { status: { in: ["BROKEN", "UNDER_MAINTENANCE"] } },
+              { status: "PROCESSING", source: "IOIO_STUDENT_RETURN" },
+            ],
+            reportType: {
+              in: [
+                "ITEM_MISSING",
+                "ITEM_DAMAGED",
+                "ITEM_NOT_WORKING",
+                "PART_MISSING",
+                "KIT_INCOMPLETE",
+              ],
+            },
+            quantity: { gt: 0 },
+          },
+          select: {
+            id: true,
+            status: true,
+            source: true,
+            quantity: true,
+            from: true,
+            to: true,
+            bookingId: true,
+            bookingAssetId: true,
+            reportType: true,
+          },
+        })
+      : [];
+    const outOfService = outOfServiceRows.reduce(
+      (sum, row) =>
+        ["BROKEN", "UNDER_MAINTENANCE"].includes(row.status) ||
+        (row.status === "PROCESSING" && row.source === "IOIO_STUDENT_RETURN")
+          ? sum + Math.max(0, row.quantity ?? 0)
+          : sum,
+      0
+    );
+
     let reservedTotal = 0;
     let allActiveRemaining = 0;
     const reservingBookingIds = new Set<string>();
@@ -592,7 +641,7 @@ export async function getAssetAvailability({
     // kit-driven ones are already subtracted via `inKits`. The full
     // `checkedOut` is restored on the returned struct below (display value).
     const { physicalAvailable, bookable } = computeAvailability({
-      total,
+      total: Math.max(0, total - Math.min(total, outOfService)),
       inCustody,
       inKits,
       reservedPeak: reserved,
@@ -608,6 +657,7 @@ export async function getAssetAvailability({
       reservedTotal,
       reservingBookingCount: reservingBookingIds.size,
       physicalAvailable,
+      outOfService,
       bookable,
     };
   } catch (cause) {
@@ -760,22 +810,26 @@ export type AvailabilityBatchClient = {
         id: true;
         assetId: true;
         status: true;
+        source?: true;
         quantity: true;
         from: true;
         to: true;
         bookingId: true;
         bookingAssetId: true;
+        reportType?: true;
       };
     }) => Promise<
       Array<{
         id: string;
         assetId: string | null;
         status: string;
+        source?: string | null;
         quantity: number | null;
         from: Date | null;
         to: Date | null;
         bookingId: string | null;
         bookingAssetId: string | null;
+        reportType?: string | null;
       }>
     >;
   };
@@ -866,6 +920,7 @@ export async function getAssetAvailabilityBatch(
       inKitsGroups,
       checkedOutBreakdownByAsset,
       preparationRows,
+      outOfServiceRows,
     ] = await Promise.all([
       client.asset.findMany({
         where: { id: { in: uniqueAssetIds }, organizationId },
@@ -918,6 +973,41 @@ export async function getAssetAvailabilityBatch(
             },
           })
         : Promise.resolve([]),
+      client.ioioWriteOperation
+        ? client.ioioWriteOperation.findMany({
+            where: {
+              organizationId,
+              operationType: "REPORT_PROBLEM",
+              OR: [
+                { status: { in: ["BROKEN", "UNDER_MAINTENANCE"] } },
+                { status: "PROCESSING", source: "IOIO_STUDENT_RETURN" },
+              ],
+              assetId: { in: uniqueAssetIds },
+              reportType: {
+                in: [
+                  "ITEM_MISSING",
+                  "ITEM_DAMAGED",
+                  "ITEM_NOT_WORKING",
+                  "PART_MISSING",
+                  "KIT_INCOMPLETE",
+                ],
+              },
+              quantity: { gt: 0 },
+            },
+            select: {
+              id: true,
+              assetId: true,
+              status: true,
+              source: true,
+              quantity: true,
+              from: true,
+              to: true,
+              bookingId: true,
+              bookingAssetId: true,
+              reportType: true,
+            },
+          })
+        : Promise.resolve([]),
     ]);
 
     const totalByAsset = new Map(assetRows.map((a) => [a.id, a.quantity ?? 0]));
@@ -927,6 +1017,22 @@ export async function getAssetAvailabilityBatch(
     const inKitsByAsset = new Map(
       inKitsGroups.map((k) => [k.assetId, k._sum.quantity ?? 0])
     );
+    const outOfServiceByAsset = new Map<string, number>();
+    for (const row of outOfServiceRows) {
+      if (
+        !row.assetId ||
+        (!["BROKEN", "UNDER_MAINTENANCE"].includes(row.status) &&
+          !(
+            row.status === "PROCESSING" && row.source === "IOIO_STUDENT_RETURN"
+          ))
+      )
+        continue;
+      outOfServiceByAsset.set(
+        row.assetId,
+        (outOfServiceByAsset.get(row.assetId) ?? 0) +
+          Math.max(0, row.quantity ?? 0)
+      );
+    }
 
     const bookingAssetWhere: Prisma.BookingAssetWhereInput = {
       assetId: { in: uniqueAssetIds },
@@ -1074,6 +1180,10 @@ export async function getAssetAvailabilityBatch(
       const total = totalByAsset.get(assetId) ?? 0;
       const inCustody = inCustodyByAsset.get(assetId) ?? 0;
       const inKits = inKitsByAsset.get(assetId) ?? 0;
+      const outOfService = Math.min(
+        total,
+        outOfServiceByAsset.get(assetId) ?? 0
+      );
       const checkedOutBreakdown = checkedOutBreakdownByAsset.get(assetId) ?? {
         total: 0,
         standalone: 0,
@@ -1094,7 +1204,7 @@ export async function getAssetAvailabilityBatch(
       // `checkedOut` fed here is the STANDALONE portion (#2790 ③): the full
       // count is restored on the returned struct's `checkedOut` field below.
       const { physicalAvailable, bookable } = computeAvailability({
-        total,
+        total: Math.max(0, total - outOfService),
         inCustody,
         inKits,
         reservedPeak: reserved,
@@ -1111,6 +1221,7 @@ export async function getAssetAvailabilityBatch(
         reservingBookingCount:
           reservingBookingIdsByAsset.get(assetId)?.size ?? 0,
         physicalAvailable,
+        outOfService,
         bookable,
       });
     }

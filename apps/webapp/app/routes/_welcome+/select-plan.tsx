@@ -8,7 +8,7 @@ import {
 } from "react-router";
 import { useLoaderData } from "react-router";
 import { Form } from "~/components/custom-form";
-import { ShelfSymbolLogo } from "~/components/marketing/logos";
+import { IoioSymbolLogo } from "~/components/marketing/logos";
 import { Button } from "~/components/shared/button";
 import { Card } from "~/components/shared/card";
 import { GrayBadge } from "~/components/shared/gray-badge";
@@ -225,7 +225,7 @@ export default function SelectPlan() {
 
   return (
     <div className="flex flex-col items-center p-4 sm:p-6">
-      <ShelfSymbolLogo className="my-4 size-8 md:mt-0" />
+      <IoioSymbolLogo className="my-4 size-8 md:mt-0" />
       <div className="mb-8 text-center">
         <h3 className="text-2xl font-semibold text-gray-900">
           Select your payment plan

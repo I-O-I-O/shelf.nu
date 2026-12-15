@@ -1,6 +1,6 @@
 import { Link, Outlet } from "react-router";
 import { ErrorContent } from "~/components/errors";
-import { ShelfFullLogo } from "~/components/marketing/logos";
+import { IoioFullLogo } from "~/components/marketing/logos";
 import { usePosition } from "~/hooks/use-position";
 import { appendToMetaTitle } from "~/utils/append-to-meta-title";
 
@@ -17,7 +17,7 @@ export default function QR() {
           className="logo mx-auto inline-block h-[32px]"
           reloadDocument
         >
-          <ShelfFullLogo className="h-full" />
+          <IoioFullLogo className="h-full" />
         </Link>
 
         <Outlet />
