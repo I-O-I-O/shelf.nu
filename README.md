@@ -4,7 +4,7 @@ An equipment borrowing and inventory platform for **IOIO Lab at Malmö Universit
 
 We have adapted [Shelf.nu](https://github.com/Shelf-nu/shelf.nu) to help students find, borrow and return equipment, and to give teachers and teaching assistants (TAs) a better overview of the lab's inventory, loans and equipment condition.
 
-**[Open the checkout system](https://ioiolab.netlify.app/)** · [IOIO Lab website](https://ioio.uni.mau.se/) · [IOIO Lab on LinkedIn](https://www.linkedin.com/company/linkedin.com-company-ioio-lab-malmo-university/) · [Project handoff](https://mah365.sharepoint.com/sites/ioio/Delade%20dokument/Forms/AllItems.aspx?id=%2Fsites%2Fioio%2FDelade%20dokument%2FGeneral%2FINVENTORY%20%2D%20Shelf%20Project%2FShelf%2FHandoff)
+**[Open the checkout system](https://ioiolab.netlify.app/)** · [IOIO Lab website](https://ioio.uni.mau.se/) · [IOIO Lab on LinkedIn](https://www.linkedin.com/company/linkedin.com-company-ioio-lab-malmo-university/) · [Project handoff - OneDrive](https://mah365.sharepoint.com/sites/ioio/Delade%20dokument/Forms/AllItems.aspx?id=%2Fsites%2Fioio%2FDelade%20dokument%2FGeneral%2FINVENTORY%20%2D%20Shelf%20Project%2FShelf%2FHandoff)
 
 ## About the project
 
