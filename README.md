@@ -1,177 +1,165 @@
-<a href="https://www.shelf.nu/" target="_blank">
-<img width="100%" src="./apps/webapp/public/static/images/readme-cover.jpg" alt="Shelf.nu" />
-</a>
+# IOIO Lab – Inventory & Checkout System
 
-<h3 align="center">Open-source asset management infrastructure for everyone.</h3>
+An equipment borrowing and inventory platform for **IOIO Lab at Malmö University**.
 
-<p align="center">
-  <a href="https://github.com/Shelf-nu/shelf.nu/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0%2C%20companion%20app%20excluded-blue" alt="License: AGPL-3.0, companion app excluded" /></a>
-  <a href="https://github.com/Shelf-nu/shelf.nu/actions/workflows/deploy.yml"><img src="https://github.com/Shelf-nu/shelf.nu/actions/workflows/deploy.yml/badge.svg" alt="Deploy" /></a>
-  <a href="https://github.com/Shelf-nu/shelf.nu/stargazers"><img src="https://img.shields.io/github/stars/Shelf-nu/shelf.nu" alt="Stars" /></a>
-  <a href="https://discord.gg/8he9W7aTJu"><img src="https://img.shields.io/badge/Discord-community-blue?logo=discord&logoColor=white" alt="Discord" /></a>
-</p>
+We have adapted [Shelf.nu](https://github.com/Shelf-nu/shelf.nu) to help students find, borrow and return equipment, and to give teachers and teaching assistants (TAs) a better overview of the lab's inventory, loans and equipment condition.
 
-<p align="center">
-  <a href="https://www.shelf.nu/?ref=github"><b>Website</b></a> &middot;
-  <a href="https://docs.shelf.nu/?ref=github"><b>Documentation</b></a> &middot;
-  <a href="https://discord.gg/8he9W7aTJu"><b>Discord</b></a> &middot;
-  <a href="https://twitter.com/ShelfQR/?ref=github"><b>Twitter</b></a>
-</p>
+**[Open the checkout system](https://ioiolab.netlify.app/)** · [IOIO Lab website](https://ioio.uni.mau.se/) · [IOIO Lab on LinkedIn](https://www.linkedin.com/company/linkedin.com-company-ioio-lab-malmo-university/) · [Project handoff](https://mah365.sharepoint.com/sites/ioio/Delade%20dokument/Forms/AllItems.aspx?id=%2Fsites%2Fioio%2FDelade%20dokument%2FGeneral%2FINVENTORY%20%2D%20Shelf%20Project%2FShelf%2FHandoff)
 
----
+## About the project
 
-Shelf is a platform for tracking physical assets — equipment, devices, tools, vehicles, props, inventory. It's built for teams that need to know what they have, where it is, and who's using it. Organizations use Shelf to manage thousands of assets across locations with role-based access for their teams.
+IOIO Lab supports students working with interactive objects, electronics, prototyping and other technologies. The checkout system connects the equipment in the physical lab to an online inventory. Students can see what is available and where it belongs, and staff can manage the lending process.
 
-## Features
+The goal is to make the lab easier to use, especially for students who are visiting or borrowing equipment for the first time, while keeping the platform maintainable for future interns and TAs.
 
-- **QR asset tags** — Generate and print QR codes. Scan with any phone to view, check out, or report an asset.
-- **Bookings and reservations** — Schedule equipment, prevent double-bookings, set checkout/return dates with calendar integration.
-- **Custody tracking** — Assign assets to team members. Know who has what at all times.
-- **Location management** — Hierarchical locations (buildings, floors, rooms, shelves). GPS tagging support.
-- **Team roles** — Owner, Admin, Base, and Self Service roles with granular permissions.
-- **Custom fields** — Add any metadata to assets: purchase date, warranty info, serial numbers, condition.
-- **Categories and tags** — Organize assets into categories. Tag for flexible cross-cutting grouping.
-- **Kits** — Bundle assets into kits (e.g., laptop + charger + dock) and manage them as a unit.
-- **Search and filtering** — Full-text search with advanced filters. Saved filter presets.
-- **CSV import/export** — Bulk import assets from spreadsheets. Export for reporting.
-- **Asset reminders** — Schedule alerts for maintenance, calibration, warranty expiry.
-- **Audit trail** — Notes and activity logs on every asset.
-- **Multi-workspace** — Manage separate inventories for different organizations or departments.
-- **Scanner** — Built-in QR/barcode scanner with bulk actions: assign custody, update location, add to bookings.
+### What the system offers
 
-## Tech Stack
+| For students | For teachers and TAs |
+| --- | --- |
+| Browse and search equipment, kits and locations | Manage equipment, stock, kits and shelf locations |
+| Request equipment and follow borrowing and return instructions | Review requests, manage approvals and track loans |
+| View their loans and report equipment problems | Review equipment condition and reports |
+| Find lab guidance in the Handbook | Maintain Handbook content and inventory information |
 
-| Layer      | Technology                                                                      |
-| ---------- | ------------------------------------------------------------------------------- |
-| Framework  | [React Router](https://reactrouter.com/) 7 (React 19)                           |
-| Language   | [TypeScript](https://www.typescriptlang.org/) 5                                 |
-| Database   | [PostgreSQL](https://www.postgresql.org/) via [Supabase](https://supabase.com/) |
-| ORM        | [Prisma](https://www.prisma.io/) 6                                              |
-| Styling    | [Tailwind CSS](https://tailwindcss.com/) 3                                      |
-| Components | [Radix UI](https://www.radix-ui.com/) primitives                                |
-| Auth       | [Supabase Auth](https://supabase.com/docs/guides/auth) (email, SSO)             |
-| Job queue  | [pg-boss](https://github.com/timgit/pg-boss)                                    |
-| Payments   | [Stripe](https://stripe.com/)                                                   |
-| Email      | [Nodemailer](https://nodemailer.com/) (SMTP)                                    |
-| Build      | [Vite](https://vite.dev/) 7, [Turborepo](https://turbo.build/)                  |
-| Testing    | [Vitest](https://vitest.dev/), [Playwright](https://playwright.dev/)            |
+The IOIO adaptation also includes inventory document imports with AI-assisted suggestions for staff review, equipment images, location-based borrowing rules and communication workflows. The original Shelf project provides many of the underlying inventory features. Feature behavior and availability depend on the deployed version and assigned permissions.
 
-## Getting Started
+## How everything connects
 
-### Prerequisites
-
-- [Node.js](https://nodejs.org/) >= 22.20.0
-- [pnpm](https://pnpm.io/) >= 9.15.4
-- A [Supabase](https://supabase.com/) project (free tier works)
-
-### Setup
-
-```bash
-# Clone the repository
-git clone https://github.com/Shelf-nu/shelf.nu.git
-cd shelf.nu
-
-# Install dependencies
-pnpm install
-
-# Copy environment template
-cp .env.example .env
+```mermaid
+flowchart TD
+    U["Student, teacher or TA"] --> N["Netlify • Public website"]
+    N --> T["Tailscale Funnel • Connection to the server"]
+    T --> A["Shelf application • Docker on Linux"]
+    A --> D["PostgreSQL • Inventory and loan records"]
+    A --> S["Supabase • Accounts and file storage"]
+    A --> H["Private AI helper • Claude"]
+    A --> M["Gmail / SMTP • Email"]
+    S --> M
 ```
 
-Edit `.env` with your Supabase credentials and other configuration. See the [Supabase setup guide](https://docs.shelf.nu/supabase-setup) for step-by-step instructions.
+| Technology | Why we use it |
+| --- | --- |
+| Netlify | Provides the public website address and forwards web requests to our application. |
+| Tailscale Funnel | Makes the selected web service accessible outside the university network without conventional inbound port forwarding. Application login and permissions still control user access. |
+| Linux and Docker | Run the application and its supporting services on university hardware. |
+| PostgreSQL and Prisma | Store and manage inventory, loans, locations and other structured records. |
+| Supabase Auth and Storage | Manage accounts, login sessions, equipment photographs and uploaded files. |
+| Claude | Assists staff with document imports and inventory suggestions; staff review the results before applying changes. |
+| Gmail / SMTP | Handles configured verification, recovery and notification emails. |
+| React, React Router, TypeScript and Tailwind CSS | Provide the website's interface and application logic. |
+| Node.js, pnpm, Vite and Turborepo | Run, develop and build the application. |
+| Vitest and Playwright | Test the code and browser workflows. |
+| GitHub | Stores the source code, change history and pull requests. |
+
+The main application and data are hosted on the Linux server, not in Netlify or GitHub. Application updates should preserve the database and uploaded files.
+
+## Developing the system
+
+Work in a separate development environment before making changes to the live website. An isolated Supabase instance with test accounts and sample inventory is necessary for testing login, uploads and borrowing without affecting real users.
+
+### Requirements
+
+- Git and a code editor (for example VS Code)
+- Node.js (see the minimum version in [package.json](./package.json))
+- pnpm (use the version specified in [package.json](./package.json))
+- A separate, approved Supabase development environment
+- Docker if using a local Supabase stack or building production images
+
+### Start locally
 
 ```bash
-# Generate Prisma client and run migrations
-pnpm webapp:setup
+git clone https://github.com/I-O-I-O/shelf.nu.git
+cd shelf.nu
+pnpm install --frozen-lockfile
+cp -n .env.example .env
+```
 
-# Start development server
+Configure the root `.env` file using the credentials and settings of your **development** database, Auth and Storage services. Follow the [Supabase setup guide](./apps/docs/supabase-setup.md) for database connections, email templates, storage and authentication settings.
+
+Confirm that both database URLs point to the test environment before applying migrations.
+
+```bash
+pnpm webapp:setup
 pnpm webapp:dev
 ```
 
-The app runs at `https://localhost:3000` (the dev server uses HTTPS with local certificates by default).
+Open the local address displayed in the terminal (normally port 3000). Local HTTPS is optional and depends on the configured certificates. See the [local development guide](./apps/docs/local-development.md) for details.
 
-For detailed setup instructions including SSL certificates and troubleshooting, see the [local development guide](https://docs.shelf.nu/local-development).
+Do not use production credentials or real student records in development.
 
-## Project Structure
+### Where to find the code
 
+| Folder | What it contains |
+| --- | --- |
+| `apps/webapp/app/routes/` | Pages and request handlers |
+| `apps/webapp/app/components/` | Interface components |
+| `apps/webapp/app/modules/` | Inventory, borrowing and other application logic |
+| `apps/webapp/app/utils/` | Shared functions |
+| `packages/database/prisma/` | Database structure and migration files |
+| `apps/webapp/Dockerfile.image` | Production application image |
+| `apps/docs/` | Technical documentation inherited from Shelf |
+
+### Making changes
+
+Create a feature branch, make a small change, test it locally and open a pull request into the IOIO `main` branch. Explain what changed and how it was tested.
+
+```bash
+pnpm webapp:validate
+pnpm --filter @shelf/webapp test:run
+pnpm webapp:build
 ```
-shelf.nu/
-├── apps/
-│   ├── webapp/          # Main application (React Router + Hono)
-│   │   ├── app/
-│   │   │   ├── routes/      # File-based routing
-│   │   │   ├── modules/     # Business logic (booking, asset, kit, etc.)
-│   │   │   ├── components/  # React components
-│   │   │   └── utils/       # Shared utilities
-│   │   └── public/          # Static assets
-│   └── docs/            # Documentation site (VitePress)
-├── packages/
-│   └── database/        # Prisma schema, migrations, client
-└── tooling/
-    └── typescript/      # Shared TypeScript config
-```
 
-The monorepo is managed with pnpm workspaces and Turborepo. The `@shelf/database` package owns all database concerns — schema, migrations, and Prisma client generation.
+For changes to the database, prepare and test migrations in development before arranging a production release. Never reset a production database. Keep our IOIO-specific behavior when integrating changes from the original Shelf project; use a separate integration branch and review conflicts and tests before merging.
 
-## Commands
+## Deployment and maintenance
 
-| Command                     | Description                             |
-| --------------------------- | --------------------------------------- |
-| `pnpm webapp:dev`           | Start development server                |
-| `pnpm webapp:build`         | Production build                        |
-| `pnpm webapp:test`          | Run tests (Vitest)                      |
-| `pnpm webapp:validate`      | Lint + typecheck + test                 |
-| `pnpm webapp:doctor`        | React health scan (react-doctor)        |
-| `pnpm companion:doctor`     | React Native health scan (react-doctor) |
-| `pnpm webapp:setup`         | Generate Prisma client + run migrations |
-| `pnpm db:prepare-migration` | Create a new database migration         |
-| `pnpm db:deploy-migration`  | Apply pending migrations                |
-| `pnpm db:reset`             | Reset database (destructive)            |
-| `pnpm docs:dev`             | Start documentation site                |
-| `pnpm typecheck`            | TypeScript type checking                |
-| `pnpm lint`                 | ESLint                                  |
+The IOIO deployment is different from the original Shelf hosted deployment. The live application runs as a Docker image on the university Linux server, with separate database, authentication and storage services.
 
-## Deployment
+Merging a pull request does not, by itself, replace the running IOIO application. An authorized maintainer should:
 
-### Fly.io
+1. Check the current server, confirm a verified backup and review the release.
+2. Build the Docker image from the reviewed code.
+3. Review and apply any required database migrations using the approved release procedure.
+4. Switch the app and reconnect its dependent services while preserving persistent data.
+5. Check login, borrowing, returns, file uploads, email and AI integration, and keep a rollback option.
 
-Shelf deploys to [Fly.io](https://fly.io/) with GitHub Actions for CI/CD. Pushes to `dev` trigger staging deploys and pushes to `main` trigger production deploys; in both cases we run lint, typecheck, test, Docker build, and deploy.
+Local combined backups are configured to preserve database records, images, documents and recovery material. An approved independent backup destination, such as shared OneDrive storage, is a future improvement. Recovery should be tested separately from production.
 
-See the [deployment guide](https://docs.shelf.nu/deployment) for full setup instructions.
+Use the restricted handoff instructions for the actual server access, deployment sequence and recovery steps. Never publish SSH credentials, environment files, private backup contents, student records or API keys in GitHub.
 
-### Docker
+## Project handoff
 
-Community-maintained Docker support is available for self-hosting. Requires an external Supabase instance.
+The detailed IOIO documentation is kept in the university's shared storage:
 
-See the [Docker guide](https://docs.shelf.nu/docker).
+[**Open the IOIO Shelf project handoff folder (SharePoint)**](https://mah365.sharepoint.com/sites/ioio/Delade%20dokument/Forms/AllItems.aspx?id=%2Fsites%2Fioio%2FDelade%20dokument%2FGeneral%2FINVENTORY%20%2D%20Shelf%20Project%2FShelf%2FHandoff)
 
-## Documentation
+The handoff covers development setup, deployment, technologies and accounts, maintenance, recovery, and ideas from the internship. Access is managed by the university; contact the responsible IOIO staff member if you cannot open the folder. Real service credentials belong in an approved restricted password manager, not in the repository or the handoff documents.
 
-| Guide                                                        | Description                                  |
-| ------------------------------------------------------------ | -------------------------------------------- |
-| [Local Development](https://docs.shelf.nu/local-development) | Full local setup with SSL, monorepo overview |
-| [Supabase Setup](https://docs.shelf.nu/supabase-setup)       | Database, auth, storage configuration        |
-| [Deployment](https://docs.shelf.nu/deployment)               | Fly.io + GitHub Actions CI/CD                |
-| [Docker](https://docs.shelf.nu/docker)                       | Self-hosted Docker setup                     |
-| [App Configuration](https://docs.shelf.nu/app-configuration) | `shelf.config.ts` options                    |
-| [Error Handling](https://docs.shelf.nu/handling-errors)      | Error patterns and conventions               |
-| [Accessibility](https://docs.shelf.nu/accessibility)         | WCAG 2.1 AA compliance                       |
-| [Contributing](./CONTRIBUTING.md)                            | How to contribute                            |
+## Ideas for future improvements
 
-For developer onboarding and codebase conventions, see [`CLAUDE.md`](./CLAUDE.md).
+These are directions to explore with students, teachers and TAs, not a list of features already completed.
 
-## Contributing
+- Make backups and recovery more reliable, including images and Handbook attachments, with an approved off-site copy.
+- Improve PDF imports, AI suggestions, duplicate protection and inventory accuracy.
+- Make borrowing, approvals and multi-item returns clearer, especially on phones.
+- Improve account management, role permissions, overdue loan handling and email delivery.
+- Create a borrowing tutorial on the About page and improve the Handbook with screenshots, videos and practical examples.
+- Link location photographs, physical shelf labels and a possible lab map or 360° guide.
+- Explore consumable equipment, scent inventory, teacher kit planning and TA hour reports.
+- Continue testing workflows with real users and plan time for maintenance during each semester.
 
-We welcome contributions. Check the [contribution guidelines](./CONTRIBUTING.md) and look for issues labeled [**"Open for contributions"**](https://github.com/Shelf-nu/shelf.nu/issues?q=is%3Aissue+is%3Aopen+label%3A%22Open+for+contributions%22).
+## Contributing and upstream
 
-The project uses [conventional commits](https://www.conventionalcommits.org/), enforced by commitlint. Pre-commit hooks run ESLint, Prettier, and TypeScript checking via Lefthook.
+This repository is the IOIO adaptation of [Shelf.nu](https://github.com/Shelf-nu/shelf.nu). For original software documentation and contribution conventions, see [Shelf documentation](https://docs.shelf.nu/) and [CONTRIBUTING.md](./CONTRIBUTING.md).
 
-Join the [Discord](https://discord.gg/8he9W7aTJu) if you have questions or want to discuss your contribution.
+For IOIO-specific improvements, discuss the need with lab staff, use [GitHub issues](https://github.com/I-O-I-O/shelf.nu/issues) for non-sensitive development tasks, and submit tested changes through pull requests.
 
-## License
+## License and attribution
+
+Credit to the Shelf.nu project and its contributors for the open-source foundation.
 
 Shelf.nu is licensed under [AGPL-3.0](./LICENSE), with one exception.
 
-The companion mobile app in [`apps/companion/`](./apps/companion) is **not open source**. Its source is available under the [PolyForm Internal Use License 1.0.0](./apps/companion/LICENSE). You may read it, build it and change it for the internal business operations of your own company. You may not distribute it. Publishing the app, or an app based on it, on the Apple App Store, Google Play or any other store is distribution.
+The companion mobile app in [`apps/companion/`](./apps/companion) is **not open source**. Its source is available under the [PolyForm Internal Use License 1.0.0](./apps/companion/LICENSE). You may read, build and change it for your own organization's internal operations, but not distribute it, including through public app stores.
 
-This section is a summary. The license files are the binding terms.
+The license files are the binding terms.
