@@ -7,6 +7,9 @@ Design file, W3C/Tokens Studio variables, and 1:1 component spec sheets for `I-O
 - **Page `01 — Foundations` (Dark / Black Mode):** [Open Dark Foundations (`16:36`)](https://www.figma.com/design/gAb8z3prmicBDIFkndFenf?node-id=16-36)
 - **Page `02 — Core Components`:** [Open Components Page (`1:109`)](https://www.figma.com/design/gAb8z3prmicBDIFkndFenf?node-id=1-109)
 - **Page `03 — Page Templates` (Light & Dark Side-by-Side):** [Open Templates Page (`1:110`)](https://www.figma.com/design/gAb8z3prmicBDIFkndFenf?node-id=1-110)
+- **Page `04 — Mobile Patterns & Components`:** [Light Kit (`26:4`)](https://www.figma.com/design/gAb8z3prmicBDIFkndFenf?node-id=26-4) · [Dark Kit (`26:281`)](https://www.figma.com/design/gAb8z3prmicBDIFkndFenf?node-id=26-281)
+- **Page `05 — Mobile Screens (Current vs. Proposed)`:** [Open Mobile Screens (`26:3`)](https://www.figma.com/design/gAb8z3prmicBDIFkndFenf?node-id=26-3)
+- **Mobile Specification & Audit:** [`MOBILE_DESIGN_SYSTEM.md`](./MOBILE_DESIGN_SYSTEM.md)
 - **Design Tokens (W3C / Tokens Studio):** [`design-tokens.json`](./design-tokens.json)
 - **Code ↔ Figma Inventory:** [`DESIGN_SYSTEM.md`](./DESIGN_SYSTEM.md)
 - **Sync Workflow:** [`SYNC_GUIDE.md`](./SYNC_GUIDE.md)
@@ -44,6 +47,8 @@ Design file, W3C/Tokens Studio variables, and 1:1 component spec sheets for `I-O
 | **Surfaces, Feedback & Navigation** | [Surfaces (`7:2`)](https://www.figma.com/design/gAb8z3prmicBDIFkndFenf?node-id=7-2) | [Dark Surfaces (`16:1182`)](https://www.figma.com/design/gAb8z3prmicBDIFkndFenf?node-id=16-1182) | `InfoBox`, `WarningBox`, `Card`, Radix `Tabs`, `AlertDialog` (Default & Destructive), `SidebarMenuButton` CVA (24 variants) |
 | **Brand Logos (`IOIO Logo`)** | [Light + Dark Logos (`16:36`)](https://www.figma.com/design/gAb8z3prmicBDIFkndFenf?node-id=16-36) | [IOIO Logo Set (`16:214`)](https://www.figma.com/design/gAb8z3prmicBDIFkndFenf?node-id=16-214) | Official `ioio-logo-red.png` (Light) & `ioio-logo-white.png` (Dark) |
 | **Page Templates** | [Assets List Light (`17:2`)](https://www.figma.com/design/gAb8z3prmicBDIFkndFenf?node-id=17-2) · [Detail Light (`17:198`)](https://www.figma.com/design/gAb8z3prmicBDIFkndFenf?node-id=17-198) | [Assets List Dark (`17:100`)](https://www.figma.com/design/gAb8z3prmicBDIFkndFenf?node-id=17-100) · [Detail Dark (`17:277`)](https://www.figma.com/design/gAb8z3prmicBDIFkndFenf?node-id=17-277) | 100% variable-bound Light vs. Dark / Black Mode comparison screens |
+| **Mobile Component Kit (`04`)** | [Mobile Kit Light (`26:4`)](https://www.figma.com/design/gAb8z3prmicBDIFkndFenf?node-id=26-4) | [Mobile Kit Dark (`26:281`)](https://www.figma.com/design/gAb8z3prmicBDIFkndFenf?node-id=26-281) | Header, Student/Staff Bottom Nav, More & Notification Sheets, Filter Chips, 44px Stepper, Equipment Card, Bottom-Sheet AlertDialog, Toast |
+| **Mobile Screens (`05`)** | [Student (`27:2`)](https://www.figma.com/design/gAb8z3prmicBDIFkndFenf?node-id=27-2) · [Loans (`27:433`)](https://www.figma.com/design/gAb8z3prmicBDIFkndFenf?node-id=27-433) · [Staff & Settings (`28:2`)](https://www.figma.com/design/gAb8z3prmicBDIFkndFenf?node-id=28-2) | Built side-by-side inside each Band (`390×844` Light + Dark) | 14 mobile screens distinguishing Current Implementation vs. Proposed Improvements across all 9 workflows ([full spec](./MOBILE_DESIGN_SYSTEM.md)) |
 
 ## How to Reuse
 

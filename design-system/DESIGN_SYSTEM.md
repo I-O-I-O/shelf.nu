@@ -4,6 +4,7 @@ Single source of truth for mapping the `I-O-I-O/shelf.nu` web application codeba
 
 - **Repository:** `https://github.com/I-O-I-O/shelf.nu`
 - **Tokens File:** [`design-system/design-tokens.json`](./design-tokens.json)
+- **Mobile Spec (Current vs. Proposed):** [`design-system/MOBILE_DESIGN_SYSTEM.md`](./MOBILE_DESIGN_SYSTEM.md)
 - **Sync Guide:** [`design-system/SYNC_GUIDE.md`](./SYNC_GUIDE.md)
 - **Extractor Script:** [`scripts/extract-tokens.mjs`](../scripts/extract-tokens.mjs)
 
