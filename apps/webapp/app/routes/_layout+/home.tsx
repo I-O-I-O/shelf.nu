@@ -19,7 +19,6 @@ import { DashboardCustomizer } from "~/components/ioio-staff/dashboard-customize
 import { LabStatusCard } from "~/components/ioio-staff/lab-status";
 import { StaffInventoryTools } from "~/components/ioio-staff/staff-inventory-tools";
 import { db } from "~/database/db.server";
-import { countPendingHandbookReviews } from "~/modules/ioio-handbook/service.server";
 import { requireIoioStaffAccess } from "~/modules/ioio-staff/access.server";
 import { answerStaffAssistant } from "~/modules/ioio-staff/assistant.server";
 import {
@@ -36,7 +35,9 @@ import {
 } from "~/modules/ioio-staff/inventory-import.server";
 import { LAB_INVENTORY_ACTIONS } from "~/modules/ioio-staff/lab-inventory";
 import { manageLabInventory } from "~/modules/ioio-staff/lab-inventory.server";
+import { getLabStatusHandbookReviewCount } from "~/modules/ioio-staff/lab-status-summary.server";
 import { getDashboardLabTasks } from "~/modules/ioio-staff/lab-tasks.server";
+import { getPurchasingSummaryCards } from "~/modules/ioio-staff/purchasing-summary";
 import { getPurchasingDashboardSummary } from "~/modules/ioio-staff/purchasing.server";
 import {
   getStaffSystemStatus,
@@ -62,12 +63,13 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
   const { userId } = authSession;
 
   try {
-    const { role, organizationId } = await requirePermission({
+    const permission = await requirePermission({
       userId,
       request,
       entity: PermissionEntity.dashboard,
       action: PermissionAction.read,
     });
+    const { role, organizationId } = permission;
     const isStaff = role === "ADMIN" || role === "OWNER";
     const [
       labTasks,
@@ -86,7 +88,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
             select: { staffDashboardPreferences: true },
           }),
           getStaffSystemStatus(),
-          countPendingHandbookReviews(organizationId),
+          getLabStatusHandbookReviewCount(permission),
         ])
       : [null, null, null, null, null, null];
 
@@ -408,7 +410,7 @@ export default function HomePage() {
       <LabStatusCard
         status={labStatus}
         canManageInventory={isStaff}
-        pendingHandbookReviews={pendingHandbookReviews ?? 0}
+        pendingHandbookReviews={pendingHandbookReviews}
       />
     ) : null,
     purchasing: purchasing ? (
@@ -429,31 +431,18 @@ export default function HomePage() {
             </p>
           </div>
           <Link
-            to="/purchasing"
+            to={`/purchasing?year=${encodeURIComponent(
+              purchasing.academicYear
+            )}`}
             className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
           >
             Open purchasing
           </Link>
         </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <DashboardHoursValue
-            label="Annual budget"
-            value={formatDashboardCurrency(
-              purchasing.budget,
-              purchasing.currency
-            )}
-          />
-          <DashboardHoursValue
-            label="Spent"
-            value={formatDashboardCurrency(
-              purchasing.spent,
-              purchasing.currency
-            )}
-          />
-          <DashboardHoursValue
-            label="Open requests"
-            value={String(purchasing.openRequests)}
-          />
+        <div className="mt-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
+          {getPurchasingSummaryCards(purchasing).map(({ label, value }) => (
+            <DashboardHoursValue key={label} label={label} value={value} />
+          ))}
         </div>
       </section>
     ) : null,
@@ -755,14 +744,6 @@ function formatDashboardHourAmount(value: number) {
   return new Intl.NumberFormat("en-SE", {
     maximumFractionDigits: 2,
   }).format(value);
-}
-
-function formatDashboardCurrency(amount: number, currency: string) {
-  return new Intl.NumberFormat("en-SE", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 0,
-  }).format(amount);
 }
 
 export const ErrorBoundary = () => <ErrorContent />;
