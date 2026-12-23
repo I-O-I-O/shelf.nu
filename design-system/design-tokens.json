@@ -433,6 +433,142 @@
         "$value": "#E5E7EB",
         "$type": "color",
         "$description": "Tailwind colors.gray[200]"
+      },
+      "dark": {
+        "canvas": {
+          "$value": "#0A0A0C",
+          "$type": "color"
+        },
+        "elevated": {
+          "$value": "#121316",
+          "$type": "color"
+        },
+        "muted": {
+          "$value": "#1C1E24",
+          "$type": "color"
+        },
+        "hover": {
+          "$value": "#242730",
+          "$type": "color"
+        },
+        "border-default": {
+          "$value": "#262932",
+          "$type": "color"
+        },
+        "border-input": {
+          "$value": "#353945",
+          "$type": "color"
+        },
+        "text-secondary": {
+          "$value": "#E4E7EC",
+          "$type": "color"
+        },
+        "text-subtle": {
+          "$value": "#B0B8C7",
+          "$type": "color"
+        },
+        "brand-subtle": {
+          "$value": "#2E0911",
+          "$type": "color"
+        },
+        "danger-subtle": {
+          "$value": "#2E0E12",
+          "$type": "color"
+        },
+        "warning-subtle": {
+          "$value": "#291B05",
+          "$type": "color"
+        },
+        "success-subtle": {
+          "$value": "#082417",
+          "$type": "color"
+        },
+        "info-subtle": {
+          "$value": "#0B1D36",
+          "$type": "color"
+        }
+      },
+      "badge-dark": {
+        "gray-bg": {
+          "$value": "#23262F",
+          "$type": "color"
+        },
+        "gray-text": {
+          "$value": "#E4E7EC",
+          "$type": "color"
+        },
+        "orange-bg": {
+          "$value": "#2E1A08",
+          "$type": "color"
+        },
+        "orange-text": {
+          "$value": "#FDBA74",
+          "$type": "color"
+        },
+        "red-bg": {
+          "$value": "#331115",
+          "$type": "color"
+        },
+        "red-text": {
+          "$value": "#FDA29B",
+          "$type": "color"
+        },
+        "amber-bg": {
+          "$value": "#2E2208",
+          "$type": "color"
+        },
+        "amber-text": {
+          "$value": "#FDE047",
+          "$type": "color"
+        },
+        "green-bg": {
+          "$value": "#0B2A1C",
+          "$type": "color"
+        },
+        "green-text": {
+          "$value": "#6CE9A6",
+          "$type": "color"
+        },
+        "indigo-bg": {
+          "$value": "#171C3B",
+          "$type": "color"
+        },
+        "indigo-text": {
+          "$value": "#A5B4FC",
+          "$type": "color"
+        },
+        "blue-bg": {
+          "$value": "#0C223B",
+          "$type": "color"
+        },
+        "blue-text": {
+          "$value": "#7DD3FC",
+          "$type": "color"
+        },
+        "violet-bg": {
+          "$value": "#281438",
+          "$type": "color"
+        },
+        "violet-text": {
+          "$value": "#E879F9",
+          "$type": "color"
+        },
+        "pink-bg": {
+          "$value": "#331124",
+          "$type": "color"
+        },
+        "pink-text": {
+          "$value": "#F9A8D4",
+          "$type": "color"
+        },
+        "brown-bg": {
+          "$value": "#2C1B10",
+          "$type": "color"
+        },
+        "brown-text": {
+          "$value": "#FDBA8C",
+          "$type": "color"
+        }
       }
     },
     "fontFamily": {
@@ -521,71 +657,173 @@
     "typography": {
       "display-2xl": {
         "$type": "typography",
-        "$value": { "fontFamily": "Inter", "fontWeight": "600", "fontSize": "72px", "lineHeight": "90px", "letterSpacing": "-2%" }
+        "$value": {
+          "fontFamily": "Inter",
+          "fontWeight": "600",
+          "fontSize": "72px",
+          "lineHeight": "90px",
+          "letterSpacing": "-2%"
+        }
       },
       "display-xl": {
         "$type": "typography",
-        "$value": { "fontFamily": "Inter", "fontWeight": "600", "fontSize": "60px", "lineHeight": "72px", "letterSpacing": "-2%" }
+        "$value": {
+          "fontFamily": "Inter",
+          "fontWeight": "600",
+          "fontSize": "60px",
+          "lineHeight": "72px",
+          "letterSpacing": "-2%"
+        }
       },
       "display-lg": {
         "$type": "typography",
-        "$value": { "fontFamily": "Inter", "fontWeight": "600", "fontSize": "48px", "lineHeight": "60px", "letterSpacing": "-2%" }
+        "$value": {
+          "fontFamily": "Inter",
+          "fontWeight": "600",
+          "fontSize": "48px",
+          "lineHeight": "60px",
+          "letterSpacing": "-2%"
+        }
       },
       "display-md": {
         "$type": "typography",
-        "$value": { "fontFamily": "Inter", "fontWeight": "600", "fontSize": "36px", "lineHeight": "44px", "letterSpacing": "-2%" }
+        "$value": {
+          "fontFamily": "Inter",
+          "fontWeight": "600",
+          "fontSize": "36px",
+          "lineHeight": "44px",
+          "letterSpacing": "-2%"
+        }
       },
       "display-sm": {
         "$type": "typography",
-        "$value": { "fontFamily": "Inter", "fontWeight": "600", "fontSize": "30px", "lineHeight": "38px", "letterSpacing": "0%" }
+        "$value": {
+          "fontFamily": "Inter",
+          "fontWeight": "600",
+          "fontSize": "30px",
+          "lineHeight": "38px",
+          "letterSpacing": "0%"
+        }
       },
       "display-xs": {
         "$type": "typography",
-        "$value": { "fontFamily": "Inter", "fontWeight": "600", "fontSize": "24px", "lineHeight": "32px", "letterSpacing": "0%" }
+        "$value": {
+          "fontFamily": "Inter",
+          "fontWeight": "600",
+          "fontSize": "24px",
+          "lineHeight": "32px",
+          "letterSpacing": "0%"
+        }
       },
       "text-xl": {
         "$type": "typography",
-        "$value": { "fontFamily": "Inter", "fontWeight": "600", "fontSize": "18px", "lineHeight": "28px", "letterSpacing": "0%" }
+        "$value": {
+          "fontFamily": "Inter",
+          "fontWeight": "600",
+          "fontSize": "18px",
+          "lineHeight": "28px",
+          "letterSpacing": "0%"
+        }
       },
       "text-lg": {
         "$type": "typography",
-        "$value": { "fontFamily": "Inter", "fontWeight": "500", "fontSize": "18px", "lineHeight": "28px", "letterSpacing": "0%" }
+        "$value": {
+          "fontFamily": "Inter",
+          "fontWeight": "500",
+          "fontSize": "18px",
+          "lineHeight": "28px",
+          "letterSpacing": "0%"
+        }
       },
       "text-md": {
         "$type": "typography",
-        "$value": { "fontFamily": "Inter", "fontWeight": "400", "fontSize": "16px", "lineHeight": "24px", "letterSpacing": "0%" }
+        "$value": {
+          "fontFamily": "Inter",
+          "fontWeight": "400",
+          "fontSize": "16px",
+          "lineHeight": "24px",
+          "letterSpacing": "0%"
+        }
       },
       "text-md-semibold": {
         "$type": "typography",
-        "$value": { "fontFamily": "Inter", "fontWeight": "600", "fontSize": "16px", "lineHeight": "24px", "letterSpacing": "0%" }
+        "$value": {
+          "fontFamily": "Inter",
+          "fontWeight": "600",
+          "fontSize": "16px",
+          "lineHeight": "24px",
+          "letterSpacing": "0%"
+        }
       },
       "text-sm": {
         "$type": "typography",
-        "$value": { "fontFamily": "Inter", "fontWeight": "400", "fontSize": "14px", "lineHeight": "20px", "letterSpacing": "0%" }
+        "$value": {
+          "fontFamily": "Inter",
+          "fontWeight": "400",
+          "fontSize": "14px",
+          "lineHeight": "20px",
+          "letterSpacing": "0%"
+        }
       },
       "text-sm-medium": {
         "$type": "typography",
-        "$value": { "fontFamily": "Inter", "fontWeight": "500", "fontSize": "14px", "lineHeight": "20px", "letterSpacing": "0%" }
+        "$value": {
+          "fontFamily": "Inter",
+          "fontWeight": "500",
+          "fontSize": "14px",
+          "lineHeight": "20px",
+          "letterSpacing": "0%"
+        }
       },
       "text-sm-semibold": {
         "$type": "typography",
-        "$value": { "fontFamily": "Inter", "fontWeight": "600", "fontSize": "14px", "lineHeight": "20px", "letterSpacing": "0%" }
+        "$value": {
+          "fontFamily": "Inter",
+          "fontWeight": "600",
+          "fontSize": "14px",
+          "lineHeight": "20px",
+          "letterSpacing": "0%"
+        }
       },
       "text-sm-bold": {
         "$type": "typography",
-        "$value": { "fontFamily": "Inter", "fontWeight": "700", "fontSize": "14px", "lineHeight": "20px", "letterSpacing": "0%" }
+        "$value": {
+          "fontFamily": "Inter",
+          "fontWeight": "700",
+          "fontSize": "14px",
+          "lineHeight": "20px",
+          "letterSpacing": "0%"
+        }
       },
       "text-xs": {
         "$type": "typography",
-        "$value": { "fontFamily": "Inter", "fontWeight": "400", "fontSize": "12px", "lineHeight": "18px", "letterSpacing": "0%" }
+        "$value": {
+          "fontFamily": "Inter",
+          "fontWeight": "400",
+          "fontSize": "12px",
+          "lineHeight": "18px",
+          "letterSpacing": "0%"
+        }
       },
       "text-xs-medium": {
         "$type": "typography",
-        "$value": { "fontFamily": "Inter", "fontWeight": "500", "fontSize": "12px", "lineHeight": "18px", "letterSpacing": "0%" }
+        "$value": {
+          "fontFamily": "Inter",
+          "fontWeight": "500",
+          "fontSize": "12px",
+          "lineHeight": "18px",
+          "letterSpacing": "0%"
+        }
       },
       "text-xs-semibold": {
         "$type": "typography",
-        "$value": { "fontFamily": "Inter", "fontWeight": "600", "fontSize": "12px", "lineHeight": "16px", "letterSpacing": "0%" }
+        "$value": {
+          "fontFamily": "Inter",
+          "fontWeight": "600",
+          "fontSize": "12px",
+          "lineHeight": "16px",
+          "letterSpacing": "0%"
+        }
       }
     },
     "spacing": {
@@ -1097,6 +1335,12 @@
             "$type": "color",
             "$description": "--sidebar-border: hsl(220 13% 91%)"
           }
+        },
+        "logo": {
+          "mark": {
+            "$value": "{primitives.color.primary.500}",
+            "$type": "color"
+          }
         }
       }
     },
@@ -1104,15 +1348,15 @@
       "color": {
         "bg": {
           "canvas": {
-            "$value": "{primitives.color.slate.900}",
+            "$value": "{primitives.color.dark.canvas}",
             "$type": "color"
           },
           "subtle": {
-            "$value": "{primitives.color.slate.950}",
+            "$value": "{primitives.color.dark.elevated}",
             "$type": "color"
           },
           "muted": {
-            "$value": "{primitives.color.slate.800}",
+            "$value": "{primitives.color.dark.muted}",
             "$type": "color"
           },
           "brand": {
@@ -1124,11 +1368,11 @@
             "$type": "color"
           },
           "brand-disabled": {
-            "$value": "{primitives.color.primary.700}",
+            "$value": "{primitives.color.primary.800}",
             "$type": "color"
           },
           "brand-subtle": {
-            "$value": "{primitives.color.primary.900}",
+            "$value": "{primitives.color.dark.brand-subtle}",
             "$type": "color"
           },
           "danger": {
@@ -1136,7 +1380,7 @@
             "$type": "color"
           },
           "danger-hover": {
-            "$value": "{primitives.color.error.700}",
+            "$value": "{primitives.color.error.500}",
             "$type": "color"
           },
           "danger-disabled": {
@@ -1144,15 +1388,15 @@
             "$type": "color"
           },
           "danger-subtle": {
-            "$value": "{primitives.color.error.900}",
+            "$value": "{primitives.color.dark.danger-subtle}",
             "$type": "color"
           },
           "warning-subtle": {
-            "$value": "{primitives.color.warning.900}",
+            "$value": "{primitives.color.dark.warning-subtle}",
             "$type": "color"
           },
           "success-subtle": {
-            "$value": "{primitives.color.success.900}",
+            "$value": "{primitives.color.dark.success-subtle}",
             "$type": "color"
           },
           "info": {
@@ -1168,15 +1412,15 @@
             "$type": "color"
           },
           "info-subtle": {
-            "$value": "{primitives.color.slate.950}",
+            "$value": "{primitives.color.dark.info-subtle}",
             "$type": "color"
           },
           "tabs-list": {
-            "$value": "{primitives.color.slate.800}",
+            "$value": "{primitives.color.dark.muted}",
             "$type": "color"
           },
           "sidebar-accent": {
-            "$value": "{primitives.color.slate.800}",
+            "$value": "{primitives.color.dark.muted}",
             "$type": "color"
           }
         },
@@ -1186,19 +1430,19 @@
             "$type": "color"
           },
           "secondary": {
-            "$value": "{primitives.color.slate.200}",
+            "$value": "{primitives.color.dark.text-secondary}",
             "$type": "color"
           },
           "muted": {
-            "$value": "{primitives.color.slate.400}",
+            "$value": "{primitives.color.gray.400}",
             "$type": "color"
           },
           "subtle": {
-            "$value": "{primitives.color.slate.500}",
+            "$value": "{primitives.color.dark.text-subtle}",
             "$type": "color"
           },
           "disabled": {
-            "$value": "{primitives.color.slate.500}",
+            "$value": "{primitives.color.gray.500}",
             "$type": "color"
           },
           "placeholder-disabled": {
@@ -1226,11 +1470,11 @@
             "$type": "color"
           },
           "warning": {
-            "$value": "{primitives.color.warning.400}",
+            "$value": "{primitives.color.warning.300}",
             "$type": "color"
           },
           "success": {
-            "$value": "{primitives.color.success.400}",
+            "$value": "{primitives.color.success.300}",
             "$type": "color"
           },
           "info": {
@@ -1248,11 +1492,11 @@
         },
         "border": {
           "default": {
-            "$value": "{primitives.color.slate.800}",
+            "$value": "{primitives.color.dark.border-default}",
             "$type": "color"
           },
           "input": {
-            "$value": "{primitives.color.gray.700}",
+            "$value": "{primitives.color.dark.border-input}",
             "$type": "color"
           },
           "brand": {
@@ -1260,7 +1504,7 @@
             "$type": "color"
           },
           "brand-disabled": {
-            "$value": "{primitives.color.primary.700}",
+            "$value": "{primitives.color.primary.800}",
             "$type": "color"
           },
           "focus": {
@@ -1284,7 +1528,7 @@
             "$type": "color"
           },
           "info": {
-            "$value": "{primitives.color.info.400}",
+            "$value": "{primitives.color.info.500}",
             "$type": "color"
           },
           "ring": {
@@ -1296,103 +1540,103 @@
             "$type": "color"
           },
           "ring-primary": {
-            "$value": "{primitives.color.primary.900}",
+            "$value": "{primitives.color.dark.brand-subtle}",
             "$type": "color"
           },
           "sidebar": {
-            "$value": "{primitives.color.slate.800}",
+            "$value": "{primitives.color.dark.border-default}",
             "$type": "color"
           }
         },
         "badge": {
           "gray-bg": {
-            "$value": "{primitives.color.badge.gray-bg}",
+            "$value": "{primitives.color.badge-dark.gray-bg}",
             "$type": "color"
           },
           "gray-text": {
-            "$value": "{primitives.color.badge.gray-text}",
+            "$value": "{primitives.color.badge-dark.gray-text}",
             "$type": "color"
           },
           "orange-bg": {
-            "$value": "{primitives.color.badge.orange-bg}",
+            "$value": "{primitives.color.badge-dark.orange-bg}",
             "$type": "color"
           },
           "orange-text": {
-            "$value": "{primitives.color.badge.orange-text}",
+            "$value": "{primitives.color.badge-dark.orange-text}",
             "$type": "color"
           },
           "red-bg": {
-            "$value": "{primitives.color.badge.red-bg}",
+            "$value": "{primitives.color.badge-dark.red-bg}",
             "$type": "color"
           },
           "red-text": {
-            "$value": "{primitives.color.badge.red-text}",
+            "$value": "{primitives.color.badge-dark.red-text}",
             "$type": "color"
           },
           "amber-bg": {
-            "$value": "{primitives.color.badge.amber-bg}",
+            "$value": "{primitives.color.badge-dark.amber-bg}",
             "$type": "color"
           },
           "amber-text": {
-            "$value": "{primitives.color.badge.amber-text}",
+            "$value": "{primitives.color.badge-dark.amber-text}",
             "$type": "color"
           },
           "green-bg": {
-            "$value": "{primitives.color.badge.green-bg}",
+            "$value": "{primitives.color.badge-dark.green-bg}",
             "$type": "color"
           },
           "green-text": {
-            "$value": "{primitives.color.badge.green-text}",
+            "$value": "{primitives.color.badge-dark.green-text}",
             "$type": "color"
           },
           "indigo-bg": {
-            "$value": "{primitives.color.badge.indigo-bg}",
+            "$value": "{primitives.color.badge-dark.indigo-bg}",
             "$type": "color"
           },
           "indigo-text": {
-            "$value": "{primitives.color.badge.indigo-text}",
+            "$value": "{primitives.color.badge-dark.indigo-text}",
             "$type": "color"
           },
           "blue-bg": {
-            "$value": "{primitives.color.badge.blue-bg}",
+            "$value": "{primitives.color.badge-dark.blue-bg}",
             "$type": "color"
           },
           "blue-text": {
-            "$value": "{primitives.color.badge.blue-text}",
+            "$value": "{primitives.color.badge-dark.blue-text}",
             "$type": "color"
           },
           "violet-bg": {
-            "$value": "{primitives.color.badge.violet-bg}",
+            "$value": "{primitives.color.badge-dark.violet-bg}",
             "$type": "color"
           },
           "violet-text": {
-            "$value": "{primitives.color.badge.violet-text}",
+            "$value": "{primitives.color.badge-dark.violet-text}",
             "$type": "color"
           },
           "pink-bg": {
-            "$value": "{primitives.color.badge.pink-bg}",
+            "$value": "{primitives.color.badge-dark.pink-bg}",
             "$type": "color"
           },
           "pink-text": {
-            "$value": "{primitives.color.badge.pink-text}",
+            "$value": "{primitives.color.badge-dark.pink-text}",
             "$type": "color"
           },
           "brown-bg": {
-            "$value": "{primitives.color.badge.brown-bg}",
+            "$value": "{primitives.color.badge-dark.brown-bg}",
             "$type": "color"
           },
           "brown-text": {
-            "$value": "{primitives.color.badge.brown-text}",
+            "$value": "{primitives.color.badge-dark.brown-text}",
             "$type": "color"
           }
         },
         "sidebar": {
           "background": {
-            "$value": "#111827",
+            "$value": "#0A0A0C",
             "$type": "color"
           },
           "foreground": {
-            "$value": "#E5E7EB",
+            "$value": "#E4E7EC",
             "$type": "color"
           },
           "primary": {
@@ -1400,11 +1644,11 @@
             "$type": "color"
           },
           "primary-foreground": {
-            "$value": "#111827",
+            "$value": "#0A0A0C",
             "$type": "color"
           },
           "accent": {
-            "$value": "#1F2937",
+            "$value": "#1C1E24",
             "$type": "color"
           },
           "accent-foreground": {
@@ -1412,7 +1656,13 @@
             "$type": "color"
           },
           "border": {
-            "$value": "#1F2937",
+            "$value": "#262932",
+            "$type": "color"
+          }
+        },
+        "logo": {
+          "mark": {
+            "$value": "{primitives.color.white}",
             "$type": "color"
           }
         }

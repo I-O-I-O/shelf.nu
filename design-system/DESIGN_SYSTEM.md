@@ -20,7 +20,8 @@ Single source of truth for mapping the `I-O-I-O/shelf.nu` web application codeba
   - `success/25` → `success/900`
   - `info/50`, `info/500`, `info/700`, `info/label`
 - **Semantic Colors** (`Color` collection, modes: `Light`, `Dark`):
-  - `color/bg/*`, `color/text/*`, `color/border/*`, `color/sidebar/*`
+  - `color/bg/*`, `color/text/*`, `color/border/*`, `color/badge/*`, `color/sidebar/*`, `color/logo/mark`
+  - **Dark / Black Mode:** True near-black canvas (`#0A0A0C`), elevated surface (`#121316`), muted surface (`#1C1E24`), crisp 1px borders (`#262932` / `#353945`), WCAG AA dark-tinted `badge-dark/*` pairs, and inverted white IOIO logo (`ioio-logo-white.png`).
 - **Spacing** (`Spacing` collection, mode: `Value`): `spacing/1` (4px) through `spacing/16` (64px)
 - **Radii** (`Radius` collection, mode: `Value`): `radius/none`, `radius/sm`, `radius/default`, `radius/md`, `radius/lg`, `radius/xl`, `radius/2xl`, `radius/full`
 
