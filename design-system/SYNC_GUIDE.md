@@ -41,3 +41,10 @@ Ask your agent to read `design-system/design-tokens.json` and update only the ch
    - `apps/webapp/tailwind.config.ts` (for palette, fontSize, boxShadow, or borderRadius changes)
    - `apps/webapp/app/styles/global.css` (for `--sidebar-*` or `--tw-ring-color` changes)
 4. Run `node scripts/extract-tokens.mjs` in CI or locally to confirm `design-tokens.json` matches the codebase cleanly.
+
+---
+
+## 4. Mobile Design System Sync Notes
+
+- Mobile components (`04 — Mobile Patterns & Components`) and mobile screens (`05 — Mobile Screens`) bind to the **exact same** `Primitives`, `Color` (`Light` / `Dark`), `Spacing`, and `Radius` variable collections as Desktop. Updating a token updates Desktop and Mobile simultaneously.
+- When implementing any **Proposed Improvement** from [`MOBILE_DESIGN_SYSTEM.md`](./MOBILE_DESIGN_SYSTEM.md) in `apps/webapp/` (such as adding `dark:` classes to `NotificationPanel`, lifting `Toast` above bottom nav, or adding active tab pills in `MobileBottomNavigation`), update its status badge in Figma (`PROPOSED` → `CURRENT`) and in `MOBILE_DESIGN_SYSTEM.md` in the same PR.
