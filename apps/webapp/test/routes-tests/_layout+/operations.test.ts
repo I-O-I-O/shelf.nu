@@ -46,6 +46,7 @@ const mocks = vi.hoisted(() => {
       imageUrl: "https://images.example.test/broken.jpg",
       thumbnailUrl: "https://images.example.test/broken-thumb.jpg",
     }),
+    countPendingHandbookReviews: vi.fn(),
     getLabStatus: vi.fn().mockResolvedValue({
       overdueLoans: 0,
       returnChecks: 0,
@@ -179,6 +180,10 @@ vi.mock("~/modules/asset/service.server", () => ({
 vi.mock("~/modules/working-hours/service.server", () => ({
   getWorkingHoursForOrganization: mocks.getWorkingHours,
 }));
+// why: the canonical Handbook queue count requires organization data.
+vi.mock("~/modules/ioio-handbook/service.server", () => ({
+  countPendingHandbookReviews: mocks.countPendingHandbookReviews,
+}));
 vi.mock("~/modules/ioio-staff/lab-status.server", () => ({
   getLabStatus: mocks.getLabStatus,
   resolveBrokenAssetOutOfService: mocks.resolveBrokenAssetOutOfService,
@@ -233,6 +238,7 @@ describe("Operations loader", () => {
       overrides: [],
     });
     mocks.getLabStatus.mockResolvedValue(createLabStatus());
+    mocks.countPendingHandbookReviews.mockResolvedValue(0);
     mocks.getApprovals.mockResolvedValue([]);
     mocks.getIoioAvailability.mockResolvedValue({
       totalActive: 1,
@@ -318,6 +324,9 @@ describe("Operations loader", () => {
   );
 
   it("shows a Student's pending preparation request as an actionable task in the active organization", async () => {
+    mocks.getLabStatus.mockResolvedValue(
+      createLabStatus({ preparationTasks: 2 })
+    );
     const request = {
       id: "preparation-request-1",
       userId: "student-1",
@@ -435,6 +444,9 @@ describe("Operations loader", () => {
   });
 
   it("includes pending borrowing approvals in Items to prepare", async () => {
+    mocks.getLabStatus.mockResolvedValue(
+      createLabStatus({ pendingBorrowingApprovals: 1 })
+    );
     const request = {
       id: "borrow-approval-1",
       userId: "student-1",
@@ -630,6 +642,114 @@ describe("Operations loader", () => {
     );
   });
 
+  it.each([
+    ["SELF_SERVICE", "TEAM"],
+    ["OWNER", "PERSONAL"],
+  ])("omits Handbook reviews for %s in %s workspaces", async (role, type) => {
+    mocks.requirePermission.mockResolvedValue({
+      organizationId: "org-1",
+      role,
+      currentOrganization: { type },
+      userOrganizations: [],
+    });
+    const result = await loader(
+      createLoaderArgs({
+        context: { getSession: () => ({ userId: "student-1" }) } as never,
+        request: new Request("http://localhost/operations"),
+      })
+    );
+    assertIsDataWithResponseInit<OperationsLoaderData>(result);
+
+    expect(result.data.summary).not.toHaveProperty("handbook-reviews");
+    expect(mocks.countPendingHandbookReviews).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    "keeps all dashboard widgets and destinations in expanded Lab status (populated: %s)",
+    async (populated) => {
+      const status = createLabStatus(
+        populated
+          ? {
+              overdueLoans: 1,
+              returnChecks: 2,
+              unresolvedReports: 1,
+              incompleteKits: 1,
+              returnedWithIssues: 1,
+              preparationTasks: 3,
+              pendingBorrowingApprovals: 1,
+              cancelledPickups: 5,
+              readyForPickup: 6,
+              annualAccessApprovals: 7,
+            }
+          : {}
+      );
+      const pendingHandbookReviews = populated ? 8 : 0;
+      mocks.getApprovals.mockResolvedValue({ pending: [], access: [] });
+      mocks.getLabStatus.mockResolvedValue(status);
+      mocks.countPendingHandbookReviews.mockResolvedValue(
+        pendingHandbookReviews
+      );
+
+      const result = await loader(
+        createLoaderArgs({
+          context: { getSession: () => ({ userId: "staff-1" }) } as never,
+          request: new Request("http://localhost/operations"),
+        })
+      );
+      assertIsDataWithResponseInit<OperationsLoaderData>(result);
+      mocks.useLoaderData.mockReturnValue(result.data);
+
+      render(createElement(LabStatusCard, { status, pendingHandbookReviews }));
+      render(createElement(OperationsPage));
+
+      const dashboard = within(
+        screen.getByRole("region", { name: "Lab status" })
+      );
+      const expanded = within(screen.getByLabelText("Lab status summary"));
+      const cards = [
+        ["Overdue loans", "/operations?view=overdue"],
+        ["Returns to check", "/operations?view=returns"],
+        ["Reported issues", "/operations?view=reported-issues"],
+        ["Items to prepare", "/operations?view=to-prepare"],
+        ["Cancelled pickups", "/operations?view=cancelled-pickups"],
+        ["Ready for pickup", "/operations?view=ready-for-pickup"],
+        ["Student access approvals", "/operations?view=access-approvals"],
+        ["Handbook reviews", "/handbook/review"],
+      ] as const;
+
+      expect(dashboard.getByRole("link", { name: "View all" })).toHaveAttribute(
+        "href",
+        "/operations"
+      );
+      expect(expanded.getAllByRole("link")).toHaveLength(cards.length);
+      cards.forEach(([label, href], index) => {
+        const name = `${label} ${populated ? index + 1 : 0}`;
+        expect(dashboard.getByRole("link", { name })).toHaveAttribute(
+          "href",
+          href
+        );
+        expect(expanded.getByRole("link", { name })).toHaveAttribute(
+          "href",
+          href
+        );
+      });
+
+      fireEvent.click(
+        screen.getByRole("button", { name: /Choose operation category/ })
+      );
+      const mobile = within(
+        await screen.findByRole("navigation", { name: "Operation categories" })
+      );
+      cards.forEach(([label, href], index) => {
+        expect(
+          mobile.getByRole("link", {
+            name: `${label} ${populated ? index + 1 : 0}`,
+          })
+        ).toHaveAttribute("href", href);
+      });
+    }
+  );
+
   it("renders Lab status without the Operations heading or subtitle", () => {
     mocks.useLoaderData.mockReturnValue({
       header: { title: "Operations" },
@@ -644,6 +764,7 @@ describe("Operations loader", () => {
         "cancelled-pickups": 0,
         "ready-for-pickup": 0,
         "access-approvals": 0,
+        "handbook-reviews": 0,
       },
       tasks: [],
       annualAccessApprovals: { pending: [], access: [] },
@@ -669,6 +790,7 @@ describe("Operations loader", () => {
       "Cancelled pickups",
       "Ready for pickup",
       "Student access approvals",
+      "Handbook reviews",
     ]);
     expect(
       filters.getByRole("link", { name: "All" }).getAttribute("aria-current")

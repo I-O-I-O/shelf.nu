@@ -52,6 +52,10 @@ import {
 } from "~/components/shared/modal";
 import { db } from "~/database/db.server";
 import {
+  formatPurchasingMoney as money,
+  getPurchasingSummaryCards,
+} from "~/modules/ioio-staff/purchasing-summary";
+import {
   createPurchaseRequest,
   getPurchasingPageData,
   getReceiptDraft,
@@ -72,7 +76,6 @@ import { appendToMetaTitle } from "~/utils/append-to-meta-title";
 import { ShelfError } from "~/utils/error";
 
 const pageTitle = "Purchasing";
-const PURCHASING_CURRENCY = "SEK";
 type LoaderData = Awaited<ReturnType<typeof getPurchasingPageData>> & {
   receiptDraft: Awaited<ReturnType<typeof getReceiptDraft>>;
   notice: string | null;
@@ -433,17 +436,6 @@ export async function action({ context, request }: ActionFunctionArgs) {
       );
     throw cause;
   }
-}
-
-function money(value: string | number, _currency = PURCHASING_CURRENCY) {
-  const amount = Number(value);
-  const normalizedAmount = Number.isFinite(amount) ? amount : 0;
-  const hasMinorUnits = Math.abs(normalizedAmount % 1) > 0.000001;
-  const formattedAmount = new Intl.NumberFormat("sv-SE", {
-    minimumFractionDigits: hasMinorUnits ? 2 : 0,
-    maximumFractionDigits: 2,
-  }).format(normalizedAmount);
-  return `${formattedAmount} ${PURCHASING_CURRENCY}`;
 }
 
 function dateLabel(value: Date | string) {
@@ -981,25 +973,13 @@ export default function PurchasingPage() {
             {budgetIsSet ? "Edit budget" : "Set annual budget"}
           </button>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <SummaryCard
-            label="Annual budget"
-            value={money(page.budget.amount, currency)}
-          />
-          <SummaryCard
-            label="Spent"
-            value={money(page.budget.spent, currency)}
-          />
-          <SummaryCard
-            label="Reserved"
-            value={money(page.budget.reserved, currency)}
-          />
-          <SummaryCard
-            label="Available"
-            value={money(page.budget.available, currency)}
-            prominent
-            negative={Number(page.budget.available) < 0}
-          />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+          {getPurchasingSummaryCards({
+            ...page.budget,
+            openRequests: page.requests.length,
+          }).map(({ label, ...card }) => (
+            <SummaryCard key={label} label={label} {...card} />
+          ))}
         </div>
       </section>
 

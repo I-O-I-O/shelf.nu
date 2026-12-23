@@ -15,6 +15,7 @@ export type OperationsCategoryOption = {
   id: string;
   label: string;
   href: string;
+  count?: number;
 };
 
 export function OperationsMobileSelector({
@@ -78,12 +79,17 @@ export function OperationsMobileSelector({
                   }`}
                 >
                   <span>{option.label}</span>
-                  {option.id === activeId ? (
-                    <Check
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-primary-700"
-                    />
-                  ) : null}
+                  <span className="flex items-center gap-2">
+                    {option.count !== undefined ? (
+                      <span className="tabular-nums">{option.count}</span>
+                    ) : null}
+                    {option.id === activeId ? (
+                      <Check
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-primary-700"
+                      />
+                    ) : null}
+                  </span>
                 </Link>
               </SheetClose>
             ))}

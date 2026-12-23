@@ -1,5 +1,6 @@
 import { createElement } from "react";
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createRoutesStub } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createActionArgs, createLoaderArgs } from "@mocks/remix";
@@ -77,6 +78,7 @@ vi.mock("~/modules/ioio-staff/lab-inventory.server", () => ({
 }));
 
 import HomePage, { action, loader } from "~/routes/_layout+/home";
+import PurchasingPage from "~/routes/_layout+/purchasing";
 import { ShelfError } from "~/utils/error";
 
 describe("IOIO staff dashboard loader", () => {
@@ -85,6 +87,7 @@ describe("IOIO staff dashboard loader", () => {
     mocks.requirePermission.mockResolvedValue({
       organizationId: "org-1",
       role: "OWNER",
+      currentOrganization: { type: "TEAM" },
     });
     mocks.getDashboardLabTasks.mockResolvedValue({ openCount: 0, tasks: [] });
     mocks.getTAHours.mockResolvedValue({
@@ -104,8 +107,10 @@ describe("IOIO staff dashboard loader", () => {
     mocks.getPurchasing.mockResolvedValue({
       academicYear: "2026-2027",
       currency: "SEK",
-      budget: 0,
-      spent: 0,
+      amount: "0",
+      spent: "0",
+      reserved: "0",
+      available: "0",
       openRequests: 0,
     });
     mocks.getStaffSystemStatus.mockResolvedValue({
@@ -278,7 +283,7 @@ describe("IOIO staff dashboard loader", () => {
     )) as unknown as {
       isStaff: boolean;
       labTasks: { openCount: number; tasks: unknown[] };
-      purchasing: { budget: number; spent: number; openRequests: number };
+      purchasing: { amount: string; spent: string; openRequests: number };
       taHours: {
         totalHoursBudget: number;
         personalAllocatedHours: number;
@@ -295,8 +300,8 @@ describe("IOIO staff dashboard loader", () => {
     expect(result.isStaff).toBe(true);
     expect(result.labTasks).toEqual({ openCount: 0, tasks: [] });
     expect(result.purchasing).toMatchObject({
-      budget: 0,
-      spent: 0,
+      amount: "0",
+      spent: "0",
       openRequests: 0,
     });
     expect(result.taHours).toMatchObject({
@@ -349,6 +354,24 @@ describe("IOIO staff dashboard loader", () => {
     expect(await loader(args())).toMatchObject({ pendingHandbookReviews: 0 });
     expect(mocks.countPendingHandbookReviews).toHaveBeenCalledWith("org-1");
     expect(mocks.countPendingHandbookReviews).toHaveBeenCalledTimes(2);
+  });
+
+  it("omits the Handbook review count in a personal workspace", async () => {
+    mocks.requirePermission.mockResolvedValue({
+      organizationId: "personal-1",
+      role: "OWNER",
+      currentOrganization: { type: "PERSONAL" },
+    });
+
+    await expect(
+      loader(
+        createLoaderArgs({
+          context: { getSession: () => ({ userId: "staff-1" }) } as never,
+          request: new Request("http://localhost/home"),
+        })
+      )
+    ).resolves.toMatchObject({ isStaff: true, pendingHandbookReviews: null });
+    expect(mocks.countPendingHandbookReviews).not.toHaveBeenCalled();
   });
 
   it("returns readiness issues from the legacy Home import handler", async () => {
@@ -481,7 +504,10 @@ describe("IOIO staff dashboard inventory shortcuts", () => {
 });
 
 describe("staff dashboard Lab status hierarchy", () => {
-  function renderDashboard(isStaff: boolean, pendingHandbookReviews = 0) {
+  function renderDashboard(
+    isStaff: boolean,
+    pendingHandbookReviews: number | null = 0
+  ) {
     const Stub = createRoutesStub([
       {
         id: "routes/_layout+/_layout",
@@ -496,6 +522,7 @@ describe("staff dashboard Lab status hierarchy", () => {
             incompleteKits: 0,
             importWarnings: 0,
             pendingReservationRequests: 0,
+            pendingBorrowingApprovals: 0,
             returnChecks: 0,
             returnedWithIssues: 0,
             preparationTasks: 0,
@@ -609,4 +636,132 @@ describe("staff dashboard Lab status hierarchy", () => {
     expect(screen.queryByRole("button", { name: /Backup/ })).toBeNull();
     expect(screen.queryByRole("link", { name: /Handbook reviews/ })).toBeNull();
   });
+
+  it("only offers the Handbook review link when the queue is accessible", async () => {
+    renderDashboard(true, null);
+    const lab = await screen.findByRole("region", { name: "Lab status" });
+    expect(
+      within(lab).queryByRole("link", { name: /Handbook reviews/ })
+    ).toBeNull();
+    expect(
+      within(lab).getByRole("link", { name: "View all" })
+    ).toBeInTheDocument();
+  });
+});
+
+describe("staff Purchasing summary", () => {
+  it.each([false, true])(
+    "keeps dashboard and expanded totals and Purchasing controls in sync (populated: %s)",
+    async (populated) => {
+      const academicYear = "2026-2027";
+      const totals = populated
+        ? {
+            amount: "500.5",
+            spent: "120.25",
+            reserved: "80",
+            available: "300.25",
+          }
+        : { amount: "0", spent: "0", reserved: "0", available: "0" };
+      const requests = populated
+        ? [
+            {
+              id: "request-1",
+              title: "Replacement probe",
+              quantity: 1,
+              priority: "HIGH",
+              status: "RESERVED",
+              estimatedCost: "80",
+            },
+          ]
+        : [];
+      const budget = {
+        ...totals,
+        id: "budget-1",
+        academicYear,
+        currency: "SEK",
+      };
+
+      const Stub = createRoutesStub([
+        {
+          path: "/home",
+          Component: HomePage,
+          HydrateFallback: () =>
+            createElement("div", null, "Loading dashboard"),
+          loader: () => ({
+            isStaff: true,
+            dashboardPreferences: { order: ["purchasing"], hidden: [] },
+            labTasks: null,
+            purchasing: { ...budget, openRequests: requests.length },
+            taHours: null,
+          }),
+        },
+        {
+          path: "/purchasing",
+          Component: PurchasingPage,
+          loader: () => ({
+            budget,
+            requests,
+            purchases: [],
+            adjustments: [],
+            assets: [],
+            years: [academicYear],
+          }),
+        },
+      ]);
+      render(createElement(Stub, { initialEntries: ["/home"] }));
+
+      const verifyTotals = (region: HTMLElement) => {
+        const labels = [
+          "Annual budget",
+          "Spent",
+          "Reserved",
+          "Available",
+          "Open requests",
+        ];
+        const values = populated
+          ? ["500,50 SEK", "120,25 SEK", "80 SEK", "300,25 SEK", "1"]
+          : ["0 SEK", "0 SEK", "0 SEK", "0 SEK", "0"];
+
+        labels.forEach((label, index) => {
+          expect(
+            within(region).getByText(label).nextElementSibling
+          ).toHaveTextContent(values[index]!);
+        });
+      };
+
+      verifyTotals(await screen.findByRole("region", { name: "Purchasing" }));
+      const openPurchasing = screen.getByRole("link", {
+        name: "Open purchasing",
+      });
+      expect(openPurchasing).toHaveAttribute(
+        "href",
+        `/purchasing?year=${academicYear}`
+      );
+      await userEvent.click(openPurchasing);
+      verifyTotals(
+        await screen.findByRole(
+          "region",
+          { name: `Budget ${academicYear}` },
+          { timeout: 5000 }
+        )
+      );
+      expect(
+        screen.getByRole("button", {
+          name: populated ? "Edit budget" : "Set annual budget",
+        })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Add planned purchase" })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Add future year" })
+      ).toBeInTheDocument();
+      if (populated) {
+        expect(screen.getByText("Replacement probe")).toBeInTheDocument();
+      } else {
+        expect(screen.getByText("No purchases yet.")).toBeInTheDocument();
+      }
+    },
+    15_000
+  );
 });

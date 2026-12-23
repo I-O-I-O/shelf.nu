@@ -41,6 +41,13 @@ import {
 } from "~/modules/booking/return-review-navigation";
 import { getConfiguredBrokenSection } from "~/modules/ioio-lab-information/broken-section.server";
 import {
+  getLabStatusSummary,
+  getVisibleLabStatusWidgets,
+  labStatusOperationViews,
+  labStatusWidgets,
+} from "~/modules/ioio-staff/lab-status-summary";
+import { getLabStatusHandbookReviewCount } from "~/modules/ioio-staff/lab-status-summary.server";
+import {
   getLabStatus,
   resolveBrokenAssetOutOfService,
   resolveLabIssue,
@@ -100,37 +107,14 @@ import { requirePermission } from "~/utils/roles.server";
 
 const VIEWS = [
   "all",
-  "overdue",
-  "returns",
-  "reported-issues",
+  ...labStatusOperationViews,
   "returned-with-issues",
   "broken",
   "general",
-  "to-prepare",
-  "cancelled-pickups",
-  "ready-for-pickup",
-  "access-approvals",
 ] as const;
 type OperationsView = (typeof VIEWS)[number];
-const SUMMARY_KEYS = [
-  "overdue",
-  "returns",
-  "reported-issues",
-  "to-prepare",
-  "cancelled-pickups",
-  "ready-for-pickup",
-  "access-approvals",
-] as const;
-const NAVIGATION_VIEWS = [
-  "all",
-  "overdue",
-  "returns",
-  "reported-issues",
-  "to-prepare",
-  "cancelled-pickups",
-  "ready-for-pickup",
-  "access-approvals",
-] as const satisfies readonly OperationsView[];
+
+const allOperations = { id: "all", label: "All", href: "/operations" } as const;
 
 type Task = {
   id: string;
@@ -543,13 +527,14 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
   const { userId } = context.getSession();
 
   try {
+    const permission = await requirePermission({
+      userId,
+      request,
+      entity: PermissionEntity.reports,
+      action: PermissionAction.read,
+    });
     const { organizationId, currentOrganization, userOrganizations } =
-      await requirePermission({
-        userId,
-        request,
-        entity: PermissionEntity.reports,
-        action: PermissionAction.read,
-      });
+      permission;
     const url = new URL(request.url);
     if (
       currentOrganization.type === "PERSONAL" &&
@@ -584,6 +569,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
       readyPickupOperations,
       workingHours,
       labStatus,
+      pendingHandbookReviews,
       brokenSection,
     ] = await Promise.all([
       db.booking.findMany({
@@ -722,6 +708,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
       }),
       getWorkingHoursForOrganization(organizationId),
       getLabStatus({ organizationId }),
+      getLabStatusHandbookReviewCount(permission),
       getConfiguredBrokenSection(organizationId),
     ]);
 
@@ -1528,27 +1515,7 @@ export async function loader({ context, request }: LoaderFunctionArgs) {
       payload({
         header: { title: "Lab status" },
         view: getView(new URL(request.url).searchParams.get("view")),
-        summary: {
-          overdue: labStatus.overdueLoans,
-          returns: labStatus.returnChecks,
-          "reported-issues": new Set(
-            tasks
-              .filter(
-                (task) =>
-                  task.kind === "broken" ||
-                  task.kind === "general" ||
-                  task.kind === "returned-with-issues"
-              )
-              .map((task) => task.id)
-          ).size,
-          // Derive the Operations counter from the same pending rows rendered
-          // below so the count and Items to prepare list cannot drift apart.
-          "to-prepare":
-            preparationOperations.length + borrowingApprovalOperations.length,
-          "cancelled-pickups": labStatus.cancelledPickups,
-          "ready-for-pickup": labStatus.readyForPickup,
-          "access-approvals": labStatus.annualAccessApprovals,
-        },
+        summary: getLabStatusSummary(labStatus, pendingHandbookReviews),
         tasks,
         annualAccessApprovals,
       })
@@ -2494,19 +2461,9 @@ export async function action({ context, request }: ActionFunctionArgs) {
   }
 }
 
-const VIEW_LABELS: Record<OperationsView, string> = {
-  all: "All",
-  overdue: "Overdue loans",
-  returns: "Returns to check",
-  "reported-issues": "Reported issues",
-  "returned-with-issues": "Reported issue",
-  broken: "Reported issue",
-  general: "Reported issue",
-  "to-prepare": "Items to prepare",
-  "cancelled-pickups": "Cancelled pickups",
-  "ready-for-pickup": "Ready for pickup",
-  "access-approvals": "Student access approvals",
-};
+const operationLabels = new Map<string, string>(
+  labStatusWidgets.map(({ id, label }) => [id, label])
+);
 
 function PreparationItemIdentity({
   task,
@@ -3241,6 +3198,7 @@ export default function OperationsPage() {
 function OperationsPageContent() {
   const { view, summary, tasks, annualAccessApprovals } =
     useLoaderData<typeof loader>();
+  const summaryWidgets = getVisibleLabStatusWidgets(summary);
   const actionResult = useActionData<typeof action>();
   const possibleReturnAction = actionResult as unknown as
     | ReturnCheckActionResult
@@ -3747,30 +3705,28 @@ function OperationsPageContent() {
             </h1>
             <OperationsMobileSelector
               activeId={view}
-              options={NAVIGATION_VIEWS.map((item) => ({
-                id: item,
-                label: VIEW_LABELS[item],
-                href:
-                  item === "all" ? "/operations" : `/operations?view=${item}`,
-              }))}
+              options={[allOperations, ...summaryWidgets]}
             />
           </div>
-          <div className="hidden auto-rows-fr grid-cols-2 items-stretch gap-3 md:grid lg:grid-cols-4">
-            {SUMMARY_KEYS.map((item) => (
+          <div
+            aria-label="Lab status summary"
+            className="hidden auto-rows-fr grid-cols-2 items-stretch gap-3 md:grid lg:grid-cols-4"
+          >
+            {summaryWidgets.map(({ id, label, href, count }) => (
               <Link
-                key={item}
-                to={`/operations?view=${item}`}
+                key={id}
+                to={href}
                 className={`flex h-full min-w-0 flex-col rounded-2xl border p-4 transition ${
-                  view === item
+                  view === id
                     ? "border-red-300 bg-red-50"
                     : "border-gray-200 bg-white hover:border-red-200"
                 }`}
               >
                 <p className="break-words text-xs font-bold uppercase tracking-wide text-gray-500">
-                  {VIEW_LABELS[item]}
+                  {label}
                 </p>
                 <p className="mt-1 text-2xl font-black text-gray-950">
-                  {summary[item] ?? 0}
+                  {count}
                 </p>
               </Link>
             ))}
@@ -3780,18 +3736,18 @@ function OperationsPageContent() {
             className="hidden flex-wrap items-stretch gap-2 md:flex"
             aria-label="Operations filters"
           >
-            {NAVIGATION_VIEWS.map((item) => (
+            {[allOperations, ...summaryWidgets].map(({ id, label, href }) => (
               <Link
-                key={item}
-                to={item === "all" ? "/operations" : `/operations?view=${item}`}
-                aria-current={view === item ? "page" : undefined}
+                key={id}
+                to={href}
+                aria-current={view === id ? "page" : undefined}
                 className={`inline-flex min-h-10 items-center whitespace-nowrap rounded-full border px-4 py-2 text-sm font-semibold transition ${
-                  view === item
+                  view === id
                     ? "border-primary-600 bg-primary-600 text-white"
                     : "border-gray-300 bg-white text-gray-700 hover:border-red-300 hover:text-red-800"
                 }`}
               >
-                {VIEW_LABELS[item]}
+                {label}
               </Link>
             ))}
           </div>
@@ -5988,7 +5944,8 @@ function OperationsPageContent() {
                               </Link>
                             ) : null}
                             <p className="text-xs font-bold uppercase tracking-wide text-red-700">
-                              {VIEW_LABELS[task.kind]}
+                              {operationLabels.get(task.kind) ??
+                                "Reported issue"}
                             </p>
                             <h2 className="mt-1 truncate font-bold text-gray-950">
                               {task.assetId ? (

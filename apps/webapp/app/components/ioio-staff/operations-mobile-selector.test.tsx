@@ -9,11 +9,18 @@ const options = [
     id: "returns",
     label: "Returns to check",
     href: "/operations?view=returns",
+    count: 2,
   },
   {
     id: "reported-issues",
     label: "Reported issues",
     href: "/operations?view=reported-issues",
+  },
+  {
+    id: "handbook-reviews",
+    label: "Handbook reviews",
+    href: "/handbook/review",
+    count: 0,
   },
 ] as const;
 
@@ -41,7 +48,10 @@ describe("OperationsMobileSelector", () => {
       screen.getByRole("dialog", { name: "Choose a category" })
     ).toBeInTheDocument();
 
-    const returns = screen.getByRole("link", { name: "Returns to check" });
+    expect(
+      screen.getByRole("link", { name: "Handbook reviews 0" })
+    ).toHaveAttribute("href", "/handbook/review");
+    const returns = screen.getByRole("link", { name: "Returns to check 2" });
     expect(returns).toHaveAttribute("href", "/operations?view=returns");
     fireEvent.click(returns);
     expect(screen.queryByRole("dialog")).toBeNull();

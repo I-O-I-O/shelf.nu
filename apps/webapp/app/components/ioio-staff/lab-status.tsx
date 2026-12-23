@@ -3,6 +3,10 @@ import { useEffect, useState } from "react";
 import { Activity, AlertTriangle, Bell, ChevronRight } from "lucide-react";
 import { Link } from "react-router";
 import { NotificationPanel } from "~/components/ioio-shared/notification-panel";
+import {
+  getLabStatusSummary,
+  getVisibleLabStatusWidgets,
+} from "~/modules/ioio-staff/lab-status-summary";
 import type {
   LabIssue,
   LabStatus,
@@ -84,59 +88,14 @@ function IssueSummary({
   pendingHandbookReviews,
 }: {
   status: LabStatus;
-  pendingHandbookReviews: number;
+  pendingHandbookReviews: number | null;
 }) {
-  const summaries = [
-    {
-      label: "Overdue loans",
-      count: status.overdueLoans,
-      href: "/operations?view=overdue",
-    },
-    {
-      label: "Returns to check",
-      count: status.returnChecks,
-      href: "/operations?view=returns",
-    },
-    {
-      label: "Reported issues",
-      count:
-        status.unresolvedReports +
-        status.incompleteKits +
-        status.generalReports +
-        status.returnedWithIssues,
-      href: "/operations?view=reported-issues",
-    },
-    {
-      label: "Items to prepare",
-      count: status.preparationTasks + status.pendingBorrowingApprovals,
-      href: "/operations?view=to-prepare",
-    },
-    {
-      label: "Cancelled pickups",
-      count: status.cancelledPickups,
-      href: "/operations?view=cancelled-pickups",
-    },
-    {
-      label: "Ready for pickup",
-      count: status.readyForPickup,
-      href: "/operations?view=ready-for-pickup",
-    },
-    {
-      label: "Student access approvals",
-      count: status.annualAccessApprovals,
-      href: "/operations?view=access-approvals",
-    },
-    {
-      label: "Handbook reviews",
-      count: pendingHandbookReviews,
-      href: "/handbook/review",
-    },
-  ] as const;
+  const summary = getLabStatusSummary(status, pendingHandbookReviews);
   return (
     <div className="mt-3 grid auto-rows-fr grid-cols-2 items-stretch gap-2 sm:mt-4 sm:grid-cols-4">
-      {summaries.map(({ label, count, href }) => (
+      {getVisibleLabStatusWidgets(summary).map(({ id, label, href, count }) => (
         <Link
-          key={label}
+          key={id}
           to={href}
           className="flex h-full min-w-0 flex-col rounded-xl bg-gray-50 px-2.5 py-2 transition hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-primary-700 focus:ring-offset-1 sm:px-3"
         >
@@ -158,7 +117,7 @@ export function LabStatusCard({
   canManageInventory = false,
 }: {
   status: LabStatus;
-  pendingHandbookReviews?: number;
+  pendingHandbookReviews?: number | null;
   canManageInventory?: boolean;
 }) {
   const visibleIssues = status.issues.slice(0, 3);

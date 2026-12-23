@@ -17,7 +17,7 @@ Spreadsheet rows preserve source sheet/row, raw description, manufacturer, suppl
 
 Semantic enrichment uses the existing strict helper contract in sequential batches of 30 concise rows. Exact source references join results back to parsed rows; helper quantities cannot override parsed quantities. Invalid/missing helper results retain deterministic rows with diagnostics. The helper's credential allowlist is unchanged. All writes still require the existing explicit Apply action.
 
-Product metadata enrichment preserves an existing Shelf model description, a useful source description, or a verified concise helper description. PDF review and Apply retain the product identifiers and document URLs for the independent [Find missing images](./ioio-bulk-product-images.md) action in Staff Inventory.
+Product metadata enrichment preserves an existing Shelf model description, a useful source description, or a verified concise helper description. PDF review and Apply retain the product identifiers and document URLs for staff reference.
 
 Limits remain 5 MB and 1,000 product rows. Source-specific provenance lives in existing review details. Parsing logs counts, selected sheet/header and helper batch status without logging row contents.
 

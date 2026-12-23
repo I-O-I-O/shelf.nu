@@ -80,6 +80,55 @@ export function parseAcademicYear(value: string | null, now = new Date()) {
   return value;
 }
 
+function openPurchaseRequests(organizationId: string, budgetId: string) {
+  return {
+    organizationId,
+    budgetId,
+    status: {
+      in: [PurchaseRequestStatus.PLANNED, PurchaseRequestStatus.RESERVED],
+    },
+  };
+}
+
+async function getPurchasingBudgetTotals(
+  organizationId: string,
+  budget: {
+    id: string;
+    amount: Prisma.Decimal;
+    accountingResetAt: Date | null;
+  } | null
+) {
+  const [spentAggregate, reservedAggregate] = budget
+    ? await Promise.all([
+        db.purchase.aggregate({
+          where: {
+            organizationId,
+            budgetId: budget.id,
+            ...(budget.accountingResetAt
+              ? { createdAt: { gte: budget.accountingResetAt } }
+              : {}),
+          },
+          _sum: { actualTotal: true },
+        }),
+        db.purchaseRequest.aggregate({
+          where: { organizationId, budgetId: budget.id, status: "RESERVED" },
+          _sum: { estimatedCost: true },
+        }),
+      ])
+    : [null, null];
+
+  const amount = budget?.amount ?? new Prisma.Decimal(0);
+  const spent = spentAggregate?._sum.actualTotal ?? new Prisma.Decimal(0);
+  const reserved =
+    reservedAggregate?._sum.estimatedCost ?? new Prisma.Decimal(0);
+  return {
+    amount: amount.toString(),
+    spent: spent.toString(),
+    reserved: reserved.toString(),
+    available: amount.minus(spent).minus(reserved).toString(),
+  };
+}
+
 export async function getPurchasingDashboardSummary(
   organizationId: string,
   academicYear = getAcademicYear()
@@ -88,42 +137,19 @@ export async function getPurchasingDashboardSummary(
     where: { organizationId_academicYear: { organizationId, academicYear } },
     select: { id: true, amount: true, accountingResetAt: true },
   });
-
-  if (!budget) {
-    return {
-      academicYear,
-      currency: PURCHASING_CURRENCY,
-      budget: 0,
-      spent: 0,
-      openRequests: 0,
-    };
-  }
-
-  const [spent, openRequests] = await Promise.all([
-    db.purchase.aggregate({
-      where: {
-        organizationId,
-        budgetId: budget.id,
-        ...(budget.accountingResetAt
-          ? { createdAt: { gte: budget.accountingResetAt } }
-          : {}),
-      },
-      _sum: { actualTotal: true },
-    }),
-    db.purchaseRequest.count({
-      where: {
-        organizationId,
-        budgetId: budget.id,
-        status: { in: ["PLANNED", "RESERVED"] },
-      },
-    }),
+  const [totals, openRequests] = await Promise.all([
+    getPurchasingBudgetTotals(organizationId, budget),
+    budget
+      ? db.purchaseRequest.count({
+          where: openPurchaseRequests(organizationId, budget.id),
+        })
+      : 0,
   ]);
 
   return {
     academicYear,
     currency: PURCHASING_CURRENCY,
-    budget: Number(budget.amount),
-    spent: Number(spent._sum.actualTotal ?? 0),
+    ...totals,
     openRequests,
   };
 }
@@ -253,125 +279,106 @@ export async function getPurchasingPageData({
     itemType: "ASSET",
   });
 
-  const [
-    spentAggregate,
-    reservedAggregate,
-    requests,
-    purchases,
-    adjustments,
-    budgets,
-    assets,
-  ] = await Promise.all([
-    db.purchase.aggregate({
-      where: {
-        organizationId,
-        budgetId: budget.id,
-        ...(budget.accountingResetAt
-          ? { createdAt: { gte: budget.accountingResetAt } }
-          : {}),
-      },
-      _sum: { actualTotal: true },
-    }),
-    db.purchaseRequest.aggregate({
-      where: { organizationId, budgetId: budget.id, status: "RESERVED" },
-      _sum: { estimatedCost: true },
-    }),
-    db.purchaseRequest.findMany({
-      where: {
-        organizationId,
-        budgetId: budget.id,
-        status: { in: ["PLANNED", "RESERVED"] },
-      },
-      include: {
-        requestedBy: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            displayName: true,
-            email: true,
-          },
-        },
-        purchase: { select: { id: true } },
-      },
-      orderBy: [{ priority: "asc" }, { createdAt: "asc" }],
-    }),
-    db.purchase.findMany({
-      where: {
-        organizationId,
-        budgetId: budget.id,
-        removedFromPurchasedAt: null,
-      },
-      include: {
-        purchaseRequest: { select: { title: true } },
-        items: {
-          include: {
-            linkedAsset: {
-              select: { id: true, title: true, type: true, assetModelId: true },
+  const [totals, requests, purchases, adjustments, budgets, assets] =
+    await Promise.all([
+      getPurchasingBudgetTotals(organizationId, budget),
+      db.purchaseRequest.findMany({
+        where: openPurchaseRequests(organizationId, budget.id),
+        include: {
+          requestedBy: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              displayName: true,
+              email: true,
             },
           },
+          purchase: { select: { id: true } },
         },
-        corrections: {
-          include: {
-            changedBy: {
-              select: {
-                firstName: true,
-                lastName: true,
-                displayName: true,
-                email: true,
+        orderBy: [{ priority: "asc" }, { createdAt: "asc" }],
+      }),
+      db.purchase.findMany({
+        where: {
+          organizationId,
+          budgetId: budget.id,
+          removedFromPurchasedAt: null,
+        },
+        include: {
+          purchaseRequest: { select: { title: true } },
+          items: {
+            include: {
+              linkedAsset: {
+                select: {
+                  id: true,
+                  title: true,
+                  type: true,
+                  assetModelId: true,
+                },
               },
             },
           },
-          orderBy: { createdAt: "desc" },
-        },
-        createdBy: {
-          select: {
-            firstName: true,
-            lastName: true,
-            displayName: true,
-            email: true,
+          corrections: {
+            include: {
+              changedBy: {
+                select: {
+                  firstName: true,
+                  lastName: true,
+                  displayName: true,
+                  email: true,
+                },
+              },
+            },
+            orderBy: { createdAt: "desc" },
+          },
+          createdBy: {
+            select: {
+              firstName: true,
+              lastName: true,
+              displayName: true,
+              email: true,
+            },
           },
         },
-      },
-      orderBy: [{ purchaseDate: "desc" }, { createdAt: "desc" }],
-    }),
-    db.purchaseBudgetAdjustment.findMany({
-      where: { budgetId: budget.id },
-      include: {
-        changedBy: {
-          select: {
-            firstName: true,
-            lastName: true,
-            displayName: true,
-            email: true,
+        orderBy: [{ purchaseDate: "desc" }, { createdAt: "desc" }],
+      }),
+      db.purchaseBudgetAdjustment.findMany({
+        where: { budgetId: budget.id },
+        include: {
+          changedBy: {
+            select: {
+              firstName: true,
+              lastName: true,
+              displayName: true,
+              email: true,
+            },
           },
         },
-      },
-      orderBy: { createdAt: "desc" },
-      take: 20,
-    }),
-    db.annualBudget.findMany({
-      where: { organizationId },
-      select: { id: true, academicYear: true, amount: true, currency: true },
-      orderBy: { academicYear: "desc" },
-    }),
-    db.asset.findMany({
-      where: {
-        organizationId,
-        status: "AVAILABLE",
-        id: { notIn: archivedAssetIds },
-      },
-      select: {
-        id: true,
-        title: true,
-        type: true,
-        quantity: true,
-        assetModelId: true,
-      },
-      orderBy: { title: "asc" },
-      take: 250,
-    }),
-  ]);
+        orderBy: { createdAt: "desc" },
+        take: 20,
+      }),
+      db.annualBudget.findMany({
+        where: { organizationId },
+        select: { id: true, academicYear: true, amount: true, currency: true },
+        orderBy: { academicYear: "desc" },
+      }),
+      db.asset.findMany({
+        where: {
+          organizationId,
+          status: "AVAILABLE",
+          id: { notIn: archivedAssetIds },
+        },
+        select: {
+          id: true,
+          title: true,
+          type: true,
+          quantity: true,
+          assetModelId: true,
+        },
+        orderBy: { title: "asc" },
+        take: 250,
+      }),
+    ]);
 
   const receiptUrls = await Promise.all(
     purchases.map(async (purchase) =>
@@ -383,12 +390,6 @@ export async function getPurchasingPageData({
         : ([purchase.id, null] as const)
     )
   );
-  const spent = spentAggregate._sum.actualTotal ?? new Prisma.Decimal(0);
-  const reserved =
-    reservedAggregate._sum.estimatedCost ?? new Prisma.Decimal(0);
-  const available = new Prisma.Decimal(budget.amount)
-    .minus(spent)
-    .minus(reserved);
   const currentAcademicYear = getAcademicYear();
   const yearList = [
     ...new Set([
@@ -403,10 +404,7 @@ export async function getPurchasingPageData({
     budget: {
       id: budget.id,
       academicYear: budget.academicYear,
-      amount: budget.amount.toString(),
-      spent: spent.toString(),
-      reserved: reserved.toString(),
-      available: available.toString(),
+      ...totals,
       currency: budget.currency,
     },
     requests: requests
