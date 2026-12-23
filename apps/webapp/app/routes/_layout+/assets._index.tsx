@@ -10,12 +10,10 @@ import { z } from "zod";
 import { StaffInventoryList } from "~/components/assets/assets-index/staff-inventory-list";
 import { NewAssetDropdown } from "~/components/assets/new-asset-dropdown";
 import { InventoryQrScanner } from "~/components/ioio/inventory-qr-scanner";
-import { FindMissingImages } from "~/components/ioio-staff/find-missing-images";
 import Header from "~/components/layout/header";
 import When from "~/components/when/when";
 import { db } from "~/database/db.server";
 
-import { useCurrentOrganization } from "~/hooks/use-current-organization";
 import { useUserRoleHelper } from "~/hooks/user-user-role-helper";
 import { simpleModeLoader } from "~/modules/asset/data.server";
 import { ASSET_LIFECYCLE_INTENT } from "~/modules/asset/lifecycle-intent";
@@ -725,8 +723,7 @@ export const meta: MetaFunction<typeof loader> = ({ data }) => [
 ];
 
 export default function AssetIndexPage() {
-  const { roles, isAdministrator, isOwner } = useUserRoleHelper();
-  const organization = useCurrentOrganization();
+  const { roles } = useUserRoleHelper();
   const { canImportAssets } = useLoaderData<typeof loader>();
   const canCreateAssets = userHasPermission({
     roles,
@@ -745,19 +742,6 @@ export default function AssetIndexPage() {
               buttonLabel="Scan QR"
               showIcon={false}
             />
-            <When
-              truthy={
-                organization?.type === "TEAM" &&
-                (isAdministrator || isOwner) &&
-                userHasPermission({
-                  roles,
-                  entity: PermissionEntity.asset,
-                  action: PermissionAction.update,
-                })
-              }
-            >
-              <FindMissingImages key={organization?.id} />
-            </When>
             <When truthy={canCreateAssets}>
               <NewAssetDropdown canImportAssets={canImportAssets} />
             </When>

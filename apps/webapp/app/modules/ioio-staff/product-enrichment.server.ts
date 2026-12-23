@@ -773,7 +773,6 @@ function parseProductPage(
     )
       images.push(content);
   }
-  let hasProductGroup = false;
   const products: Array<{
     name?: string;
     manufacturer?: string;
@@ -781,7 +780,6 @@ function parseProductPage(
     sku?: string;
     image?: string;
     declaredManufacturer?: string;
-    hasVariants?: boolean;
   }> = [];
   for (const scriptMatch of html.matchAll(
     /<script\b([^>]*)>([\s\S]*?)<\/script>/gi
@@ -798,10 +796,6 @@ function parseProductPage(
         const types = Array.isArray(item["@type"])
           ? item["@type"]
           : [item["@type"]];
-        hasProductGroup ||= types.some(
-          (type) =>
-            typeof type === "string" && type.toLowerCase() === "productgroup"
-        );
         if (
           types.some(
             (type) =>
@@ -832,7 +826,6 @@ function parseProductPage(
             sku: typeof item.sku === "string" ? item.sku : undefined,
             image,
             declaredManufacturer: brand ? decodeProductHtml(brand) : undefined,
-            hasVariants: Boolean(item.hasVariant),
           });
         }
         if (item["@graph"]) visit(item["@graph"]);
@@ -879,8 +872,6 @@ function parseProductPage(
       .join(" "),
     pageTitle,
     structured,
-    products,
-    hasProductGroup,
     imageUrls: [...new Set(candidates)]
       .slice(0, 10)
       .map((image) => {
@@ -1142,15 +1133,7 @@ async function getOpenverseCandidates(row: ImportProductEnrichmentRow) {
 
 export async function validateAndNormalizeImage(
   candidate: ImageCandidate,
-  attempt?: ImportImageAttempt,
-  allowedOrigins?: readonly string[],
-  download?: {
-    headers?: ConstructorParameters<typeof Headers>[0];
-    timeoutMs?: number;
-    onError?: (error: unknown) => void;
-    onPhase?: (phase: "downloading" | "validating") => Promise<void>;
-    signal?: AbortSignal;
-  }
+  attempt?: ImportImageAttempt
 ) {
   if (
     /(?:^|[/_.-])(?:logo|banner|favicon|sprite|icon)(?:[/_.-]|$)/i.test(
@@ -1173,19 +1156,14 @@ export async function validateAndNormalizeImage(
     return { status: "IMAGE_AMBIGUOUS" as const };
   }
 
-  await download?.onPhase?.("downloading");
   let fetched: Awaited<ReturnType<typeof safeFetch>>;
   try {
     if (attempt) attempt.imageDownloadAttempted = true;
     fetched = await safeFetch(candidate.url, {
       maxBytes: IMPORT_IMAGE_SOURCE_MAX_BYTES,
-      ...(download?.headers ? { headers: download.headers } : {}),
-      timeoutMs: download?.timeoutMs ?? IMAGE_LOOKUP_TIMEOUT_MS,
-      allowedOrigins,
-      ...(download?.signal ? { signal: download.signal } : {}),
+      timeoutMs: IMAGE_LOOKUP_TIMEOUT_MS,
     });
   } catch (error) {
-    download?.onError?.(error);
     if (attempt)
       attempt.failureReason =
         getFailureStatus(error) === "IMAGE_TOO_LARGE"
@@ -1193,7 +1171,6 @@ export async function validateAndNormalizeImage(
           : "IMAGE_DOWNLOAD_FAILED";
     return { status: getFailureStatus(error) };
   }
-  await download?.onPhase?.("validating");
   if (attempt) attempt.downloadBytes = fetched.buffer.byteLength;
   if (fetched.buffer.byteLength > IMPORT_IMAGE_SOURCE_MAX_BYTES) {
     if (attempt) attempt.failureReason = "IMAGE_TOO_LARGE";
@@ -1284,47 +1261,10 @@ export async function validateAndNormalizeImage(
   }
 }
 
-/** Require a page to describe one product before binding its declared image to that SKU. */
-export async function readSingleCatalogueProduct(
-  pageUrl: string,
-  row: ImportProductEnrichmentRow,
-  allowedOrigins: readonly string[],
-  signal?: AbortSignal
-) {
-  const page = await safeFetch(pageUrl, {
-    allowedOrigins,
-    includeFinalUrl: true,
-    ...(signal ? { signal } : {}),
-    maxBytes: PRODUCT_PAGE_MAX_BYTES,
-    timeoutMs: IMAGE_LOOKUP_TIMEOUT_MS,
-  });
-  const mimeType = page.contentType.split(";")[0]?.trim().toLowerCase();
-  if (mimeType !== "text/html" && mimeType !== "application/xhtml+xml")
-    return null;
-  const finalUrl = page.finalUrl ?? pageUrl;
-  const parsed = parseProductPage(page.buffer.toString("utf8"), finalUrl, row);
-  const [product] = parsed.products;
-  if (
-    parsed.hasProductGroup ||
-    parsed.products.length !== 1 ||
-    product?.hasVariants
-  )
-    return null;
-  return { ...product, finalUrl };
-}
-
 export async function lookupProductPageImage(
   row: ImportProductEnrichmentRow,
   searchCandidate?: ProductSearchPageCandidate,
-  attempt?: ImportImageAttempt,
-  options?: {
-    allowedOrigins: readonly string[];
-    signal?: AbortSignal;
-    onPhase?: (phase: "downloading" | "validating") => Promise<void>;
-    matchesProduct: (
-      product: NonNullable<ReturnType<typeof parseProductPage>["structured"]>
-    ) => boolean;
-  }
+  attempt?: ImportImageAttempt
 ) {
   const pageUrl = searchCandidate?.productPageUrl ?? row.productUrl;
   if (!pageUrl || !isAllowedProductHost(pageUrl)) return null;
@@ -1332,8 +1272,6 @@ export async function lookupProductPageImage(
     const response = await safeFetch(pageUrl, {
       maxBytes: PRODUCT_PAGE_MAX_BYTES,
       timeoutMs: IMAGE_LOOKUP_TIMEOUT_MS,
-      allowedOrigins: options?.allowedOrigins,
-      ...(options?.signal ? { signal: options.signal } : {}),
     });
     const contentType = response.contentType
       .split(";")[0]
@@ -1345,7 +1283,6 @@ export async function lookupProductPageImage(
     ) {
       return null;
     }
-    await options?.onPhase?.("validating");
     const html = response.buffer.toString("utf8");
     const productPage = parseProductPage(html, pageUrl, row);
     if (productPage.identityConflict) {
@@ -1353,13 +1290,6 @@ export async function lookupProductPageImage(
         attempt.failureReason = "IDENTITY_MISMATCH";
         attempt.identityMismatchFound = true;
       }
-      return null;
-    }
-    if (
-      options &&
-      (!productPage.structured?.image ||
-        !options.matchesProduct(productPage.structured))
-    ) {
       return null;
     }
     const structuredIdentity = productPage.structured
@@ -1378,10 +1308,7 @@ export async function lookupProductPageImage(
       return null;
     }
     if (attempt) attempt.selectedProductPage = safeDisplayUrl(pageUrl);
-    const candidateUrl =
-      options && productPage.structured?.image
-        ? new URL(productPage.structured.image, pageUrl).href
-        : productPage.imageUrls.find(isAllowedProductHost);
+    const candidateUrl = productPage.imageUrls.find(isAllowedProductHost);
     if (!candidateUrl) {
       if (attempt) attempt.failureReason = "NO_PRODUCT_IMAGE_METADATA";
       return null;
@@ -1416,9 +1343,7 @@ export async function lookupProductPageImage(
         sourceDomain: new URL(pageUrl).hostname.toLowerCase(),
         identityEvidence,
       },
-      attempt,
-      options?.allowedOrigins,
-      options ? { onPhase: options.onPhase, signal: options.signal } : undefined
+      attempt
     );
   } catch {
     if (attempt) attempt.failureReason = "IMAGE_DOWNLOAD_FAILED";

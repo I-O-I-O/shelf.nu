@@ -360,7 +360,7 @@ export function StaffInventoryList({
             <h2 className="text-base font-semibold text-gray-900">Inventory</h2>
           </div>
           {headerActions ? (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:justify-end">
               {headerActions}
             </div>
           ) : null}
